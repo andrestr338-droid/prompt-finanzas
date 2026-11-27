@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinanzasCOP: neón y vidrio</title>
+<style>
+  body { margin:0; padding:24px 16px 40px; background:#0D0E12; color:#F2F2F5; font-family:-apple-system,"SF Pro Text",Inter,system-ui,sans-serif; }
+  h2 { margin:0 0 6px; font-size:22px; }
+  .subtitle { color:#9A9DA8; font-size:14px; line-height:1.45; max-width:760px; }
+  .cards { display:flex; gap:28px; flex-wrap:wrap; justify-content:center; margin-top:22px; }
+  .card { width:340px; max-width:100%; background:#15161B; border-radius:28px; padding:10px; border:1px solid #23252C; }
+  .card-image { padding:16px 6px; }
+  .card-body { padding:8px 14px 14px; }
+  .card-body h3 { margin:0 0 4px; font-size:17px; }
+  .card-body p { margin:6px 0 0; font-size:13.5px; line-height:1.45; color:#B9BCC6; }
+  .pal { display:flex; gap:6px; margin:8px 0 2px; }
+  .pal i { width:22px; height:22px; border-radius:999px; display:block; border:1px solid rgba(255,255,255,.12); }
+
+  .ph { position:relative; width:300px; max-width:100%; height:640px; margin:0 auto; border-radius:44px; border:6px solid #0A0A0C; overflow:hidden; background:var(--bg); color:var(--tx); box-shadow:0 24px 60px rgba(0,0,0,.5); box-sizing:border-box; padding:14px 12px; isolation:isolate; }
+  .ph * { box-sizing:border-box; }
+  .blob { position:absolute; border-radius:999px; filter:blur(42px); opacity:var(--blobOp,.55); z-index:0; pointer-events:none; }
+  .ph > :not(.blob) { position:relative; z-index:1; }
+  .sb { display:flex; justify-content:space-between; font-size:11px; font-weight:600; padding:2px 14px 0; }
+  .hd { display:flex; align-items:center; justify-content:space-between; padding:16px 8px 6px; }
+  .hd .t { font-size:12px; color:var(--tx2); font-weight:500; }
+  .hd .m { font-size:20px; font-weight:700; letter-spacing:-.3px; }
+  .arr { width:30px; height:30px; border-radius:999px; display:flex; align-items:center; justify-content:center; color:var(--tx2); font-size:14px; }
+  .glass { background:var(--glassBg); border:1px solid var(--glassLn); backdrop-filter:blur(18px) saturate(1.4); -webkit-backdrop-filter:blur(18px) saturate(1.4); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.25); }
+  .hero { border-radius:26px; padding:18px 18px 16px; margin:6px 4px 10px; }
+  .hero .l { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--tx2); font-weight:600; }
+  .hero .n { font-size:36px; font-weight:700; letter-spacing:-1px; margin:6px 0 12px; color:var(--neon); text-shadow:0 0 18px var(--neonGlow); font-variant-numeric:tabular-nums; }
+  .two { display:flex; gap:8px; }
+  .two div { flex:1; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); border-radius:16px; padding:10px 12px; }
+  .two .k { font-size:10px; color:var(--tx2); text-transform:uppercase; letter-spacing:.06em; }
+  .two .v { font-size:14px; font-weight:600; margin-top:2px; }
+  .sec { display:flex; justify-content:space-between; align-items:baseline; padding:8px 8px 4px; }
+  .sec h4 { margin:0; font-size:14px; font-weight:700; }
+  .sec span { font-size:12px; color:var(--neon); font-weight:600; }
+  .panel { background:var(--card); border:1px solid var(--ln); border-radius:24px; padding:12px 14px; margin:0 4px 8px; }
+  .bud { display:flex; flex-direction:column; gap:10px; }
+  .bud .row { display:flex; justify-content:space-between; font-size:12px; }
+  .bud .row b { font-weight:600; }
+  .bud .row span { color:var(--tx2); }
+  .bar { height:8px; border-radius:999px; background:rgba(255,255,255,.08); margin-top:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; border-radius:999px; background:var(--neon); box-shadow:0 0 12px var(--neonGlow); }
+  .bar i.warn { background:var(--neon2); box-shadow:0 0 12px var(--neon2Glow); }
+  .tx { display:flex; align-items:center; gap:10px; padding:8px 0; }
+  .tx + .tx { border-top:1px solid var(--ln); }
+  .ic { width:34px; height:34px; border-radius:12px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); display:flex; align-items:center; justify-content:center; }
+  .ic svg { width:17px; height:17px; stroke:var(--tx); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .tx .nm { flex:1; font-size:13px; font-weight:600; }
+  .tx .nm small { display:block; font-size:11px; color:var(--tx2); font-weight:500; margin-top:1px; }
+  .tx .am { font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .tx .am.pos { color:var(--neon); }
+  .tab { position:absolute; left:12px; right:12px; bottom:14px; height:60px; border-radius:30px; display:flex; align-items:center; justify-content:space-around; padding:0 10px; }
+  .tab svg { width:22px; height:22px; stroke:var(--tx2); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .tab .on svg { stroke:var(--neon); filter:drop-shadow(0 0 6px var(--neonGlow)); }
+  .fab { width:48px; height:48px; border-radius:999px; background:var(--neon); color:#0B0C10; display:flex; align-items:center; justify-content:center; font-size:28px; font-weight:500; line-height:1; box-shadow:0 0 22px var(--neonGlow), 0 8px 18px rgba(0,0,0,.4); }
+  .note { max-width:760px; margin:26px auto 0; color:#9A9DA8; font-size:13.5px; line-height:1.5; }
+</style>
+</head>
+<body>
+<h2>Segunda ronda: neón y vidrio</h2>
+<p class="subtitle">Base oscura de Grafito con acentos neón y tarjetas translúcidas tipo vidrio líquido. Las tres son la misma pantalla; cambian la cantidad de color y qué partes son de vidrio.</p>
+
+<div class="cards">
+
+  <!-- 1 Lima -->
+  <div class="card">
+    <div class="card-image">
+      <div class="ph" style="--bg:#0E0F13; --card:#171920; --ln:#23262E; --tx:#F3F3F6; --tx2:#9A9DA8; --neon:#C6FF3D; --neonGlow:rgba(198,255,61,.45); --neon2:#FF6B6B; --neon2Glow:rgba(255,107,107,.45); --glassBg:rgba(255,255,255,.07); --glassLn:rgba(255,255,255,.14);">
+        <div class="blob" style="width:220px;height:220px;background:#C6FF3D;top:40px;left:-70px;--blobOp:.28"></div>
+        <div class="blob" style="width:180px;height:180px;background:#3DD6FF;top:180px;right:-80px;--blobOp:.18"></div>
+        <div class="sb"><span>9:41</span><span>●●● ᯤ ▮</span></div>
+        <div class="hd"><div class="arr glass">‹</div><div style="text-align:center"><div class="t">Mes</div><div class="m">Noviembre 2026</div></div><div class="arr glass">›</div></div>
+        <div class="hero glass">
+          <div class="l">Saldo del mes</div>
+          <div class="n">$ 1.280.000</div>
+          <div class="two"><div><div class="k">Ingresos</div><div class="v">$ 5.000.000</div></div><div><div class="k">Gastos</div><div class="v">$ 3.720.000</div></div></div>
+        </div>
+        <div class="sec"><h4>Presupuestos</h4><span>Ver todos</span></div>
+        <div class="panel"><div class="bud">
+          <div><div class="row"><b>Comida</b><span>$ 640.000 de $ 800.000</span></div><div class="bar"><i class="warn" style="width:80%"></i></div></div>
+          <div><div class="row"><b>Transporte</b><span>$ 110.000 de $ 300.000</span></div><div class="bar"><i style="width:37%"></i></div></div>
+        </div></div>
+        <div class="sec"><h4>Últimos movimientos</h4><span>Ver todos</span></div>
+        <div class="panel">
+          <div class="tx"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></div><div class="nm">Mercado<small>Hoy · Comida · de octubre</small></div><div class="am">- $ 186.000</div></div>
+          <div class="tx"><div class="ic"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></div><div class="nm">Cuota tarjeta<small>Ayer · Fijo</small></div><div class="am">- $ 450.000</div></div>
+          <div class="tx"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 10l7-7 7 7"/></svg></div><div class="nm">Pago cliente<small>12 nov · Ingreso</small></div><div class="am pos">+ $ 800.000</div></div>
+        </div>
+        <div class="tab glass">
+          <span class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg></span>
+          <span><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></span>
+          <span class="fab">+</span>
+          <span><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></span>
+          <span><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg></span>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>1. Lima</h3>
+      <div class="pal"><i style="background:#0E0F13"></i><i style="background:#171920"></i><i style="background:#C6FF3D"></i><i style="background:#3DD6FF"></i><i style="background:#FF6B6B"></i></div>
+      <p>Un solo neón, verde lima, para saldo, barras y el botón +. Vidrio en la tarjeta principal y la barra inferior; las listas quedan sólidas para que se lean bien. Equilibrio entre sobrio y vivo.</p>
+    </div>
+  </div>
+
+  <!-- 2 Aurora -->
+  <div class="card">
+    <div class="card-image">
+      <div class="ph" style="--bg:#0B0C12; --card:rgba(255,255,255,.05); --ln:rgba(255,255,255,.10); --tx:#F4F4F8; --tx2:#A0A3B1; --neon:#4DF5FF; --neonGlow:rgba(77,245,255,.5); --neon2:#FF4FD8; --neon2Glow:rgba(255,79,216,.5); --glassBg:rgba(255,255,255,.08); --glassLn:rgba(255,255,255,.18);">
+        <div class="blob" style="width:240px;height:240px;background:#4DF5FF;top:20px;left:-90px;--blobOp:.30"></div>
+        <div class="blob" style="width:220px;height:220px;background:#B05CFF;top:220px;right:-90px;--blobOp:.30"></div>
+        <div class="blob" style="width:180px;height:180px;background:#FF4FD8;bottom:60px;left:-40px;--blobOp:.18"></div>
+        <div class="sb"><span>9:41</span><span>●●● ᯤ ▮</span></div>
+        <div class="hd"><div class="arr glass">‹</div><div style="text-align:center"><div class="t">Mes</div><div class="m">Noviembre 2026</div></div><div class="arr glass">›</div></div>
+        <div class="hero glass">
+          <div class="l">Saldo del mes</div>
+          <div class="n">$ 1.280.000</div>
+          <div class="two"><div><div class="k">Ingresos</div><div class="v">$ 5.000.000</div></div><div><div class="k">Gastos</div><div class="v">$ 3.720.000</div></div></div>
+        </div>
+        <div class="sec"><h4>Presupuestos</h4><span>Ver todos</span></div>
+        <div class="panel glass"><div class="bud">
+          <div><div class="row"><b>Comida</b><span>$ 640.000 de $ 800.000</span></div><div class="bar"><i class="warn" style="width:80%"></i></div></div>
+          <div><div class="row"><b>Transporte</b><span>$ 110.000 de $ 300.000</span></div><div class="bar"><i style="width:37%"></i></div></div>
+        </div></div>
+        <div class="sec"><h4>Últimos movimientos</h4><span>Ver todos</span></div>
+        <div class="panel glass">
+          <div class="tx"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></div><div class="nm">Mercado<small>Hoy · Comida · de octubre</small></div><div class="am">- $ 186.000</div></div>
+          <div class="tx"><div class="ic"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></div><div class="nm">Cuota tarjeta<small>Ayer · Fijo</small></div><div class="am">- $ 450.000</div></div>
+          <div class="tx"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 10l7-7 7 7"/></svg></div><div class="nm">Pago cliente<small>12 nov · Ingreso</small></div><div class="am pos">+ $ 800.000</div></div>
+        </div>
+        <div class="tab glass">
+          <span class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg></span>
+          <span><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></span>
+          <span class="fab">+</span>
+          <span><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></span>
+          <span><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg></span>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>2. Aurora</h3>
+      <div class="pal"><i style="background:#0B0C12"></i><i style="background:#4DF5FF"></i><i style="background:#B05CFF"></i><i style="background:#FF4FD8"></i><i style="background:#F4F4F8"></i></div>
+      <p>Todo es vidrio sobre manchas de color cian, violeta y rosa que se mueven suave detrás. Dos neones: cian para lo bueno, rosa para alertas. La más viva y la más "iOS nuevo". Exige cuidar el contraste del texto.</p>
+    </div>
+  </div>
+
+  <!-- 3 Menta -->
+  <div class="card">
+    <div class="card-image">
+      <div class="ph" style="--bg:#0F1114; --card:#181B20; --ln:#242830; --tx:#F2F4F6; --tx2:#98A0AA; --neon:#3DFFB4; --neonGlow:rgba(61,255,180,.42); --neon2:#FFB23D; --neon2Glow:rgba(255,178,61,.42); --glassBg:rgba(255,255,255,.06); --glassLn:rgba(255,255,255,.12);">
+        <div class="blob" style="width:200px;height:200px;background:#3DFFB4;top:60px;left:-60px;--blobOp:.16"></div>
+        <div class="sb"><span>9:41</span><span>●●● ᯤ ▮</span></div>
+        <div class="hd"><div class="arr glass">‹</div><div style="text-align:center"><div class="t">Mes</div><div class="m">Noviembre 2026</div></div><div class="arr glass">›</div></div>
+        <div class="hero glass">
+          <div class="l">Saldo del mes</div>
+          <div class="n">$ 1.280.000</div>
+          <div class="two"><div><div class="k">Ingresos</div><div class="v">$ 5.000.000</div></div><div><div class="k">Gastos</div><div class="v">$ 3.720.000</div></div></div>
+        </div>
+        <div class="sec"><h4>Presupuestos</h4><span>Ver todos</span></div>
+        <div class="panel"><div class="bud">
+          <div><div class="row"><b>Comida</b><span>$ 640.000 de $ 800.000</span></div><div class="bar"><i class="warn" style="width:80%"></i></div></div>
+          <div><div class="row"><b>Transporte</b><span>$ 110.000 de $ 300.000</span></div><div class="bar"><i style="width:37%"></i></div></div>
+        </div></div>
+        <div class="sec"><h4>Últimos movimientos</h4><span>Ver todos</span></div>
+        <div class="panel">
+          <div class="tx"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></div><div class="nm">Mercado<small>Hoy · Comida · de octubre</small></div><div class="am">- $ 186.000</div></div>
+          <div class="tx"><div class="ic"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></div><div class="nm">Cuota tarjeta<small>Ayer · Fijo</small></div><div class="am">- $ 450.000</div></div>
+          <div class="tx"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 10l7-7 7 7"/></svg></div><div class="nm">Pago cliente<small>12 nov · Ingreso</small></div><div class="am pos">+ $ 800.000</div></div>
+        </div>
+        <div class="tab glass">
+          <span class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></svg></span>
+          <span><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></span>
+          <span class="fab">+</span>
+          <span><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg></span>
+          <span><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg></span>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>3. Menta</h3>
+      <div class="pal"><i style="background:#0F1114"></i><i style="background:#181B20"></i><i style="background:#3DFFB4"></i><i style="background:#FFB23D"></i><i style="background:#F2F4F6"></i></div>
+      <p>La más contenida de las tres: menta neón para dinero positivo, ámbar para avisos de presupuesto, un solo resplandor suave de fondo. Vidrio solo arriba y abajo. Vivo sin gritar.</p>
+    </div>
+  </div>
+
+</div>
+
+<p class="note">Nota técnica: el vidrio translúcido (desenfoque del fondo) cuesta batería y fluidez en el iPhone cuando se usa en muchas tarjetas a la vez. Por eso en la 1 y la 3 lo reservo para la tarjeta principal, los botones de mes y la barra inferior. La 2 lo usa en todo y se ve más espectacular, pero habría que medir que no se trabe al hacer scroll en listas largas.</p>
+</body>
+</html>
