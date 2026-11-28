@@ -271,7 +271,7 @@ describe('migrarDesdeV1: casos sueltos', () => {
     expect(otra.almacen.metas[0]?.montoInicial).toBe(0)
   })
 
-  it('cuota de deuda enlazada: abonoCapital = monto − cuotaManejo, deudaId y fijoId', () => {
+  it('cuota de deuda enlazada: deudaId, fijoId y abonoCapital null (v1 era todo capital)', () => {
     const { almacen } = migrar({
       fc_deudas: [
         {
@@ -313,13 +313,42 @@ describe('migrarDesdeV1: casos sueltos', () => {
       fijoId: 'fx',
       deudaId: 'dx',
       mes: '2026-10',
-      abonoCapital: 280000,
+      abonoCapital: null,
     })
     expect(almacen.fijos[0]?.monto).toBe(320000)
     expect(almacen.fijos[0]?.pagos).toEqual([
       { mes: '2026-10', movimientoId: 'cx', fecha: '2026-10-15' },
       { mes: '2026-11', movimientoId: null, fecha: '2026-11-01' },
     ])
+  })
+
+  it('deuda demo editada por el usuario: se conservan la deuda y su fijo', () => {
+    const { almacen } = migrar({
+      fc_deudas: [
+        {
+          id: 'd1',
+          nombre: 'Mi tarjeta',
+          tipo: 'tarjeta',
+          saldoTotal: 8500000,
+          saldoActual: 5200000,
+          cuotaMensual: 450000,
+        },
+      ],
+      fc_gastos_fijos: [
+        {
+          id: 'f-d1',
+          nombre: 'Mi tarjeta',
+          monto: 450000,
+          categoria: 'deuda',
+          tipo: 'deuda',
+          deudaId: 'd1',
+          pagos: [],
+        },
+      ],
+    })
+    expect(almacen.deudas.map((d) => d.id)).toEqual(['d1'])
+    expect(almacen.fijos).toHaveLength(1)
+    expect(almacen.fijos[0]).toMatchObject({ id: 'f-d1', origen: 'deuda', deudaId: 'd1' })
   })
 
   it('deuda antigua sin saldoActual ni cuotaManejo usa valores por defecto', () => {

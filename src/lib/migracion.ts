@@ -210,9 +210,11 @@ function esMetaDemo(m: Registro): boolean {
   return nombre !== undefined && m.nombre === nombre
 }
 
-// Paso 2: fijos que la v1 creó para las deudas demo.
-function esFijoDemo(f: Registro): boolean {
-  return f.deudaId === 'd1' || f.deudaId === 'd2'
+// Paso 2: fijos que la v1 creó para las deudas demo, solo si esa deuda demo se quitó en el
+// paso 1 (si el usuario la editó, la deuda es suya y su fijo también se conserva).
+function esFijoDemo(f: Registro, deudasDemoQuitadas: ReadonlySet<string>): boolean {
+  const deudaId = idDe(f.deudaId)
+  return deudaId !== null && deudasDemoQuitadas.has(deudaId)
 }
 
 // ---------- Paso 3: mapear colecciones ----------
@@ -413,7 +415,9 @@ export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []
   const transacciones = coleccion(datos, 'fc_transacciones', avisos).filter(
     (t) => !esTransaccionDemo(t),
   )
-  const deudasV1 = coleccion(datos, 'fc_deudas', avisos).filter((d) => !esDeudaDemo(d))
+  const todasDeudasV1 = coleccion(datos, 'fc_deudas', avisos)
+  const deudasDemoQuitadas = new Set(todasDeudasV1.filter(esDeudaDemo).map((d) => idDe(d.id) ?? ''))
+  const deudasV1 = todasDeudasV1.filter((d) => !esDeudaDemo(d))
   const metasV1 = coleccion(datos, 'fc_metas', avisos).filter((m) => !esMetaDemo(m))
   const fijosV1 = coleccion(datos, 'fc_gastos_fijos', avisos)
   const itemsV1 = coleccion(datos, 'fc_gastos_tarjeta', avisos)
@@ -438,7 +442,7 @@ export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []
       ? f.pagos.filter((p): p is Mes => typeof p === 'string' && esMesValido(p))
       : []
     return {
-      demo: esFijoDemo(f),
+      demo: esFijoDemo(f, deudasDemoQuitadas),
       meses,
       fijo: {
         id,
@@ -464,16 +468,13 @@ export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []
   )
   const fijosReales = fijos.filter((f) => !f.demo).map((f) => f.fijo)
 
-  // (9) cuotaManejo: fijo de deuda = cuotaMensual + cuotaManejo; cuotas enlazadas → abonoCapital
+  // (9) cuotaManejo: fijo de deuda = cuotaMensual + cuotaManejo. Las cuotas v1 enlazadas
+  // quedan con abonoCapital = null: en la v1 el fijo era solo cuotaMensual (todo capital) y el
+  // selector usa abonoCapital ?? monto.
   for (const f of fijosReales) {
     const deuda = f.deudaId ? deudaPorId.get(f.deudaId) : undefined
     if (f.origen !== 'deuda' || !deuda) continue
     f.monto = deuda.cuotaMensual + deuda.cuotaManejo
-  }
-  for (const m of movimientosReales) {
-    if (m.deudaId === null) continue
-    const deuda = deudaPorId.get(m.deudaId)
-    m.abonoCapital = Math.max(0, m.monto - (deuda?.cuotaManejo ?? 0))
   }
 
   // (9) gastos de tarjeta y "Pago tarjeta"
