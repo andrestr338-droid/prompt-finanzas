@@ -419,7 +419,7 @@ locales. Navegación de meses con aritmética sobre `'YYYY-MM'`, sin `Date` inte
 | `/mas` | Menú: Deudas, Metas, Reportes, Ajustes |
 | `/nuevo?tipo=gasto\|ingreso` | Hoja: agregar movimiento (el `+` abre `?tipo=gasto`) |
 | `/movimientos/:id` | Hoja: editar movimiento |
-| `/fijos/nuevo`, `/fijos/:id` | Hoja: crear / editar fijo |
+| `/fijos/nuevo-fijo`, `/fijos/:id` | Hoja: crear / editar fijo (`/fijos/nuevo` queda tomado por la hoja de movimiento, que vive bajo cada pestaña; decisión de la Tarea 13) |
 | `/deudas/nueva`, `/deudas/:id` | Hoja: crear / editar deuda |
 | `/metas/nueva`, `/metas/:id`, `/metas/:id/aportar` | Hojas de metas |
 | `/presupuestos/:categoria` | Hoja: fijar o editar presupuesto |
