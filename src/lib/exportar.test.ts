@@ -1,0 +1,202 @@
+import { describe, expect, it } from 'vitest'
+import mezcladaJson from '../../test/fixtures/v1-demo-mezclada.json'
+import {
+  exportarCSV,
+  exportarJSON,
+  interpretarImportacion,
+  resumenImportacion,
+} from './exportar'
+import { type Almacen, almacenVacio, type Movimiento } from './tipos'
+
+const AHORA = new Date(2026, 10, 27, 10, 30, 0)
+
+function mov(parcial: Partial<Movimiento>): Movimiento {
+  return {
+    id: 'm1',
+    tipo: 'gasto',
+    monto: 28000,
+    categoria: 'varios',
+    descripcion: 'Almuerzo',
+    fecha: '2026-11-27',
+    mes: '2026-11',
+    metodoPago: 'efectivo',
+    tarjetaId: null,
+    pagadoCon: null,
+    liquidaTarjeta: null,
+    abonoCapital: null,
+    tipoIngreso: null,
+    fuente: null,
+    fijoId: null,
+    deudaId: null,
+    metaId: null,
+    creadoEn: '2026-11-27T15:30:00.000Z',
+    ...parcial,
+  }
+}
+
+function almacenConDatos(): Almacen {
+  const a = almacenVacio()
+  a.tarjetas = [{ id: 't1', nombre: 'Visa Bancolombia' }]
+  a.movimientos = [
+    mov({ id: 'm1' }),
+    mov({
+      id: 'm2',
+      descripcion: 'Netflix',
+      monto: 30000,
+      metodoPago: 'tc',
+      tarjetaId: 't1',
+      pagadoCon: null,
+    }),
+    mov({
+      id: 'm3',
+      descripcion: 'Spotify',
+      monto: 20000,
+      metodoPago: 'tc',
+      tarjetaId: 't1',
+      pagadoCon: 'm4',
+    }),
+    mov({
+      id: 'm4',
+      descripcion: 'Pago tarjeta',
+      monto: 20000,
+      categoria: 'deuda',
+      tarjetaId: 't1',
+      liquidaTarjeta: '2026-10',
+    }),
+    mov({
+      id: 'm5',
+      tipo: 'ingreso',
+      categoria: null,
+      descripcion: 'Salario',
+      monto: 5000000,
+      tipoIngreso: 'fijo',
+    }),
+    mov({ id: 'm6', descripcion: 'Pan; leche y "queso"' }),
+  ]
+  return a
+}
+
+describe('exportarJSON', () => {
+  it('nombre con la fecha local y contenido con exportadoEn', () => {
+    const a = almacenConDatos()
+    const r = exportarJSON(a, AHORA)
+    expect(r.nombre).toBe('finanzas-cop-2026-11-27.json')
+    const parsed = JSON.parse(r.contenido) as Record<string, unknown>
+    expect(parsed.exportadoEn).toBe(AHORA.toISOString())
+    expect(parsed.version).toBe(2)
+  })
+})
+
+describe('exportarCSV', () => {
+  const r = exportarCSV(almacenConDatos())
+  const lineas = r.contenido.split('\r\n')
+
+  it('nombre con la fecha de hoy', () => {
+    expect(r.nombre).toMatch(/^finanzas-cop-movimientos-\d{4}-\d{2}-\d{2}\.csv$/)
+  })
+
+  it('empieza con BOM y cabecera', () => {
+    expect(r.contenido.startsWith('﻿')).toBe(true)
+    expect(lineas[0]).toBe(
+      '﻿fecha;mes;tipo;categoria;descripcion;monto;metodoPago;tarjeta;estadoTarjeta',
+    )
+  })
+
+  it('línea de un gasto en efectivo', () => {
+    expect(lineas[1]).toBe('2026-11-27;2026-11;gasto;varios;Almuerzo;28000;efectivo;;')
+  })
+
+  it('item tc pendiente y pagado', () => {
+    expect(lineas[2]?.endsWith(';Visa Bancolombia;pendiente')).toBe(true)
+    expect(lineas[3]?.endsWith(';Visa Bancolombia;pagado')).toBe(true)
+  })
+
+  it('movimiento de pago de tarjeta', () => {
+    expect(lineas[4]?.endsWith(';efectivo;Visa Bancolombia;pago')).toBe(true)
+  })
+
+  it('ingreso con categoría vacía', () => {
+    expect(lineas[5]).toBe('2026-11-27;2026-11;ingreso;;Salario;5000000;efectivo;;')
+  })
+
+  it('descripción con ; o comillas va entre comillas', () => {
+    expect(lineas[6]).toBe('2026-11-27;2026-11;gasto;varios;"Pan; leche y ""queso""";28000;efectivo;;')
+  })
+})
+
+describe('interpretarImportacion', () => {
+  it('respaldo v1 se migra', () => {
+    const texto = JSON.stringify({ formato: 'fc-respaldo-v1', datos: mezcladaJson })
+    const r = interpretarImportacion(texto, AHORA)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.origen).toBe('v1')
+      expect(r.almacen.version).toBe(2)
+      expect(r.resumen.movimientos).toBe(r.almacen.movimientos.length)
+    }
+  })
+
+  it('JSON v2 exportado vuelve igual, sin exportadoEn', () => {
+    const a = almacenConDatos()
+    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.origen).toBe('v2')
+      expect(r.almacen).toStrictEqual(a)
+      expect('exportadoEn' in r.almacen).toBe(false)
+      expect(r.resumen).toStrictEqual({ movimientos: 6, fijos: 0, deudas: 0, metas: 0 })
+    }
+  })
+
+  it('versión más nueva', () => {
+    expect(interpretarImportacion('{"version":3}', AHORA)).toStrictEqual({
+      ok: false,
+      error: 'Este archivo es de una versión más nueva de la app',
+    })
+  })
+
+  it('no JSON', () => {
+    expect(interpretarImportacion('no json', AHORA)).toStrictEqual({
+      ok: false,
+      error: 'El archivo no es un JSON válido',
+    })
+  })
+
+  it('formato desconocido', () => {
+    const esperado = { ok: false, error: 'El archivo no tiene el formato de FinanzasCOP' }
+    expect(interpretarImportacion('[]', AHORA)).toStrictEqual(esperado)
+    expect(interpretarImportacion('"hola"', AHORA)).toStrictEqual(esperado)
+    expect(interpretarImportacion('{"version":2}', AHORA)).toStrictEqual(esperado)
+    expect(interpretarImportacion('{"version":1}', AHORA)).toStrictEqual(esperado)
+  })
+
+  it('v2 con forma inválida', () => {
+    const a = { ...almacenVacio(), movimientos: [{ monto: 5 }] }
+    const r = interpretarImportacion(JSON.stringify(a), AHORA)
+    expect(r.ok).toBe(false)
+    const b = { ...almacenVacio(), presupuestos: [{ categoria: 'casa', montoMensual: 'x' }] }
+    expect(interpretarImportacion(JSON.stringify(b), AHORA).ok).toBe(false)
+    const c = { ...almacenVacio(), config: [] }
+    expect(interpretarImportacion(JSON.stringify(c), AHORA).ok).toBe(false)
+  })
+})
+
+describe('resumenImportacion', () => {
+  it('plural', () => {
+    const a = almacenVacio()
+    a.movimientos = Array.from({ length: 412 }, (_, i) => mov({ id: `m${i}` }))
+    a.fijos = Array.from({ length: 6 }, (_, i) => ({ id: `f${i}` }) as Almacen['fijos'][number])
+    a.deudas = Array.from({ length: 2 }, (_, i) => ({ id: `d${i}` }) as Almacen['deudas'][number])
+    a.metas = Array.from({ length: 3 }, (_, i) => ({ id: `g${i}` }) as Almacen['metas'][number])
+    expect(resumenImportacion(a)).toBe('412 movimientos, 6 fijos, 2 deudas, 3 metas')
+  })
+
+  it('singular', () => {
+    const a = almacenVacio()
+    a.movimientos = [mov({})]
+    a.fijos = [{ id: 'f' } as Almacen['fijos'][number]]
+    a.deudas = [{ id: 'd' } as Almacen['deudas'][number]]
+    a.metas = [{ id: 'g' } as Almacen['metas'][number]]
+    expect(resumenImportacion(a)).toBe('1 movimiento, 1 fijo, 1 deuda, 1 meta')
+  })
+})
