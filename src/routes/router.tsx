@@ -1,0 +1,67 @@
+/* eslint-disable react-refresh/only-export-components -- módulo del router, no de componentes: React.lazy declara componentes aquí y Fast Refresh no aplica (un cambio en este archivo recarga la página). */
+import { lazy, Suspense, type ComponentType } from 'react'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
+import Layout from './Layout'
+import Cargando from './Cargando'
+import PlaceholderHoja from './PlaceholderHoja'
+
+const Inicio = lazy(() => import('../features/inicio/Inicio'))
+const Gastos = lazy(() => import('../features/gastos/Gastos'))
+const Fijos = lazy(() => import('../features/fijos/Fijos'))
+const Deudas = lazy(() => import('../features/deudas/Deudas'))
+const Metas = lazy(() => import('../features/metas/Metas'))
+const Reportes = lazy(() => import('../features/reportes/Reportes'))
+const Ajustes = lazy(() => import('../features/ajustes/Ajustes'))
+const Mas = lazy(() => import('../features/mas/Mas'))
+
+const HOJA = { hoja: true }
+
+function pagina(Pagina: ComponentType) {
+  return (
+    <Suspense fallback={<Cargando />}>
+      <Pagina />
+    </Suspense>
+  )
+}
+
+function hoja(path: string): RouteObject {
+  return { path, handle: HOJA, element: <PlaceholderHoja nombre={path} /> }
+}
+
+// Hojas que se abren sobre cualquier pestaña (/nuevo, /gastos/nuevo, /ajustes/presupuestos/varios…).
+export function hojasComunes(): RouteObject[] {
+  return [hoja('nuevo'), hoja('movimientos/:id'), hoja('presupuestos/:categoria')]
+}
+
+export const router = createBrowserRouter([
+  {
+    element: <Layout />,
+    children: [
+      { path: '/', element: pagina(Inicio), children: hojasComunes() },
+      { path: 'gastos', element: pagina(Gastos), children: hojasComunes() },
+      {
+        path: 'fijos',
+        element: pagina(Fijos),
+        children: [...hojasComunes(), hoja('nuevo-fijo'), hoja(':id')],
+      },
+      {
+        path: 'deudas',
+        element: pagina(Deudas),
+        children: [...hojasComunes(), hoja('nueva'), hoja(':id')],
+      },
+      {
+        path: 'metas',
+        element: pagina(Metas),
+        children: [...hojasComunes(), hoja('nueva'), hoja(':id'), hoja(':id/aportar')],
+      },
+      { path: 'reportes', element: pagina(Reportes), children: hojasComunes() },
+      {
+        path: 'ajustes',
+        element: pagina(Ajustes),
+        children: [...hojasComunes(), hoja('tarjetas')],
+      },
+      { path: 'mas', element: pagina(Mas), children: hojasComunes() },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+])

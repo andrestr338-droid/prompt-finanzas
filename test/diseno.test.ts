@@ -11,7 +11,13 @@ const features = import.meta.glob<string>('/src/features/**/*.tsx', {
   eager: true,
 })
 
-const archivos: Record<string, string> = { ...componentes, ...features }
+const rutas = import.meta.glob<string>('/src/routes/**/*.tsx', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
+
+const archivos: Record<string, string> = { ...componentes, ...features, ...rutas }
 
 const PERMITE_VIDRIO = ['TarjetaVidrio.tsx', 'SelectorMes.tsx', 'BarraInferior.tsx']
 
