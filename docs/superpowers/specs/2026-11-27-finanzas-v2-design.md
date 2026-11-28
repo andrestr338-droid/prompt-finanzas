@@ -12,8 +12,9 @@
 ## 1. Intención y por qué
 
 FinanzasCOP es la app personal de finanzas de Andrés, en pesos colombianos. La usa
-todos los días en el iPhone, instalada como PWA. Hoy (v1, mayo 2026) funciona, pero
-duele en seis puntos concretos, en sus palabras:
+todos los días en el iPhone, instalada como PWA. Hoy (v1; última versión en producción
+del 2026-06-05, commit `afe2fb7`) funciona, pero duele en seis puntos concretos, en sus
+palabras:
 
 1. El menú de agregar gastos "no me termina de gustar": dos pasos (+, elegir tipo) y
    un formulario largo.
@@ -23,6 +24,15 @@ duele en seis puntos concretos, en sus palabras:
 4. "A veces se traban las pantallas" y no hay una forma bien hecha de volver atrás.
 5. No se pueden modificar los gastos (solo borrar y rehacer).
 6. Quiere presupuestos por categoría y aviso al llegar a cierto porcentaje.
+
+> **Nota 2026-11-27 (descubierto al ejecutar):** la copia local sobre la que se escribió
+> este documento era de mayo 2026. La v1 real (junio 2026) tiene además: presupuesto
+> mensual por categoría (`fc_presupuesto`), selector de mes histórico en Inicio,
+> `cuotaManejo` en deudas tipo tarjeta y **gastos con tarjeta de crédito separados del
+> mes** (`fc_gastos_tarjeta`: no entran al saldo hasta "Marcar pagado", que crea un
+> gasto de categoría `deuda` por el total de la tarjeta). Andrés decidió **conservar ese
+> comportamiento (opción A)** y **volver a tener `deuda` como categoría elegible**. Las
+> secciones 5.2, 5.3, 5.5 y 7 están actualizadas con eso.
 
 La v2 **refunda la app sobre la misma base** (mismo repo, mismo stack) con cimientos
 nuevos y luego rehace pantalla por pantalla. Éxito = Andrés registra un gasto en tres
@@ -148,12 +158,11 @@ type Mes = `${number}-${number}`        // 'YYYY-MM'
 type Fecha = string                      // 'YYYY-MM-DD' local
 
 // [Andrés, 2026-11-27]: "quitar el tema de categorías… solo gastos varios, gastos de la
-// casa y ahorro". Tres categorías elegibles. 'deuda' existe pero NO se elige en el
-// formulario: la asigna la app a las cuotas de deuda (movimientos con deudaId), para
-// que el servicio de deuda siga saliendo aparte en Reportes y no coma el presupuesto
-// de "Varios". Los ingresos no llevan categoría.
+// casa y ahorro" y, esa noche, "también toca agregar deuda". Cuatro categorías, las
+// cuatro elegibles en el formulario. Las cuotas de deuda y los pagos de tarjeta llevan
+// 'deuda' automáticamente. Los ingresos no llevan categoría.
 type CategoriaGasto = 'varios' | 'casa' | 'ahorro' | 'deuda'
-type CategoriaElegible = Exclude<CategoriaGasto, 'deuda'>
+type CategoriaElegible = CategoriaGasto
 
 interface Movimiento {
   id: string
@@ -164,7 +173,10 @@ interface Movimiento {
   fecha: Fecha                           // cuándo se pagó / recibió
   mes: Mes                               // a qué mes pertenece (por defecto el de fecha)
   metodoPago: 'efectivo' | 'tc'          // gastos; ingresos siempre 'efectivo'
-  tarjetaId: string | null
+  tarjetaId: string | null               // tc: tarjeta con la que se compró; pago de tarjeta: tarjeta pagada
+  pagadoCon: string | null               // solo tc: id del movimiento "Pago tarjeta" que lo liquidó; null = pendiente; 'v1' = pagado en la v1 sin enlace
+  liquidaTarjeta: Mes | null             // solo en el movimiento "Pago tarjeta": mes de tarjeta que liquida
+  abonoCapital: number | null            // solo cuotas de deuda: parte del monto que baja el saldo (monto − cuotaManejo)
   tipoIngreso: 'fijo' | 'variable' | null
   fuente: string | null
   fijoId: string | null                  // creado al tildar un fijo
@@ -193,12 +205,14 @@ interface Deuda {
   saldoRegistrado: number                // lo que el usuario escribió la última vez
   saldoRegistradoEn: string              // ISO completo de esa edición
   tasaInteres: number                    // % mensual, decimal permitido
-  cuotaMensual: number
+  cuotaMensual: number                   // parte que baja el saldo
+  cuotaManejo: number                    // solo tarjetas (v1 junio): se paga cada mes, NO baja el saldo; 0 si no aplica
   fechaInicio: Fecha
   notas: string
 }
+// El fijo de la deuda tiene monto = cuotaMensual + cuotaManejo (lo que de verdad se paga).
 // saldoActual es DERIVADO (selector, no campo):
-//   max(0, saldoRegistrado − Σ monto de movimientos con deudaId === id
+//   max(0, saldoRegistrado − Σ (abonoCapital ?? monto) de movimientos con deudaId === id
 //                             y creadoEn > saldoRegistradoEn)
 // Editar el saldo en la hoja de la deuda escribe saldoRegistrado y pone
 // saldoRegistradoEn = ahora, con lo que las cuotas ya contadas quedan "horneadas"
@@ -221,7 +235,7 @@ interface Meta {
 interface Tarjeta { id: string; nombre: string }
 
 interface Presupuesto {
-  categoria: 'varios' | 'casa'           // 'ahorro' y 'deuda' no tienen presupuesto
+  categoria: 'varios' | 'casa' | 'deuda' // 'ahorro' no tiene presupuesto (ahorrar no es un tope)
   montoMensual: number                   // mismo valor cada mes hasta que se cambie
 }
 
@@ -248,8 +262,12 @@ interface Config {
 | `fc_metas[]` | `metas[]`. `icono` = `'target'` (el emoji se descarta). `montoInicial` = `montoActual` v1 − Σ movimientos v1 con ese `metaId` (si existieran), mínimo 0, para no contar doble. |
 | Corrimiento de fechas v1 | La v1 guardaba la fecha en UTC (después de las 7 pm quedaba el día siguiente). No hay hora guardada para corregirlo con certeza: **se migra tal cual**, sin herramienta de revisión. Andrés puede editar cualquier movimiento en la v2. |
 | `fc_tarjetas[]` | `tarjetas[]` sin cambios. |
+| `fc_gastos_tarjeta[]` (v1 junio) | Cada item → `Movimiento` `tipo 'gasto'`, `metodoPago 'tc'`, `tarjetaId = tcId`, `categoria` mapeada, `mes = mesDe(fecha)`, `creadoEn = fecha + 'T12:00:00'`. Si `pagado === true`: `pagadoCon` = id del movimiento "Pago tarjeta" enlazado (abajo) o `'v1'` si no se encuentra. Si `pagado === false`: `pagadoCon = null` (sigue pendiente en la pestaña Tarjetas). |
+| Transacciones "Pago tarjeta …" (v1 junio) | Las transacciones con `categoria 'deuda'` y `descripcion` que empieza por `'Pago tarjeta '` y termina en `'— <Mes> <Año>'` se marcan `liquidaTarjeta = 'YYYY-MM'` (parseando el mes en español) y `tarjetaId` = la tarjeta cuyo `nombre` aparece en la descripción (null si no se resuelve). Los items de `fc_gastos_tarjeta` pagados de esa tarjeta y ese mes reciben `pagadoCon` = su id. |
+| `fc_presupuesto` `{catV1: monto}` (v1 junio) | `presupuestos[]`: se suman los límites por categoría v2 (`comida+transporte+…` → `varios`, `vivienda+servicios` → `casa`, `deuda` → `deuda`); `ahorro` se descarta; montos 0 no generan entrada. |
+| `deuda.cuotaManejo` (v1 junio) | Se conserva (`?? 0`). El fijo de la deuda pasa a `monto = cuotaMensual + cuotaManejo`. Cuotas ya enlazadas (paso 3) reciben `abonoCapital = monto − cuotaManejo` (mín 0). |
 | `fc_config` | `config` + `bannerInstalarCerrado = !!localStorage.fc_banner_dismissed`, `notificacionesPresupuesto = false`. |
-| — | `presupuestos = []`. |
+| Respaldo v1.1 | El botón "Exportar respaldo" exporta las **9** claves (`fc_transacciones, fc_deudas, fc_metas, fc_config, fc_gastos_fijos, fc_tarjetas, fc_presupuesto, fc_gastos_tarjeta, fc_banner_dismissed`); la migración acepta cualquier subconjunto. |
 
 Si una clave v1 trae JSON inválido, se ignora esa colección (queda vacía) y se registra
 en consola; las demás migran igual.
@@ -304,9 +322,11 @@ anteriores sin pagar" con enlace a Fijos del mes más antiguo pendiente.
 - Terminar un fijo (Netflix cancelado) = poner `hasta`; no se borra el historial.
   Borrar un fijo pide confirmación y **no** borra sus movimientos.
 
-**Deudas ↔ fijos**. Al crear una deuda con `cuotaMensual > 0` se crea su fijo
-(`origen: 'deuda'`, `desde: mes actual`). Al editar cuota o nombre, el fijo se
-actualiza. Al borrar la deuda, se borra su fijo (los movimientos quedan, con
+**Deudas ↔ fijos**. Al crear una deuda con `cuotaMensual + cuotaManejo > 0` se crea su
+fijo (`origen: 'deuda'`, `desde: mes actual`, `monto = cuotaMensual + cuotaManejo`). Al
+editar cuota, manejo o nombre, el fijo se actualiza. Tildar ese fijo crea la cuota con
+`abonoCapital = monto − cuotaManejo` (la cuota de manejo se paga pero no baja el saldo;
+igual que en la v1 de junio). Al borrar la deuda, se borra su fijo (los movimientos quedan, con
 `deudaId → null`). Esto ocurre dentro de las acciones del almacén (función pura
 `sincronizarFijosConDeudas`), no en un `useEffect`. La hoja de la deuda muestra el
 saldo derivado y un campo "Corregir saldo" que escribe `saldoRegistrado` +
@@ -322,17 +342,35 @@ aportes como gastos de "Ahorro" sin meta (`metaId → null`); la confirmación l
 ("Sus 4 aportes quedan como gastos de ahorro"). La plata se gastó de verdad; borrar la
 meta no la devuelve.
 
+**Gastos con tarjeta de crédito** **[Andrés, 2026-11-27: "Pon la A así como venía. No se
+agrega a gasto de mes hasta que no se paga… tiene que estar en una sección diferente de
+solo tarjetas"]**. Un gasto con `metodoPago 'tc'` se registra con la misma hoja de
+agregar (categoría incluida) pero **no entra en el saldo del mes** (`totalesMes` lo
+excluye) mientras `pagadoCon === null`. Sí cuenta en el presupuesto de su categoría
+(se gastó en comida aunque se pague después). La pestaña **Tarjetas** de Gastos (filtro
+`?filtro=tarjetas`) agrupa por tarjeta los items del mes seleccionado con `metodoPago
+'tc'`: pendientes arriba con total "Acumulado pendiente" y botón **"Pagar tarjeta"**;
+pagados abajo con "Total pagado". **Pagar tarjeta** (confirmación con el total) crea un
+`Movimiento` `{ tipo: 'gasto', categoria: 'deuda', monto: Σ pendientes, descripcion:
+'Pago tarjeta <nombre> — <Mes Año>', fecha: hoy, mes: M, metodoPago: 'efectivo',
+tarjetaId, liquidaTarjeta: M }` y pone `pagadoCon` = su id en esos items. Ese pago sí
+baja el saldo del mes. Borrar el movimiento de pago devuelve los items a pendientes;
+borrar un item pendiente es libre; un item pagado permite editar descripción y categoría,
+pero no monto, mes ni tarjeta ("Ya está incluido en el pago de tarjeta del 5 nov").
+Agregar un gasto `tc` a un mes cuyo pago ya se hizo lo deja pendiente (saldrá en el
+siguiente "Pagar tarjeta" de ese mes, que suma solo los pendientes).
+
 **Presupuestos** **[Claude, aceptado; Andrés 2026-11-27: "el presupuesto ya está"]**.
-Uno para "Varios" y otro para "Casa" (las únicas categorías con presupuesto), mismo valor cada
+Uno para "Varios", "Casa" y "Deuda" (Ahorro no tiene), mismo valor cada
 mes. Gastado del mes = suma de movimientos `gasto` de esa categoría con `mes` igual al
-seleccionado. Barra por categoría en Inicio (resumen) y en Gastos (detalle). Al guardar
+seleccionado, incluidos los de tarjeta pendientes. Barra por categoría en Inicio (resumen) y en Gastos (detalle). Al guardar
 un gasto (crear o editar) se compara antes/después: si el gastado cruza el 80 % o el
 100 % del presupuesto de esa categoría en ese mes, se muestra un aviso en la app
 (toast coral: "Varios: llevas el 84 % del presupuesto de noviembre") y, si
 `notificacionesPresupuesto` está activo y el permiso concedido, se dispara una
 notificación del sistema con `ServiceWorkerRegistration.showNotification`. Solo con la
 app abierta **[Andrés, consecuencia aceptada]**. El permiso se pide desde el toggle en
-Ajustes, nunca al abrir la app. Categoría `'deuda'` y `'ahorro'` no tienen presupuesto.
+Ajustes, nunca al abrir la app. La categoría `'ahorro'` no tiene presupuesto.
 
 **Reportes**. Mismos cálculos de la v1 (estado financiero por categoría —ahora Varios,
 Casa, Ahorro—, servicio de deuda aparte vía categoría `'deuda'`, saldo neto, metas) pero
@@ -436,8 +474,9 @@ el contador anima escribiendo en el nodo DOM vía `ref` (o sin animación si
  │                                            │
  │        $ 45.000      ← teclado numérico    │
  │                        enfocado al abrir   │
- │  [Varios]  (Casa)  (Ahorro)   ← Varios ya  │
- │                                 elegido    │
+ │  [Varios] (Casa) (Ahorro) (Deuda) ← Varios │
+ │                                 ya elegido │
+ │  Efectivo ◦ Tarjeta  (si Tarjeta: cuál)    │
  │  ▸ Más detalles                            │
  │    Descripción · Tarjeta · Fecha · Mes     │
  │                                            │
@@ -458,7 +497,7 @@ indica "Viene del fijo Arriendo" / "Aporte a Viaje" y lo que pasa al borrarlo.
 
 **Gastos (`/gastos`)**
 ```
- ◀  Noviembre  ▶            Todo · Gastos · Ingresos
+ ◀  Noviembre  ▶     Todo · Gastos · Ingresos · Tarjetas
  Presupuestos del mes (barras plegables)
  Hoy
    Varios      Almuerzo              - $ 28.000
@@ -466,8 +505,18 @@ indica "Viene del fijo Arriendo" / "Aporte a Viaje" y lo que pasa al borrarlo.
  Ayer
    ...
 ```
-Lista agrupada por `fecha` dentro del `mes` seleccionado. Cada fila es un `Link` a su
-hoja de edición. Filas memorizadas (`React.memo`) con `key` estable; la lista no se
+Lista agrupada por `fecha` dentro del `mes` seleccionado (Todo/Gastos/Ingresos excluyen
+los items `tc` pendientes, que viven en Tarjetas; los pagos de tarjeta sí aparecen).
+Pestaña Tarjetas:
+```
+ Visa Bancolombia                 [ Pagar tarjeta ]
+   Varios   Almuerzo   14 nov         $ 28.000
+   Casa     Internet   16 nov         $ 95.000
+   ACUMULADO PENDIENTE               $ 123.000
+ Mastercard                        Pagada el 5 nov
+   …                                  TOTAL PAGADO $ 410.000
+```
+Cada fila es un `Link` a su hoja de edición. Filas memorizadas (`React.memo`) con `key` estable; la lista no se
 redibuja completa al tocar una fila.
 
 **Fijos (`/fijos`)**: como la v1 (progreso del mes, Pendientes, Pagados) pero con
@@ -574,11 +623,23 @@ Añadidas tras la revisión del constructor (2026-11-27):
 Aprobación de Andrés (2026-11-27): "Todo está bien", con un cambio **[Andrés]**: quitar
 las categorías y dejar solo **Varios, Casa y Ahorro**. Derivadas de eso **[Claude]**:
 
-17. **`'deuda'` sigue existiendo como categoría oculta** que la app asigna a las cuotas
-    de deuda; no aparece en el formulario. Así el servicio de deuda sale aparte en
-    Reportes y no consume el presupuesto de Varios.
+17. ~~`'deuda'` oculta~~ → **[Andrés, esa noche] `'deuda'` es la cuarta categoría
+    elegible.** Cuotas de deuda y pagos de tarjeta la llevan automáticamente.
 18. **Los ingresos no llevan categoría** (`null`); se conservan `fuente` y `tipoIngreso`.
 19. **"Varios" viene preseleccionada** en la hoja de agregar gasto.
-20. **Presupuestos solo para Varios y Casa.**
+20. **Presupuestos para Varios, Casa y Deuda** (no Ahorro).
 21. **Mapa de migración de categorías v1**: vivienda/servicios → casa; ahorro → ahorro;
     deuda → deuda; el resto → varios.
+
+Tras descubrir la v1 real de junio (2026-11-27, noche). **[Andrés]**: opción A, gastos
+con tarjeta fuera del saldo hasta pagar, en su propia pestaña. Derivadas **[Claude]**:
+
+22. **Modelo de tarjeta dentro de `movimientos`**: items `tc` con `pagadoCon`; el pago
+    es un movimiento `deuda` con `liquidaTarjeta`. No hay colección aparte (una sola
+    lista para editar, exportar y migrar).
+23. **Los items `tc` cuentan en el presupuesto de su categoría** aunque no en el saldo.
+24. **Items `tc` pagados: monto, mes y tarjeta bloqueados** (ya están dentro del pago).
+25. **`cuotaManejo` se conserva**; el fijo de la deuda vale cuota + manejo y la cuota
+    guarda `abonoCapital` para que el saldo derivado baje solo la parte de capital.
+26. **`fc_presupuesto` se migra sumando límites por categoría v2.**
+27. **El respaldo v1.1 exporta 9 claves**; la migración acepta cualquier subconjunto.
