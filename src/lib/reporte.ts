@@ -1,0 +1,138 @@
+// Reporte mensual. Port de generarReporte / generarTextoReporte (v1, src/utils/reportes.js)
+// por `mes`; compone los selectores, no los reimplementa. El texto es solo BMP, sin emojis.
+import { CATEGORIAS_PRESUPUESTO, ETIQUETA_CATEGORIA } from './categorias'
+import { formatCOP } from './dinero'
+import { nombreMes } from './fechas'
+import type { Mes } from './fechas'
+import { estadoPresupuesto } from './presupuestos'
+import {
+  esItemTarjeta,
+  gastadoPorCategoria,
+  montoActualMeta,
+  movimientosDelMes,
+  saldoDeuda,
+  totalesMes,
+} from './selectores'
+import type { Almacen, CategoriaGasto, CategoriaPresupuesto, Deuda, Meta } from './tipos'
+
+export interface Reporte {
+  mes: Mes
+  ingresos: number
+  gastos: number
+  saldo: number
+  saldoNeto: number // ingresos − gastos − cuotasDeudaMes
+  gastosPorCategoria: Record<CategoriaGasto, number>
+  servicioDeuda: number // Σ gastos categoria 'deuda' del mes (cuotas + pagos de tarjeta)
+  tarjetaPendiente: number // Σ items tc del mes con pagadoCon === null
+  cuotasDeudaMes: number // Σ (cuotaMensual + cuotaManejo)
+  totalDeudas: number // Σ saldoDeuda
+  deudas: (Deuda & { saldoActual: number })[]
+  metas: (Meta & { montoActual: number; pct: number })[]
+  presupuestoVsReal: {
+    categoria: CategoriaPresupuesto
+    presupuesto: number
+    gastado: number
+    pct: number
+  }[]
+}
+
+export function generarReporte(a: Almacen, mes: Mes): Reporte {
+  const { ingresos, gastos, saldo } = totalesMes(a.movimientos, mes)
+  const gastosPorCategoria = gastadoPorCategoria(a.movimientos, mes)
+  const delMes = movimientosDelMes(a.movimientos, mes)
+
+  const servicioDeuda = delMes
+    .filter((m) => m.tipo === 'gasto' && m.categoria === 'deuda')
+    .reduce((s, m) => s + m.monto, 0)
+  const tarjetaPendiente = delMes
+    .filter((m) => esItemTarjeta(m) && m.pagadoCon === null)
+    .reduce((s, m) => s + m.monto, 0)
+
+  const deudas = a.deudas.map((d) => ({ ...d, saldoActual: saldoDeuda(d, a.movimientos) }))
+  const cuotasDeudaMes = a.deudas.reduce((s, d) => s + d.cuotaMensual + d.cuotaManejo, 0)
+  const totalDeudas = deudas.reduce((s, d) => s + d.saldoActual, 0)
+
+  const metas = a.metas.map((m) => {
+    const montoActual = montoActualMeta(m, a.movimientos)
+    const pct = m.montoObjetivo > 0 ? Math.round((montoActual / m.montoObjetivo) * 100) : 0
+    return { ...m, montoActual, pct }
+  })
+
+  const presupuestoVsReal = CATEGORIAS_PRESUPUESTO.flatMap((categoria) => {
+    const p = a.presupuestos.find((x) => x.categoria === categoria)
+    if (!p) return []
+    const gastado = gastosPorCategoria[categoria]
+    return [{ categoria, presupuesto: p.montoMensual, gastado, pct: estadoPresupuesto(p, gastado).pct }]
+  })
+
+  return {
+    mes,
+    ingresos,
+    gastos,
+    saldo,
+    saldoNeto: ingresos - gastos - cuotasDeudaMes,
+    gastosPorCategoria,
+    servicioDeuda,
+    tarjetaPendiente,
+    cuotasDeudaMes,
+    totalDeudas,
+    deudas,
+    metas,
+    presupuestoVsReal,
+  }
+}
+
+export function generarTextoReporte(r: Reporte): string {
+  const sep = '─'.repeat(34)
+  const doble = '═'.repeat(34)
+
+  const linea = (label: string, monto: number, prefijo = ''): string =>
+    `  ${prefijo}${label.padEnd(22)} ${formatCOP(monto).padStart(12)}`
+
+  let texto = `${doble}\n   REPORTE FINANCIERO PERSONAL\n        ${nombreMes(r.mes)}\n${doble}\n\n`
+
+  texto += 'INGRESOS\n'
+  texto += `  ${sep}\n${linea('TOTAL INGRESOS', r.ingresos)}\n\n`
+
+  texto += 'GASTOS\n'
+  for (const cat of Object.keys(r.gastosPorCategoria) as CategoriaGasto[]) {
+    texto += linea(ETIQUETA_CATEGORIA[cat], r.gastosPorCategoria[cat]) + '\n'
+  }
+  texto += `  ${sep}\n${linea('TOTAL GASTOS', r.gastos)}\n\n`
+
+  texto += 'SERVICIO DE DEUDA\n'
+  for (const d of r.deudas) texto += linea(d.nombre, d.cuotaMensual + d.cuotaManejo) + '\n'
+  texto += `  ${sep}\n${linea('TOTAL DEUDA MES', r.cuotasDeudaMes)}\n\n`
+
+  if (r.tarjetaPendiente > 0) {
+    texto += 'TARJETAS PENDIENTES\n'
+    texto += linea('Por pagar', r.tarjetaPendiente) + '\n\n'
+  }
+
+  texto += `${doble}\nRESULTADO DEL MES\n`
+  texto += linea('Ingresos', r.ingresos) + '\n'
+  texto += linea('Gastos', r.gastos, '− ') + '\n'
+  texto += linea('Deuda', r.cuotasDeudaMes, '− ') + '\n'
+  texto += `  ${sep}\n`
+  texto += linea('SALDO NETO', r.saldoNeto) + (r.saldoNeto >= 0 ? ' OK' : ' ATENCIÓN') + '\n'
+  texto += `${doble}\n\n`
+
+  texto += 'ESTADO DE DEUDAS\n'
+  texto += linea('Total adeudado', r.totalDeudas) + '\n'
+  texto += linea('Cuota mensual', r.cuotasDeudaMes) + '\n\n'
+
+  texto += 'METAS\n'
+  for (const m of r.metas) texto += `  ${m.nombre.padEnd(20)} ${m.pct} % completada\n`
+
+  if (r.presupuestoVsReal.length > 0) {
+    texto += '\nPRESUPUESTOS\n'
+    for (const p of r.presupuestoVsReal) {
+      texto +=
+        linea(ETIQUETA_CATEGORIA[p.categoria], p.gastado) +
+        ` de ${formatCOP(p.presupuesto)} (${p.pct} %)\n`
+    }
+  }
+  texto += `${doble}\n`
+
+  return texto
+}

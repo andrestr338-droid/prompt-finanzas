@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest'
+import { generarReporte, generarTextoReporte } from './reporte'
+import { almacenVacio } from './tipos'
+import type { Almacen, Deuda, Meta, Movimiento } from './tipos'
+
+let n = 0
+function mov(p: Partial<Movimiento> = {}): Movimiento {
+  n += 1
+  return {
+    id: `m${n}`,
+    tipo: 'gasto',
+    monto: 1000,
+    categoria: 'varios',
+    descripcion: '',
+    fecha: '2026-11-10',
+    mes: '2026-11',
+    metodoPago: 'efectivo',
+    tarjetaId: null,
+    pagadoCon: null,
+    liquidaTarjeta: null,
+    abonoCapital: null,
+    tipoIngreso: null,
+    fuente: null,
+    fijoId: null,
+    deudaId: null,
+    metaId: null,
+    creadoEn: '2026-11-10T10:00:00.000Z',
+    ...p,
+  }
+}
+
+const deuda: Deuda = {
+  id: 'd1',
+  nombre: 'Banco',
+  tipo: 'bancario',
+  saldoTotal: 5_000_000,
+  saldoRegistrado: 5_000_000,
+  saldoRegistradoEn: '2026-01-01T00:00:00.000Z',
+  tasaInteres: 1.5,
+  cuotaMensual: 400_000,
+  cuotaManejo: 20_000,
+  fechaInicio: '2026-01-01',
+  notas: '',
+}
+
+const meta: Meta = {
+  id: 'meta1',
+  nombre: 'Fondo de emergencia',
+  icono: 'shield',
+  montoObjetivo: 1_000_000,
+  montoInicial: 100_000,
+  frecuenciaAhorro: 'mensual',
+  aporteMensual: 100_000,
+  fechaLimite: null,
+  prioridad: 1,
+}
+
+function almacen(): Almacen {
+  const a = almacenVacio()
+  a.deudas = [deuda]
+  a.metas = [meta]
+  a.presupuestos = [{ categoria: 'varios', montoMensual: 100_000 }]
+  a.movimientos = [
+    mov({ tipo: 'ingreso', monto: 3_000_000, categoria: null, tipoIngreso: 'fijo' }),
+    mov({ monto: 80_000, categoria: 'varios' }),
+    mov({ monto: 30_000, categoria: 'casa', mes: '2026-10', fecha: '2026-10-05' }),
+    mov({ monto: 50_000, categoria: 'varios', metodoPago: 'tc', tarjetaId: 't1' }),
+    mov({
+      monto: 70_000,
+      categoria: 'varios',
+      metodoPago: 'tc',
+      tarjetaId: 't1',
+      pagadoCon: 'pago1',
+    }),
+    mov({
+      monto: 420_000,
+      categoria: 'deuda',
+      deudaId: 'd1',
+      abonoCapital: 400_000,
+      // fecha de otro mes: el reporte filtra por `mes`, no por `fecha`
+      fecha: '2026-12-01',
+      creadoEn: '2026-11-10T11:00:00.000Z',
+    }),
+    mov({ monto: 100_000, categoria: 'ahorro', metaId: 'meta1' }),
+  ]
+  return a
+}
+
+describe('generarReporte', () => {
+  const r = generarReporte(almacen(), '2026-11')
+
+  it('totales del mes (sin items tc en gastos)', () => {
+    expect(r.mes).toBe('2026-11')
+    expect(r.ingresos).toBe(3_000_000)
+    expect(r.gastos).toBe(80_000 + 420_000 + 100_000)
+    expect(r.saldo).toBe(r.ingresos - r.gastos)
+  })
+
+  it('gastosPorCategoria tiene las cuatro claves e incluye items de tarjeta', () => {
+    expect(Object.keys(r.gastosPorCategoria).sort()).toEqual(['ahorro', 'casa', 'deuda', 'varios'])
+    expect(r.gastosPorCategoria.varios).toBe(80_000 + 50_000 + 70_000)
+    expect(r.gastosPorCategoria.casa).toBe(0)
+  })
+
+  it('servicioDeuda suma la cuota tildada del mes (filtra por mes, no por fecha)', () => {
+    expect(r.servicioDeuda).toBe(420_000)
+  })
+
+  it('tarjetaPendiente suma solo items tc con pagadoCon null', () => {
+    expect(r.tarjetaPendiente).toBe(50_000)
+  })
+
+  it('cuotas, totalDeudas y saldo neto', () => {
+    expect(r.cuotasDeudaMes).toBe(420_000)
+    expect(r.totalDeudas).toBe(5_000_000 - 400_000)
+    expect(r.saldoNeto).toBe(r.ingresos - r.gastos - r.cuotasDeudaMes)
+    expect(r.deudas[0]).toMatchObject({ id: 'd1', saldoActual: 4_600_000 })
+  })
+
+  it('metas con montoActual derivado y pct', () => {
+    expect(r.metas[0]).toMatchObject({ id: 'meta1', montoActual: 200_000, pct: 20 })
+  })
+
+  it('presupuestoVsReal solo de categorías con presupuesto', () => {
+    expect(r.presupuestoVsReal).toEqual([
+      { categoria: 'varios', presupuesto: 100_000, gastado: 200_000, pct: 200 },
+    ])
+  })
+})
+
+describe('generarTextoReporte', () => {
+  const r = generarReporte(almacen(), '2026-11')
+  const texto = generarTextoReporte(r)
+
+  it('empieza con la regla ═ y contiene el nombre del mes', () => {
+    expect(texto.startsWith('═'.repeat(34))).toBe(true)
+    expect(texto).toContain('Noviembre 2026')
+  })
+
+  it('incluye las secciones esperadas', () => {
+    for (const s of [
+      'INGRESOS',
+      'GASTOS',
+      'SERVICIO DE DEUDA',
+      'TARJETAS PENDIENTES',
+      'RESULTADO DEL MES',
+      'ESTADO DE DEUDAS',
+      'METAS',
+      'PRESUPUESTOS',
+    ]) {
+      expect(texto).toContain(s)
+    }
+    expect(texto).toContain('Fondo de emergencia')
+    expect(texto).toContain('20 % completada')
+  })
+
+  it('sin emojis ni caracteres fuera del BMP', () => {
+    expect(texto).not.toMatch(/[\u{10000}-\u{10FFFF}]/u)
+    expect(texto).not.toContain('✅')
+    expect(texto).not.toContain('⚠')
+  })
+
+  it('marca OK o ATENCIÓN según el saldo neto', () => {
+    const malo = generarTextoReporte({ ...r, saldoNeto: -10 })
+    expect(malo).toContain('ATENCIÓN')
+    const bueno = generarTextoReporte({ ...r, saldoNeto: 10 })
+    expect(bueno).toContain(' OK')
+    expect(bueno).not.toContain('ATENCIÓN')
+  })
+
+  it('omite TARJETAS PENDIENTES y PRESUPUESTOS cuando no aplican', () => {
+    const t = generarTextoReporte({ ...r, tarjetaPendiente: 0, presupuestoVsReal: [] })
+    expect(t).not.toContain('TARJETAS PENDIENTES')
+    expect(t).not.toContain('PRESUPUESTOS')
+  })
+})
