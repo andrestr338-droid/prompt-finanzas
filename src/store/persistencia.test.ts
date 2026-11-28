@@ -1,0 +1,293 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CLAVES_V1 } from '../lib/migracion'
+import { almacenVacio } from '../lib/tipos'
+import type { Almacen } from '../lib/tipos'
+import {
+  CLAVE_MIGRADO,
+  CLAVE_V2,
+  borrarTodo,
+  cargarInicial,
+  crearPersistor,
+  guardar,
+  rehacerMigracion,
+} from './persistencia'
+
+const AHORA = new Date(2026, 10, 27, 10, 0)
+
+class StorageFalso implements Storage {
+  private datos = new Map<string, string>()
+  escrituras: string[] = []
+
+  get length(): number {
+    return this.datos.size
+  }
+  clear(): void {
+    this.datos.clear()
+  }
+  getItem(clave: string): string | null {
+    return this.datos.get(clave) ?? null
+  }
+  key(i: number): string | null {
+    return [...this.datos.keys()][i] ?? null
+  }
+  removeItem(clave: string): void {
+    this.datos.delete(clave)
+  }
+  setItem(clave: string, valor: string): void {
+    this.escrituras.push(clave)
+    this.datos.set(clave, String(valor))
+  }
+  copia(): Record<string, string> {
+    return Object.fromEntries(this.datos)
+  }
+}
+
+class StorageLleno extends StorageFalso {
+  override setItem(): void {
+    throw new DOMException('Cuota excedida', 'QuotaExceededError')
+  }
+}
+
+type Oyente = () => void
+
+class VentanaFalsa {
+  oyentes = new Map<string, Set<Oyente>>()
+  addEventListener(tipo: string, fn: Oyente): void {
+    const set = this.oyentes.get(tipo) ?? new Set<Oyente>()
+    set.add(fn)
+    this.oyentes.set(tipo, set)
+  }
+  removeEventListener(tipo: string, fn: Oyente): void {
+    this.oyentes.get(tipo)?.delete(fn)
+  }
+  dispatch(tipo: string): void {
+    for (const fn of this.oyentes.get(tipo) ?? []) fn()
+  }
+}
+
+const TX_V1 = [
+  {
+    id: 'p1',
+    tipo: 'gasto',
+    monto: 10000,
+    categoria: 'comida',
+    descripcion: 'Pan',
+    fecha: '2026-11-02',
+  },
+]
+
+function conV1(s: StorageFalso): void {
+  s.setItem('fc_transacciones', JSON.stringify(TX_V1))
+  s.setItem('fc_config', JSON.stringify({ nombreUsuario: 'Ana' }))
+}
+
+function clavesV1(s: StorageFalso): Record<string, string> {
+  const c = s.copia()
+  return Object.fromEntries(CLAVES_V1.filter((k) => k in c).map((k) => [k, c[k] ?? '']))
+}
+
+function conNombre(): Almacen {
+  const a = almacenVacio()
+  return { ...a, config: { ...a.config, nombreUsuario: 'Ana' } }
+}
+
+describe('cargarInicial', () => {
+  it('fc_v2 válido → origen v2 y no toca fc_*', () => {
+    const s = new StorageFalso()
+    const guardado = conNombre()
+    s.setItem(CLAVE_V2, JSON.stringify(guardado))
+    conV1(s)
+    const antes = s.copia()
+    s.escrituras = []
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('v2')
+    expect(r.almacen).toEqual(guardado)
+    expect(r.avisos).toEqual([])
+    expect(s.copia()).toEqual(antes)
+    expect(s.escrituras).toEqual([])
+  })
+
+  it('solo claves v1 → migra, escribe fc_v2 y fc_v1_migrado; v1 intacta', () => {
+    const s = new StorageFalso()
+    conV1(s)
+    const v1Antes = clavesV1(s)
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('migrado')
+    expect(r.almacen.movimientos).toHaveLength(1)
+    expect(r.almacen.config.nombreUsuario).toBe('Ana')
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(r.almacen)
+    expect(s.getItem(CLAVE_MIGRADO)).toBe(AHORA.toISOString())
+    expect(clavesV1(s)).toEqual(v1Antes)
+  })
+
+  it('vacío → origen vacio y fc_v2 = almacenVacio()', () => {
+    const s = new StorageFalso()
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('vacio')
+    expect(r.almacen).toEqual(almacenVacio())
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio())
+    expect(s.getItem(CLAVE_MIGRADO)).toBeNull()
+  })
+
+  it('fc_v2 corrupto + fc_v1_migrado → origen vacio, aviso, no re-migra', () => {
+    const s = new StorageFalso()
+    conV1(s)
+    s.setItem(CLAVE_V2, '{no es json')
+    s.setItem(CLAVE_MIGRADO, '2026-01-01T00:00:00.000Z')
+    const v1Antes = clavesV1(s)
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('vacio')
+    expect(r.almacen).toEqual(almacenVacio())
+    expect(r.avisos).toContain('El almacén guardado no se pudo leer; se empieza vacío')
+    expect(s.getItem(CLAVE_MIGRADO)).toBe('2026-01-01T00:00:00.000Z')
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio())
+    expect(clavesV1(s)).toEqual(v1Antes)
+  })
+
+  it('fc_v2 con version distinta de 2 se trata como corrupto', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_V2, JSON.stringify({ ...almacenVacio(), version: 7 }))
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('vacio')
+    expect(r.avisos).toContain('El almacén guardado no se pudo leer; se empieza vacío')
+  })
+
+  it('fc_v2 corrupto sin fc_v1_migrado y con v1 → migra', () => {
+    const s = new StorageFalso()
+    conV1(s)
+    s.setItem(CLAVE_V2, 'basura')
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('migrado')
+    expect(r.avisos).toContain('El almacén guardado no se pudo leer; se empieza vacío')
+    expect(r.almacen.movimientos).toHaveLength(1)
+  })
+
+  it('v1 ya migrada (fc_v1_migrado) y sin fc_v2 → vacío, sin re-migrar', () => {
+    const s = new StorageFalso()
+    conV1(s)
+    s.setItem(CLAVE_MIGRADO, '2026-01-01T00:00:00.000Z')
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('vacio')
+    expect(r.almacen.movimientos).toEqual([])
+  })
+})
+
+describe('guardar', () => {
+  it('escribe fc_v2 y devuelve true', () => {
+    const s = new StorageFalso()
+    expect(guardar(s, conNombre())).toBe(true)
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(conNombre())
+  })
+
+  it('setItem lanza QuotaExceededError → false, sin excepción', () => {
+    const s = new StorageLleno()
+    expect(() => guardar(s, almacenVacio())).not.toThrow()
+    expect(guardar(s, almacenVacio())).toBe(false)
+  })
+})
+
+describe('crearPersistor', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('dos programar en 10 ms → una sola escritura a los 150 ms, con el último almacén', () => {
+    const s = new StorageFalso()
+    const p = crearPersistor(s, { ventana: null })
+    p.programar(almacenVacio())
+    vi.advanceTimersByTime(10)
+    p.programar(conNombre())
+    vi.advanceTimersByTime(149)
+    expect(s.escrituras).toEqual([])
+    vi.advanceTimersByTime(1)
+    expect(s.escrituras).toEqual([CLAVE_V2])
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(conNombre())
+    vi.advanceTimersByTime(1000)
+    expect(s.escrituras).toEqual([CLAVE_V2])
+    p.destruir()
+  })
+
+  it('vaciar() escribe ya y cancela el temporizador', () => {
+    const s = new StorageFalso()
+    const p = crearPersistor(s, { ventana: null })
+    p.programar(conNombre())
+    expect(p.vaciar()).toBe(true)
+    expect(s.escrituras).toEqual([CLAVE_V2])
+    vi.advanceTimersByTime(500)
+    expect(s.escrituras).toEqual([CLAVE_V2])
+    expect(p.vaciar()).toBe(true)
+    expect(s.escrituras).toEqual([CLAVE_V2])
+    p.destruir()
+  })
+
+  it('vaciar() devuelve false si guardar falla', () => {
+    const p = crearPersistor(new StorageLleno(), { ventana: null })
+    p.programar(almacenVacio())
+    expect(p.vaciar()).toBe(false)
+    p.destruir()
+  })
+
+  it('evento pagehide escribe ya', () => {
+    const s = new StorageFalso()
+    const ventana = new VentanaFalsa()
+    const p = crearPersistor(s, { ventana })
+    p.programar(conNombre())
+    ventana.dispatch('pagehide')
+    expect(s.escrituras).toEqual([CLAVE_V2])
+    p.destruir()
+  })
+
+  it('visibilitychange a hidden escribe ya', () => {
+    const s = new StorageFalso()
+    const ventana = new VentanaFalsa()
+    vi.stubGlobal('document', { visibilityState: 'hidden' })
+    const p = crearPersistor(s, { ventana })
+    p.programar(conNombre())
+    ventana.dispatch('visibilitychange')
+    expect(s.escrituras).toEqual([CLAVE_V2])
+    p.destruir()
+    vi.unstubAllGlobals()
+  })
+
+  it('destruir() quita oyentes y cancela el temporizador', () => {
+    const s = new StorageFalso()
+    const ventana = new VentanaFalsa()
+    const p = crearPersistor(s, { ventana })
+    p.programar(conNombre())
+    p.destruir()
+    ventana.dispatch('pagehide')
+    vi.advanceTimersByTime(500)
+    expect(s.escrituras).toEqual([])
+    expect(ventana.oyentes.get('pagehide')?.size ?? 0).toBe(0)
+    expect(ventana.oyentes.get('visibilitychange')?.size ?? 0).toBe(0)
+  })
+})
+
+describe('rehacerMigracion y borrarTodo', () => {
+  it('rehacerMigracion borra fc_v2 y fc_v1_migrado y vuelve a migrar', () => {
+    const s = new StorageFalso()
+    conV1(s)
+    s.setItem(CLAVE_V2, JSON.stringify(almacenVacio()))
+    s.setItem(CLAVE_MIGRADO, '2026-01-01T00:00:00.000Z')
+    const v1Antes = clavesV1(s)
+    const r = rehacerMigracion(s, AHORA)
+    expect(r.origen).toBe('migrado')
+    expect(r.almacen.movimientos).toHaveLength(1)
+    expect(s.getItem(CLAVE_MIGRADO)).toBe(AHORA.toISOString())
+    expect(clavesV1(s)).toEqual(v1Antes)
+  })
+
+  it('borrarTodo deja fc_v2 = almacenVacio() y fc_transacciones intacta', () => {
+    const s = new StorageFalso()
+    conV1(s)
+    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    const v1Antes = clavesV1(s)
+    expect(borrarTodo(s)).toEqual(almacenVacio())
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio())
+    expect(s.getItem('fc_transacciones')).toBe(JSON.stringify(TX_V1))
+    expect(clavesV1(s)).toEqual(v1Antes)
+  })
+})

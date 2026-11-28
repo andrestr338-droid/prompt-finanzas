@@ -1,0 +1,165 @@
+// Persistencia del almacén v2 en localStorage (spec §5.1). Sin React ni zustand.
+// Las claves v1 (fc_*) nunca se escriben ni se borran desde aquí.
+import { hayDatosV1, leerDatosV1, migrarDesdeV1 } from '../lib/migracion'
+import { VERSION_ALMACEN, almacenVacio } from '../lib/tipos'
+import type { Almacen } from '../lib/tipos'
+
+export const CLAVE_V2 = 'fc_v2'
+export const CLAVE_MIGRADO = 'fc_v1_migrado'
+export const CLAVE_RESPALDO_IMPORT = 'fc_v2_respaldo_importacion'
+
+export const AVISO_CORRUPTO = 'El almacén guardado no se pudo leer; se empieza vacío'
+
+export type ResultadoCarga = {
+  almacen: Almacen
+  origen: 'v2' | 'migrado' | 'vacio'
+  avisos: string[]
+}
+
+// Escritura segura de cualquier clave: false si lanza (QuotaExceeded en Safari privado).
+export function escribirSeguro(storage: Storage, clave: string, a: Almacen): boolean {
+  try {
+    storage.setItem(clave, JSON.stringify(a))
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function guardar(storage: Storage, a: Almacen): boolean {
+  return escribirSeguro(storage, CLAVE_V2, a)
+}
+
+type Lectura = { tipo: 'ausente' } | { tipo: 'corrupto' } | { tipo: 'ok'; almacen: Almacen }
+
+function leerV2(storage: Storage): Lectura {
+  const crudo = storage.getItem(CLAVE_V2)
+  if (crudo === null) return { tipo: 'ausente' }
+  let valor: unknown
+  try {
+    valor = JSON.parse(crudo)
+  } catch {
+    return { tipo: 'corrupto' }
+  }
+  if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) {
+    return { tipo: 'corrupto' }
+  }
+  // Futuras migraciones v2 → vN se aplicarían aquí según `version`; hoy solo existe la 2.
+  if ((valor as { version?: unknown }).version !== VERSION_ALMACEN) return { tipo: 'corrupto' }
+  return { tipo: 'ok', almacen: valor as Almacen }
+}
+
+export function cargarInicial(storage: Storage, ahora: Date = new Date()): ResultadoCarga {
+  const avisos: string[] = []
+  const lectura = leerV2(storage)
+  if (lectura.tipo === 'ok') return { almacen: lectura.almacen, origen: 'v2', avisos }
+  if (lectura.tipo === 'corrupto') avisos.push(AVISO_CORRUPTO)
+
+  const datosV1 = storage.getItem(CLAVE_MIGRADO) === null ? leerDatosV1(storage) : null
+  if (datosV1 !== null && hayDatosV1(storage)) {
+    const almacen = migrarDesdeV1(datosV1, ahora, avisos)
+    guardar(storage, almacen)
+    try {
+      storage.setItem(CLAVE_MIGRADO, ahora.toISOString())
+    } catch {
+      // Sin espacio: en el próximo arranque fc_v2 ya existe o se vuelve a migrar (idempotente).
+    }
+    return { almacen, origen: 'migrado', avisos }
+  }
+
+  const almacen = almacenVacio()
+  guardar(storage, almacen)
+  return { almacen, origen: 'vacio', avisos }
+}
+
+export function rehacerMigracion(storage: Storage, ahora: Date = new Date()): ResultadoCarga {
+  storage.removeItem(CLAVE_V2)
+  storage.removeItem(CLAVE_MIGRADO)
+  return cargarInicial(storage, ahora)
+}
+
+export function borrarTodo(storage: Storage): Almacen {
+  const almacen = almacenVacio()
+  guardar(storage, almacen)
+  return almacen
+}
+
+// ---------- persistor con debounce ----------
+
+type IdTemporizador = ReturnType<typeof globalThis.setTimeout>
+
+export interface VentanaEventos {
+  addEventListener(tipo: string, fn: () => void): void
+  removeEventListener(tipo: string, fn: () => void): void
+}
+
+export interface OpcionesPersistor {
+  debounceMs?: number
+  ventana?: VentanaEventos | null
+  setTimeout?: (fn: () => void, ms: number) => IdTemporizador
+  clearTimeout?: (id: IdTemporizador) => void
+  // Se llama cada vez que una escritura falla (incluidas las del temporizador y los eventos).
+  alFallar?: () => void
+}
+
+export interface Persistor {
+  programar(a: Almacen): void
+  vaciar(): boolean
+  destruir(): void
+}
+
+export function crearPersistor(storage: Storage, opciones: OpcionesPersistor = {}): Persistor {
+  const {
+    debounceMs = 150,
+    ventana = typeof window === 'undefined' ? null : window,
+    setTimeout: programarTimer = (fn, ms) => globalThis.setTimeout(fn, ms),
+    clearTimeout: cancelarTimer = (id) => globalThis.clearTimeout(id),
+    alFallar,
+  } = opciones
+
+  let pendiente: Almacen | null = null
+  let timer: IdTemporizador | null = null
+
+  function cancelar(): void {
+    if (timer !== null) cancelarTimer(timer)
+    timer = null
+  }
+
+  function vaciar(): boolean {
+    cancelar()
+    if (pendiente === null) return true
+    const a = pendiente
+    pendiente = null
+    const ok = guardar(storage, a)
+    if (!ok) alFallar?.()
+    return ok
+  }
+
+  function alOcultar(): void {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') vaciar()
+  }
+
+  function alSalir(): void {
+    vaciar()
+  }
+
+  ventana?.addEventListener('pagehide', alSalir)
+  ventana?.addEventListener('visibilitychange', alOcultar)
+
+  return {
+    programar(a) {
+      pendiente = a
+      cancelar()
+      timer = programarTimer(() => {
+        timer = null
+        vaciar()
+      }, debounceMs)
+    },
+    vaciar,
+    destruir() {
+      cancelar()
+      ventana?.removeEventListener('pagehide', alSalir)
+      ventana?.removeEventListener('visibilitychange', alOcultar)
+    },
+  }
+}
