@@ -7,6 +7,8 @@ import type { Almacen } from '../lib/tipos'
 export const CLAVE_V2 = 'fc_v2'
 export const CLAVE_MIGRADO = 'fc_v1_migrado'
 export const CLAVE_RESPALDO_IMPORT = 'fc_v2_respaldo_importacion'
+// Copia del fc_v2 vigente justo antes de Borrar todo o Rehacer migración.
+export const CLAVE_RESPALDO_BORRADO = 'fc_v2_respaldo_borrado'
 // Copia del texto crudo de un fc_v2 ilegible (JSON inválido u otra versión), antes de reemplazarlo.
 export const CLAVE_V2_CORRUPTO = 'fc_v2_corrupto'
 
@@ -17,12 +19,25 @@ export type ResultadoCarga = {
   almacen: Almacen
   origen: 'v2' | 'migrado' | 'vacio'
   avisos: string[]
+  // Solo rehacerMigracion: no se pudo guardar la copia previa y no se tocó nada.
+  copiaFallida?: true
 }
 
 // Escritura segura de cualquier clave: false si lanza (QuotaExceeded en Safari privado).
 export function escribirSeguro(storage: Storage, clave: string, a: Almacen): boolean {
   try {
     storage.setItem(clave, JSON.stringify(a))
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Copia el texto crudo de fc_v2 (si existe) a CLAVE_RESPALDO_BORRADO. false si no se pudo copiar.
+function respaldarV2(storage: Storage): boolean {
+  try {
+    const crudo = storage.getItem(CLAVE_V2)
+    if (crudo !== null) storage.setItem(CLAVE_RESPALDO_BORRADO, crudo)
     return true
   } catch {
     return false
@@ -88,12 +103,15 @@ export function cargarInicial(storage: Storage, ahora: Date = new Date()): Resul
 // Sin claves v1 no hay nada que re-migrar: no se borra nada y se devuelve la carga actual.
 export function rehacerMigracion(storage: Storage, ahora: Date = new Date()): ResultadoCarga {
   if (!hayDatosV1(storage)) return cargarInicial(storage, ahora)
+  if (!respaldarV2(storage)) return { ...cargarInicial(storage, ahora), copiaFallida: true }
   storage.removeItem(CLAVE_V2)
   storage.removeItem(CLAVE_MIGRADO)
   return cargarInicial(storage, ahora)
 }
 
-export function borrarTodo(storage: Storage): Almacen {
+// null: no se pudo guardar la copia previa y no se borró nada.
+export function borrarTodo(storage: Storage): Almacen | null {
+  if (!respaldarV2(storage)) return null
   const almacen = almacenVacio()
   guardar(storage, almacen)
   return almacen

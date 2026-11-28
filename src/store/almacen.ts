@@ -20,6 +20,7 @@ import type { OpcionesPersistor, Persistor, ResultadoCarga } from './persistenci
 import { useToasts } from './toasts'
 
 export const MENSAJE_NO_GUARDADO = 'No se pudo guardar. Exporta un respaldo.'
+export const MENSAJE_SIN_COPIA = 'No se pudo guardar la copia de seguridad. No se hizo nada.'
 export const MENSAJE_SIN_RESPALDO = 'No se pudo guardar la copia de seguridad. No se importó nada.'
 
 const CAMPOS_DATOS = [
@@ -72,8 +73,8 @@ export interface EstadoAlmacen extends Almacen, AccionesAlmacen {
   origenCarga: ResultadoCarga['origen'] | null
   // Usado por importar: guarda el respaldo previo; si no puede, aborta y devuelve false.
   reemplazarAlmacen(a: Almacen): boolean
-  rehacerMigracion(): void
-  borrarTodo(): void
+  rehacerMigracion(): boolean
+  borrarTodo(): boolean
 }
 
 export function almacenActual(estado: Almacen): Almacen {
@@ -204,10 +205,21 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
     },
     rehacerMigracion: () => {
       const r = rehacerMigracionStorage(exigirStorage())
+      if (r.copiaFallida) {
+        useToasts.getState().mostrar(MENSAJE_SIN_COPIA, 'alerta')
+        return false
+      }
       set({ ...r.almacen, origenCarga: r.origen })
+      return true
     },
     borrarTodo: () => {
-      set(borrarTodoStorage(exigirStorage()))
+      const vacio = borrarTodoStorage(exigirStorage())
+      if (vacio === null) {
+        useToasts.getState().mostrar(MENSAJE_SIN_COPIA, 'alerta')
+        return false
+      }
+      set(vacio)
+      return true
     },
   }
 })

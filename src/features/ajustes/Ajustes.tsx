@@ -34,6 +34,37 @@ function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) 
   )
 }
 
+// Campos con estado local: el padre los remonta (key) cuando cambia el valor guardado,
+// así un import o una migración no deja valores viejos que un blur reescribiría.
+function PerfilCampos() {
+  const inicial = useAlmacen.getState().config
+  const [nombre, setNombre] = useState(inicial.nombreUsuario)
+  const [ingreso, setIngreso] = useState(inicial.ingresoMensualRef)
+  return (
+    <>
+      <CampoTexto
+        etiqueta="Nombre"
+        value={nombre}
+        onChange={(e) => setNombre(e.target.value)}
+        onBlur={() => {
+          const actual = useAlmacen.getState().config.nombreUsuario
+          if (nombre.trim() !== actual)
+            useAlmacen.getState().actualizarConfig({ nombreUsuario: nombre.trim() })
+        }}
+      />
+      <CampoMonto
+        etiqueta="Ingreso mensual de referencia"
+        valor={ingreso}
+        onCambiar={setIngreso}
+        onBlur={() => {
+          if (ingreso !== useAlmacen.getState().config.ingresoMensualRef)
+            useAlmacen.getState().actualizarConfig({ ingresoMensualRef: ingreso })
+        }}
+      />
+    </>
+  )
+}
+
 function fechaMigracion(): string | null {
   try {
     const iso = localStorage.getItem(CLAVE_MIGRADO)
@@ -61,8 +92,6 @@ export default function Ajustes() {
   const config = useAlmacen((s) => s.config)
   const tarjetas = useAlmacen((s) => s.tarjetas)
   const presupuestos = useAlmacen((s) => s.presupuestos)
-  const [nombre, setNombre] = useState(config.nombreUsuario)
-  const [ingreso, setIngreso] = useState(config.ingresoMensualRef)
   const [rehaciendo, setRehaciendo] = useState(false)
   const [borrando, setBorrando] = useState(false)
   const [confirmacion, setConfirmacion] = useState('')
@@ -96,8 +125,7 @@ export default function Ajustes() {
 
   const rehacer = () => {
     setRehaciendo(false)
-    useAlmacen.getState().rehacerMigracion()
-    useToasts.getState().mostrar('Migración rehecha')
+    if (useAlmacen.getState().rehacerMigracion()) useToasts.getState().mostrar('Migración rehecha')
   }
 
   const cerrarBorrar = () => {
@@ -108,8 +136,7 @@ export default function Ajustes() {
   const borrar = () => {
     if (confirmacion !== 'BORRAR') return
     cerrarBorrar()
-    useAlmacen.getState().borrarTodo()
-    useToasts.getState().mostrar('Datos borrados')
+    if (useAlmacen.getState().borrarTodo()) useToasts.getState().mostrar('Datos borrados')
   }
 
   return (
@@ -117,24 +144,7 @@ export default function Ajustes() {
       <Pantalla titulo="Ajustes">
         <Seccion titulo="Perfil">
           <div className="flex flex-col gap-4 rounded-md2 bg-card p-4">
-            <CampoTexto
-              etiqueta="Nombre"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              onBlur={() => {
-                if (nombre.trim() !== config.nombreUsuario)
-                  useAlmacen.getState().actualizarConfig({ nombreUsuario: nombre.trim() })
-              }}
-            />
-            <CampoMonto
-              etiqueta="Ingreso mensual de referencia"
-              valor={ingreso}
-              onCambiar={setIngreso}
-              onBlur={() => {
-                if (ingreso !== config.ingresoMensualRef)
-                  useAlmacen.getState().actualizarConfig({ ingresoMensualRef: ingreso })
-              }}
-            />
+            <PerfilCampos key={`${config.nombreUsuario}|${config.ingresoMensualRef}`} />
             <div>
               <span className="mb-1 block text-sm text-text-2">Estrategia de deuda</span>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Estrategia de deuda">
@@ -226,7 +236,7 @@ export default function Ajustes() {
       <Confirmar
         abierta={rehaciendo}
         titulo="Rehacer migración"
-        texto="Se vuelve a leer la versión anterior y se reemplaza lo actual."
+        texto="Se vuelve a leer la versión anterior y se reemplaza lo actual. Se guarda una copia de seguridad antes."
         etiquetaConfirmar="Rehacer"
         peligro
         onConfirmar={rehacer}
@@ -237,7 +247,7 @@ export default function Ajustes() {
       <Hoja abierta={borrando} onCerrar={cerrarBorrar} titulo="Borrar todo">
         <div className="flex flex-col gap-4">
           <p className="text-sm text-text-2">
-            Se borran movimientos, fijos, deudas, metas y ajustes de esta versión. No se puede deshacer.
+            Se borran movimientos, fijos, deudas, metas y ajustes de esta versión. Se guarda una copia de seguridad antes.
           </p>
           <CampoTexto
             etiqueta="Escribe BORRAR para confirmar"

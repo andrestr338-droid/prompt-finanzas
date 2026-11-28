@@ -4,6 +4,7 @@ import { almacenVacio } from '../lib/tipos'
 import type { Almacen } from '../lib/tipos'
 import {
   CLAVE_MIGRADO,
+  CLAVE_RESPALDO_BORRADO,
   CLAVE_V2,
   CLAVE_V2_CORRUPTO,
   borrarTodo,
@@ -340,5 +341,45 @@ describe('rehacerMigracion y borrarTodo', () => {
     expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio())
     expect(s.getItem('fc_transacciones')).toBe(JSON.stringify(TX_V1))
     expect(clavesV1(s)).toEqual(v1Antes)
+  })
+
+  it('borrarTodo guarda antes una copia del fc_v2 vigente', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    const previo = s.getItem(CLAVE_V2)
+    borrarTodo(s)
+    expect(s.getItem(CLAVE_RESPALDO_BORRADO)).toBe(previo)
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio())
+  })
+
+  it('rehacerMigracion guarda antes una copia del fc_v2 vigente', () => {
+    const s = new StorageFalso()
+    conV1(s)
+    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    const previo = s.getItem(CLAVE_V2)
+    const r = rehacerMigracion(s, AHORA)
+    expect(r.origen).toBe('migrado')
+    expect(r.copiaFallida).toBeUndefined()
+    expect(s.getItem(CLAVE_RESPALDO_BORRADO)).toBe(previo)
+  })
+
+  it('si la copia falla, borrarTodo y rehacerMigracion no tocan nada', () => {
+    class SinCopia extends StorageFalso {
+      override setItem(clave: string, valor: string): void {
+        if (clave === CLAVE_RESPALDO_BORRADO) throw new DOMException('Cuota', 'QuotaExceededError')
+        super.setItem(clave, valor)
+      }
+    }
+    const s = new SinCopia()
+    conV1(s)
+    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    s.setItem(CLAVE_MIGRADO, '2026-01-01T00:00:00.000Z')
+    const antes = s.copia()
+    expect(borrarTodo(s)).toBeNull()
+    expect(s.copia()).toEqual(antes)
+    const r = rehacerMigracion(s, AHORA)
+    expect(r.copiaFallida).toBe(true)
+    expect(r.origen).toBe('v2')
+    expect(s.copia()).toEqual(antes)
   })
 })
