@@ -46,8 +46,9 @@
   }
   .glow-texto { text-shadow: var(--glow-texto); }
   .tabular { font-variant-numeric: tabular-nums; }
+  .aurora { opacity: var(--o); }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .aurora { opacity: 0.5; }
+  .aurora { opacity: calc(var(--o) * 0.5); }
 }
