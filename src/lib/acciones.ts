@@ -340,11 +340,19 @@ export function destildarFijo(a: Almacen, id: string, mes: Mes): Almacen {
   const f = buscar(a.fijos, id, 'No se encontró el fijo')
   const pago = pagoDe(f, mes) ?? falla(`${f.nombre} no está pagado en ${nombreMes(mes)}`)
   const movimientoId = pago.movimientoId
+  // El borrado pasa por eliminarMovimiento para respetar sus reglas (p. ej. el bloqueo de un
+  // item ya incluido en un pago de tarjeta). Ya quita el pago si el movimiento conserva fijoId;
+  // el filtro por mes de abajo es idempotente y cubre enlaces rotos o movimientos sin fijoId.
+  const base =
+    movimientoId !== null && a.movimientos.some((m) => m.id === movimientoId)
+      ? eliminarMovimiento(a, movimientoId)
+      : a
   return {
-    ...a,
-    movimientos:
-      movimientoId === null ? a.movimientos : a.movimientos.filter((m) => m.id !== movimientoId),
-    fijos: reemplazar(a.fijos, id, (x) => ({ ...x, pagos: x.pagos.filter((p) => p.mes !== mes) })),
+    ...base,
+    fijos: reemplazar(base.fijos, id, (x) => ({
+      ...x,
+      pagos: x.pagos.filter((p) => p.mes !== mes),
+    })),
   }
 }
 

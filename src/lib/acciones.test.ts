@@ -270,6 +270,30 @@ describe('tildarFijo / destildarFijo', () => {
     expect(r.fijos[0]?.pagos).toStrictEqual([])
   })
 
+  it('destildar un fijo cuyo movimiento ya está en un pago de tarjeta lanza y no cambia nada', () => {
+    const tildado = tildarFijo(
+      almacenCon({ fijos: [fijo()], tarjetas: [visa] }),
+      'f1',
+      '2026-11',
+      crearCtx(),
+    )
+    const conTc = editarMovimiento(tildado, 'id1', { metodoPago: 'tc', tarjetaId: 't1' })
+    const { almacen } = pagarTarjeta(conTc, 't1', '2026-11', crearCtx(AHORA, 'p'))
+    expect(almacen.movimientos[0]?.pagadoCon).toBe('p1')
+    const copia = structuredClone(almacen)
+    expect(() => destildarFijo(almacen, 'f1', '2026-11')).toThrow(
+      'Ya está incluido en un pago de tarjeta',
+    )
+    expect(almacen).toStrictEqual(copia)
+  })
+
+  it('destildar con un movimientoId que ya no existe solo quita la marca', () => {
+    const a = almacenCon({
+      fijos: [fijo({ pagos: [{ mes: '2026-11', movimientoId: 'borrado', fecha: '2026-11-03' }] })],
+    })
+    expect(destildarFijo(a, 'f1', '2026-11').fijos[0]?.pagos).toStrictEqual([])
+  })
+
   it('destildar un mes sin pago lanza', () => {
     expect(() => destildarFijo(almacenCon({ fijos: [fijo()] }), 'f1', '2026-11')).toThrow(
       ErrorAccion,
