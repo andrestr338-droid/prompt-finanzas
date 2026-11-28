@@ -20,11 +20,14 @@ export interface Reporte {
   ingresos: number
   gastos: number
   saldo: number
-  saldoNeto: number // ingresos − gastos − cuotasDeudaMes
+  saldoNeto: number // ingresos − gastos − deudaPendienteMes
   gastosPorCategoria: Record<CategoriaGasto, number>
   servicioDeuda: number // Σ gastos categoria 'deuda' del mes (cuotas + pagos de tarjeta)
+  comprasTarjeta: number // Σ items tc del mes, pagados o no (no salen de caja)
   tarjetaPendiente: number // Σ items tc del mes con pagadoCon === null
   cuotasDeudaMes: number // Σ (cuotaMensual + cuotaManejo)
+  cuotasPagadasMes: number // Σ movimientos del mes con deudaId !== null
+  deudaPendienteMes: number // max(0, cuotasDeudaMes − cuotasPagadasMes)
   totalDeudas: number // Σ saldoDeuda
   deudas: (Deuda & { saldoActual: number })[]
   metas: (Meta & { montoActual: number; pct: number })[]
@@ -44,12 +47,17 @@ export function generarReporte(a: Almacen, mes: Mes): Reporte {
   const servicioDeuda = delMes
     .filter((m) => m.tipo === 'gasto' && m.categoria === 'deuda')
     .reduce((s, m) => s + m.monto, 0)
+  const comprasTarjeta = delMes.filter(esItemTarjeta).reduce((s, m) => s + m.monto, 0)
   const tarjetaPendiente = delMes
     .filter((m) => esItemTarjeta(m) && m.pagadoCon === null)
     .reduce((s, m) => s + m.monto, 0)
 
   const deudas = a.deudas.map((d) => ({ ...d, saldoActual: saldoDeuda(d, a.movimientos) }))
   const cuotasDeudaMes = a.deudas.reduce((s, d) => s + d.cuotaMensual + d.cuotaManejo, 0)
+  const cuotasPagadasMes = delMes
+    .filter((m) => m.deudaId !== null)
+    .reduce((s, m) => s + m.monto, 0)
+  const deudaPendienteMes = Math.max(0, cuotasDeudaMes - cuotasPagadasMes)
   const totalDeudas = deudas.reduce((s, d) => s + d.saldoActual, 0)
 
   const metas = a.metas.map((m) => {
@@ -70,11 +78,14 @@ export function generarReporte(a: Almacen, mes: Mes): Reporte {
     ingresos,
     gastos,
     saldo,
-    saldoNeto: ingresos - gastos - cuotasDeudaMes,
+    saldoNeto: ingresos - gastos - deudaPendienteMes,
     gastosPorCategoria,
     servicioDeuda,
+    comprasTarjeta,
     tarjetaPendiente,
     cuotasDeudaMes,
+    cuotasPagadasMes,
+    deudaPendienteMes,
     totalDeudas,
     deudas,
     metas,
@@ -98,11 +109,16 @@ export function generarTextoReporte(r: Reporte): string {
   for (const cat of Object.keys(r.gastosPorCategoria) as CategoriaGasto[]) {
     texto += linea(ETIQUETA_CATEGORIA[cat], r.gastosPorCategoria[cat]) + '\n'
   }
-  texto += `  ${sep}\n${linea('TOTAL GASTOS', r.gastos)}\n\n`
+  texto += `  ${sep}\n`
+  if (r.comprasTarjeta > 0) {
+    texto += `${linea('Compras con tarjeta', -r.comprasTarjeta)}   (no salen de caja)\n  ${sep}\n`
+  }
+  texto += `${linea('TOTAL GASTOS (caja)', r.gastos)}\n\n`
 
   texto += 'SERVICIO DE DEUDA\n'
   for (const d of r.deudas) texto += linea(d.nombre, d.cuotaMensual + d.cuotaManejo) + '\n'
-  texto += `  ${sep}\n${linea('TOTAL DEUDA MES', r.cuotasDeudaMes)}\n\n`
+  texto += `  ${sep}\n${linea('TOTAL DEUDA MES', r.cuotasDeudaMes)}\n`
+  texto += `${linea('TOTAL PAGADO EN DEUDA', r.servicioDeuda)}\n\n`
 
   if (r.tarjetaPendiente > 0) {
     texto += 'TARJETAS PENDIENTES\n'
@@ -111,8 +127,8 @@ export function generarTextoReporte(r: Reporte): string {
 
   texto += `${doble}\nRESULTADO DEL MES\n`
   texto += linea('Ingresos', r.ingresos) + '\n'
-  texto += linea('Gastos', r.gastos, '− ') + '\n'
-  texto += linea('Deuda', r.cuotasDeudaMes, '− ') + '\n'
+  texto += linea('Gastos (caja)', r.gastos, '− ') + '\n'
+  texto += linea('Deuda pendiente de pagar', r.deudaPendienteMes, '− ') + '\n'
   texto += `  ${sep}\n`
   texto += linea('SALDO NETO', r.saldoNeto) + (r.saldoNeto >= 0 ? ' OK' : ' ATENCIÓN') + '\n'
   texto += `${doble}\n\n`

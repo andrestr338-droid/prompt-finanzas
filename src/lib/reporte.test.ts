@@ -106,6 +106,26 @@ describe('generarReporte', () => {
     expect(r.servicioDeuda).toBe(420_000)
   })
 
+  it('comprasTarjeta: Σ gastosPorCategoria − comprasTarjeta === gastos', () => {
+    expect(r.comprasTarjeta).toBe(120_000)
+    const sumaCats = Object.values(r.gastosPorCategoria).reduce((s, v) => s + v, 0)
+    expect(sumaCats - r.comprasTarjeta).toBe(r.gastos)
+  })
+
+  it('cuota tildada de 450.000 con cuotasDeudaMes 482.000: pendiente 32.000, sin doble conteo', () => {
+    const a = almacenVacio()
+    a.deudas = [{ ...deuda, cuotaMensual: 450_000, cuotaManejo: 32_000 }]
+    a.movimientos = [
+      mov({ tipo: 'ingreso', monto: 1_000_000, categoria: null, tipoIngreso: 'fijo' }),
+      mov({ monto: 450_000, categoria: 'deuda', deudaId: 'd1', abonoCapital: 418_000 }),
+    ]
+    const x = generarReporte(a, '2026-11')
+    expect(x.cuotasDeudaMes).toBe(482_000)
+    expect(x.cuotasPagadasMes).toBe(450_000)
+    expect(x.deudaPendienteMes).toBe(32_000)
+    expect(x.saldoNeto).toBe(1_000_000 - 450_000 - 32_000)
+  })
+
   it('tarjetaPendiente suma solo items tc con pagadoCon null', () => {
     expect(r.tarjetaPendiente).toBe(50_000)
   })
@@ -113,7 +133,9 @@ describe('generarReporte', () => {
   it('cuotas, totalDeudas y saldo neto', () => {
     expect(r.cuotasDeudaMes).toBe(420_000)
     expect(r.totalDeudas).toBe(5_000_000 - 400_000)
-    expect(r.saldoNeto).toBe(r.ingresos - r.gastos - r.cuotasDeudaMes)
+    expect(r.cuotasPagadasMes).toBe(420_000)
+    expect(r.deudaPendienteMes).toBe(0)
+    expect(r.saldoNeto).toBe(r.ingresos - r.gastos - r.deudaPendienteMes)
     expect(r.deudas[0]).toMatchObject({ id: 'd1', saldoActual: 4_600_000 })
   })
 
@@ -150,6 +172,12 @@ describe('generarTextoReporte', () => {
     ]) {
       expect(texto).toContain(s)
     }
+    expect(texto).toContain('Compras con tarjeta')
+    expect(texto).toContain('−$ 120.000')
+    expect(texto).toContain('(no salen de caja)')
+    expect(texto).toContain('TOTAL GASTOS (caja)')
+    expect(texto).toContain('TOTAL PAGADO EN DEUDA')
+    expect(texto).toContain('Deuda pendiente de pagar')
     expect(texto).toContain('Fondo de emergencia')
     expect(texto).toContain('20 % completada')
   })
