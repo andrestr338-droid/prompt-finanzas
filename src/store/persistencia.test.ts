@@ -5,6 +5,7 @@ import type { Almacen } from '../lib/tipos'
 import {
   CLAVE_MIGRADO,
   CLAVE_V2,
+  CLAVE_V2_CORRUPTO,
   borrarTodo,
   cargarInicial,
   crearPersistor,
@@ -138,10 +139,43 @@ describe('cargarInicial', () => {
     const r = cargarInicial(s, AHORA)
     expect(r.origen).toBe('vacio')
     expect(r.almacen).toEqual(almacenVacio())
-    expect(r.avisos).toContain('El almacén guardado no se pudo leer; se empieza vacío')
+    expect(r.avisos).toContain(
+      'El almacén guardado no se pudo leer; se guardó una copia en fc_v2_corrupto y se empieza vacío',
+    )
     expect(s.getItem(CLAVE_MIGRADO)).toBe('2026-01-01T00:00:00.000Z')
     expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio())
     expect(clavesV1(s)).toEqual(v1Antes)
+  })
+
+  it('fc_v2 corrupto → copia el texto crudo en fc_v2_corrupto antes de reemplazarlo', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_V2, '{no es json')
+    s.escrituras = []
+    cargarInicial(s, AHORA)
+    expect(CLAVE_V2_CORRUPTO).toBe('fc_v2_corrupto')
+    expect(s.getItem(CLAVE_V2_CORRUPTO)).toBe('{no es json')
+    expect(s.escrituras[0]).toBe(CLAVE_V2_CORRUPTO)
+  })
+
+  it('fc_v2 de otra versión → se copia íntegro en fc_v2_corrupto', () => {
+    const s = new StorageFalso()
+    const crudo = JSON.stringify({ ...almacenVacio(), version: 3 })
+    s.setItem(CLAVE_V2, crudo)
+    conV1(s)
+    cargarInicial(s, AHORA)
+    expect(s.getItem(CLAVE_V2_CORRUPTO)).toBe(crudo)
+  })
+
+  it('si no se puede escribir la copia, no lanza', () => {
+    const s = new StorageLleno()
+    expect(() => cargarInicial(s, AHORA)).not.toThrow()
+  })
+
+  it('fc_v2 válido no crea fc_v2_corrupto', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_V2, JSON.stringify(almacenVacio()))
+    cargarInicial(s, AHORA)
+    expect(s.getItem(CLAVE_V2_CORRUPTO)).toBeNull()
   })
 
   it('fc_v2 con version distinta de 2 se trata como corrupto', () => {
@@ -149,7 +183,9 @@ describe('cargarInicial', () => {
     s.setItem(CLAVE_V2, JSON.stringify({ ...almacenVacio(), version: 7 }))
     const r = cargarInicial(s, AHORA)
     expect(r.origen).toBe('vacio')
-    expect(r.avisos).toContain('El almacén guardado no se pudo leer; se empieza vacío')
+    expect(r.avisos).toContain(
+      'El almacén guardado no se pudo leer; se guardó una copia en fc_v2_corrupto y se empieza vacío',
+    )
   })
 
   it('fc_v2 corrupto sin fc_v1_migrado y con v1 → migra', () => {
@@ -158,7 +194,9 @@ describe('cargarInicial', () => {
     s.setItem(CLAVE_V2, 'basura')
     const r = cargarInicial(s, AHORA)
     expect(r.origen).toBe('migrado')
-    expect(r.avisos).toContain('El almacén guardado no se pudo leer; se empieza vacío')
+    expect(r.avisos).toContain(
+      'El almacén guardado no se pudo leer; se guardó una copia en fc_v2_corrupto y se empieza vacío',
+    )
     expect(r.almacen.movimientos).toHaveLength(1)
   })
 
@@ -278,6 +316,19 @@ describe('rehacerMigracion y borrarTodo', () => {
     expect(r.almacen.movimientos).toHaveLength(1)
     expect(s.getItem(CLAVE_MIGRADO)).toBe(AHORA.toISOString())
     expect(clavesV1(s)).toEqual(v1Antes)
+  })
+
+  it('rehacerMigracion sin claves v1 → no borra nada y devuelve la carga actual', () => {
+    const s = new StorageFalso()
+    const a = almacenVacio()
+    const guardado: Almacen = { ...a, config: { ...a.config, nombreUsuario: 'Ana' } }
+    s.setItem(CLAVE_V2, JSON.stringify(guardado))
+    s.setItem(CLAVE_MIGRADO, '2026-01-01T00:00:00.000Z')
+    const antes = s.copia()
+    const r = rehacerMigracion(s, AHORA)
+    expect(r.origen).toBe('v2')
+    expect(r.almacen).toEqual(guardado)
+    expect(s.copia()).toEqual(antes)
   })
 
   it('borrarTodo deja fc_v2 = almacenVacio() y fc_transacciones intacta', () => {

@@ -7,8 +7,11 @@ import type { Almacen } from '../lib/tipos'
 export const CLAVE_V2 = 'fc_v2'
 export const CLAVE_MIGRADO = 'fc_v1_migrado'
 export const CLAVE_RESPALDO_IMPORT = 'fc_v2_respaldo_importacion'
+// Copia del texto crudo de un fc_v2 ilegible (JSON inválido u otra versión), antes de reemplazarlo.
+export const CLAVE_V2_CORRUPTO = 'fc_v2_corrupto'
 
-export const AVISO_CORRUPTO = 'El almacén guardado no se pudo leer; se empieza vacío'
+export const AVISO_CORRUPTO =
+  'El almacén guardado no se pudo leer; se guardó una copia en fc_v2_corrupto y se empieza vacío'
 
 export type ResultadoCarga = {
   almacen: Almacen
@@ -30,7 +33,8 @@ export function guardar(storage: Storage, a: Almacen): boolean {
   return escribirSeguro(storage, CLAVE_V2, a)
 }
 
-type Lectura = { tipo: 'ausente' } | { tipo: 'corrupto' } | { tipo: 'ok'; almacen: Almacen }
+type Lectura =
+  { tipo: 'ausente' } | { tipo: 'corrupto'; crudo: string } | { tipo: 'ok'; almacen: Almacen }
 
 function leerV2(storage: Storage): Lectura {
   const crudo = storage.getItem(CLAVE_V2)
@@ -39,13 +43,14 @@ function leerV2(storage: Storage): Lectura {
   try {
     valor = JSON.parse(crudo)
   } catch {
-    return { tipo: 'corrupto' }
+    return { tipo: 'corrupto', crudo }
   }
   if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) {
-    return { tipo: 'corrupto' }
+    return { tipo: 'corrupto', crudo }
   }
   // Futuras migraciones v2 → vN se aplicarían aquí según `version`; hoy solo existe la 2.
-  if ((valor as { version?: unknown }).version !== VERSION_ALMACEN) return { tipo: 'corrupto' }
+  if ((valor as { version?: unknown }).version !== VERSION_ALMACEN)
+    return { tipo: 'corrupto', crudo }
   return { tipo: 'ok', almacen: valor as Almacen }
 }
 
@@ -53,7 +58,15 @@ export function cargarInicial(storage: Storage, ahora: Date = new Date()): Resul
   const avisos: string[] = []
   const lectura = leerV2(storage)
   if (lectura.tipo === 'ok') return { almacen: lectura.almacen, origen: 'v2', avisos }
-  if (lectura.tipo === 'corrupto') avisos.push(AVISO_CORRUPTO)
+  if (lectura.tipo === 'corrupto') {
+    // Antes de cualquier escritura: fc_v2 puede ser la única copia (p. ej. un almacén v3).
+    try {
+      storage.setItem(CLAVE_V2_CORRUPTO, lectura.crudo)
+    } catch {
+      // Sin espacio: se sigue igual; nunca se propaga.
+    }
+    avisos.push(AVISO_CORRUPTO)
+  }
 
   const datosV1 = storage.getItem(CLAVE_MIGRADO) === null ? leerDatosV1(storage) : null
   if (datosV1 !== null && hayDatosV1(storage)) {
@@ -72,7 +85,9 @@ export function cargarInicial(storage: Storage, ahora: Date = new Date()): Resul
   return { almacen, origen: 'vacio', avisos }
 }
 
+// Sin claves v1 no hay nada que re-migrar: no se borra nada y se devuelve la carga actual.
 export function rehacerMigracion(storage: Storage, ahora: Date = new Date()): ResultadoCarga {
+  if (!hayDatosV1(storage)) return cargarInicial(storage, ahora)
   storage.removeItem(CLAVE_V2)
   storage.removeItem(CLAVE_MIGRADO)
   return cargarInicial(storage, ahora)
