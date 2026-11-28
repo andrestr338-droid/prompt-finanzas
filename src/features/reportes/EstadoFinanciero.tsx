@@ -116,7 +116,7 @@ export default function EstadoFinanciero({ reporte }: { reporte: Reporte }) {
             <Linea
               key={d.id}
               label={d.nombre}
-              monto={d.cuotaMensual + d.cuotaManejo}
+              monto={d.cuotaMes}
               nota={reporte.cuotasPagadasMes < reporte.cuotasDeudaMes ? '(programada)' : undefined}
             />
           ))}

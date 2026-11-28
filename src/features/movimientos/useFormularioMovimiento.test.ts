@@ -134,8 +134,40 @@ describe('formDesdeMovimiento', () => {
       descripcion: 'Internet',
       mes: '2026-10',
       mesManual: true,
-      tipoIngreso: 'variable',
+      tipoIngreso: null,
       fuente: '',
     })
+  })
+
+  it('un ingreso con tipoIngreso null se edita y se guarda sin inventarle tipo', () => {
+    const m: Movimiento = {
+      id: 'i1',
+      tipo: 'ingreso',
+      monto: 2_000_000,
+      categoria: null,
+      descripcion: 'Salario',
+      fecha: '2026-11-01',
+      mes: '2026-11',
+      metodoPago: 'efectivo',
+      tarjetaId: null,
+      pagadoCon: null,
+      liquidaTarjeta: null,
+      abonoCapital: null,
+      tipoIngreso: null,
+      fuente: null,
+      fijoId: null,
+      deudaId: null,
+      metaId: null,
+      creadoEn: '2026-11-01T10:00:00.000Z',
+    }
+    const f = formDesdeMovimiento(m)
+    expect(f.tipoIngreso).toBeNull()
+    expect(aDatos({ ...f, monto: 2_100_000 }, TARJETAS)).toMatchObject({
+      tipo: 'ingreso',
+      monto: 2_100_000,
+      tipoIngreso: null,
+    })
+    expect(aDatos({ ...f, tipoIngreso: 'fijo' }, TARJETAS)).toMatchObject({ tipoIngreso: 'fijo' })
+    expect(formDesdeMovimiento({ ...m, tipoIngreso: 'fijo' }).tipoIngreso).toBe('fijo')
   })
 })

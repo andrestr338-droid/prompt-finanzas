@@ -15,6 +15,7 @@ import {
   crearPersistor,
   escribirSeguro,
   rehacerMigracion as rehacerMigracionStorage,
+  tieneDatos,
 } from './persistencia'
 import type { OpcionesPersistor, Persistor, ResultadoCarga } from './persistencia'
 import { useToasts } from './toasts'
@@ -66,7 +67,12 @@ type NombreAccion =
   | 'fijarPresupuesto'
   | 'actualizarConfig'
 
-export type AccionesAlmacen = { [K in NombreAccion]: SinAlmacen<(typeof acc)[K]> }
+export type AccionesAlmacen = {
+  [K in Exclude<NombreAccion, 'corregirSaldoDeuda'>]: SinAlmacen<(typeof acc)[K]>
+} & {
+  // true si se aplicó; false si la acción falló (el toast ya avisó).
+  corregirSaldoDeuda(...args: Parameters<SinAlmacen<typeof acc.corregirSaldoDeuda>>): boolean
+}
 
 export interface EstadoAlmacen extends Almacen, AccionesAlmacen {
   cargado: boolean
@@ -136,9 +142,14 @@ function avisarUmbral(antes: Almacen, despues: Almacen, m: Movimiento): void {
 export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
   const actual = (): Almacen => almacenActual(get())
 
-  function ejecutar<A extends unknown[]>(fn: (a: Almacen, ...args: A) => Almacen, args: A): void {
+  function ejecutar<A extends unknown[]>(
+    fn: (a: Almacen, ...args: A) => Almacen,
+    args: A,
+  ): boolean {
     const r = intentar(() => fn(actual(), ...args))
-    if (r) set(r)
+    if (!r) return false
+    set(r)
+    return true
   }
 
   function ejecutarConMov<A extends unknown[]>(
@@ -196,7 +207,9 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
     actualizarConfig: (...args) => ejecutar(acc.actualizarConfig, args),
 
     reemplazarAlmacen: (a) => {
-      if (!escribirSeguro(exigirStorage(), CLAVE_RESPALDO_IMPORT, actual())) {
+      // Sin datos no hay nada que respaldar: no se pisa la copia de una importación anterior.
+      const previo = actual()
+      if (tieneDatos(previo) && !escribirSeguro(exigirStorage(), CLAVE_RESPALDO_IMPORT, previo)) {
         useToasts.getState().mostrar(MENSAJE_SIN_RESPALDO, 'alerta')
         return false
       }

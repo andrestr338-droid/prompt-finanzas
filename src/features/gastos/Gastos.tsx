@@ -74,10 +74,19 @@ export default function Gastos() {
                 icono={Receipt}
                 titulo={`Sin movimientos en ${nombreDelMes}`}
                 texto="Cuando registres gastos o ingresos, aparecen aquí."
-                accion={{
-                  etiqueta: 'Agregar gasto',
-                  onClick: () => void navigate(conFiltro(conMes('/gastos/nuevo?tipo=gasto'), filtro)),
-                }}
+                accion={
+                  filtro === 'ingresos'
+                    ? {
+                        etiqueta: 'Agregar ingreso',
+                        onClick: () =>
+                          void navigate(conFiltro(conMes('/gastos/nuevo?tipo=ingreso'), filtro)),
+                      }
+                    : {
+                        etiqueta: 'Agregar gasto',
+                        onClick: () =>
+                          void navigate(conFiltro(conMes('/gastos/nuevo?tipo=gasto'), filtro)),
+                      }
+                }
               />
             ) : (
               grupos.map((g) => (

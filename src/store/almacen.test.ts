@@ -206,7 +206,43 @@ describe('acciones del store', () => {
   })
 })
 
+describe('corregirSaldoDeuda devuelve si se aplicó', () => {
+  it('true al corregir; false (y toast) si la deuda no existe', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    useAlmacen.getState().agregarDeuda({
+      nombre: 'Banco',
+      tipo: 'bancario',
+      saldoTotal: 1_000_000,
+      saldoRegistrado: 1_000_000,
+      tasaInteres: 1,
+      cuotaMensual: 100_000,
+      cuotaManejo: 0,
+      fechaInicio: '2026-11-01',
+      notas: '',
+    })
+    const id = useAlmacen.getState().deudas[0]?.id ?? ''
+    expect(useAlmacen.getState().corregirSaldoDeuda(id, 0)).toBe(true)
+    expect(useAlmacen.getState().deudas[0]?.saldoRegistrado).toBe(0)
+    const antes = useAlmacen.getState().deudas
+    expect(useAlmacen.getState().corregirSaldoDeuda('no-existe', 5)).toBe(false)
+    expect(useAlmacen.getState().deudas).toBe(antes)
+    expect(useToasts.getState().actual).toMatchObject({ tipo: 'alerta' })
+  })
+})
+
 describe('reemplazar, rehacer y borrar', () => {
+  it('reemplazarAlmacen con el almacén vacío no escribe respaldo y reemplaza', () => {
+    const s = new StorageSinRespaldo()
+    iniciarAlmacen(s, AHORA, opciones)
+    s.escrituras = []
+    const importado = { ...almacenVacio(), tarjetas: [{ id: 't1', nombre: 'Visa' }] }
+    expect(useAlmacen.getState().reemplazarAlmacen(importado)).toBe(true)
+    expect(s.getItem(CLAVE_RESPALDO_IMPORT)).toBeNull()
+    expect(useAlmacen.getState().tarjetas).toEqual(importado.tarjetas)
+    vi.advanceTimersByTime(150)
+    expect(s.escrituras).toEqual([CLAVE_V2])
+  })
+
   it('reemplazarAlmacen guarda el respaldo previo y reemplaza', () => {
     const s = new StorageFalso()
     iniciarAlmacen(s, AHORA, opciones)

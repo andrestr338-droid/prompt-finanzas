@@ -93,6 +93,22 @@ function conNombre(): Almacen {
   return { ...a, config: { ...a.config, nombreUsuario: 'Ana' } }
 }
 
+// Con al menos un registro: solo un almacén con datos se respalda antes de borrar.
+function conDatos(): Almacen {
+  return { ...conNombre(), tarjetas: [{ id: 't1', nombre: 'Visa' }] }
+}
+
+// Storage que lanza QuotaExceededError solo al escribir las claves indicadas.
+function storageQueFallaEn(...claves: string[]): StorageFalso {
+  class Falla extends StorageFalso {
+    override setItem(clave: string, valor: string): void {
+      if (claves.includes(clave)) throw new DOMException('Cuota', 'QuotaExceededError')
+      super.setItem(clave, valor)
+    }
+  }
+  return new Falla()
+}
+
 describe('cargarInicial', () => {
   it('fc_v2 válido → origen v2 y no toca fc_*', () => {
     const s = new StorageFalso()
@@ -170,6 +186,46 @@ describe('cargarInicial', () => {
   it('si no se puede escribir la copia, no lanza', () => {
     const s = new StorageLleno()
     expect(() => cargarInicial(s, AHORA)).not.toThrow()
+  })
+
+  it('fc_v2 ilegible y la copia falla → no sobrescribe fc_v2, vacío en memoria y aviso honesto', () => {
+    const s = storageQueFallaEn(CLAVE_V2_CORRUPTO)
+    s.setItem(CLAVE_V2, '{no es json')
+    s.escrituras = []
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('vacio')
+    expect(r.almacen).toEqual(almacenVacio())
+    expect(r.avisos).toEqual([
+      'El almacén guardado no se pudo leer ni copiar; no se escribió nada. Exporta un respaldo.',
+    ])
+    expect(s.getItem(CLAVE_V2)).toBe('{no es json')
+    expect(s.escrituras).toEqual([])
+  })
+
+  it('fc_v2 ilegible, la copia falla y hay v1 → migra solo en memoria, sin escribir nada', () => {
+    const s = storageQueFallaEn(CLAVE_V2_CORRUPTO)
+    conV1(s)
+    s.setItem(CLAVE_V2, '{no es json')
+    s.escrituras = []
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('migrado')
+    expect(r.almacen.movimientos).toHaveLength(1)
+    expect(s.getItem(CLAVE_V2)).toBe('{no es json')
+    expect(s.getItem(CLAVE_MIGRADO)).toBeNull()
+    expect(s.escrituras).toEqual([])
+  })
+
+  it('migración que no se puede guardar → no marca fc_v1_migrado, avisa y devuelve lo migrado', () => {
+    const s = storageQueFallaEn(CLAVE_V2)
+    conV1(s)
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('migrado')
+    expect(r.almacen.movimientos).toHaveLength(1)
+    expect(r.avisos).toContain(
+      'No se pudo guardar la migración; se volverá a intentar al abrir la app',
+    )
+    expect(s.getItem(CLAVE_V2)).toBeNull()
+    expect(s.getItem(CLAVE_MIGRADO)).toBeNull()
   })
 
   it('fc_v2 válido no crea fc_v2_corrupto', () => {
@@ -345,7 +401,7 @@ describe('rehacerMigracion y borrarTodo', () => {
 
   it('borrarTodo guarda antes una copia del fc_v2 vigente', () => {
     const s = new StorageFalso()
-    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    s.setItem(CLAVE_V2, JSON.stringify(conDatos()))
     const previo = s.getItem(CLAVE_V2)
     borrarTodo(s)
     expect(s.getItem(CLAVE_RESPALDO_BORRADO)).toBe(previo)
@@ -355,7 +411,7 @@ describe('rehacerMigracion y borrarTodo', () => {
   it('rehacerMigracion guarda antes una copia del fc_v2 vigente', () => {
     const s = new StorageFalso()
     conV1(s)
-    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    s.setItem(CLAVE_V2, JSON.stringify(conDatos()))
     const previo = s.getItem(CLAVE_V2)
     const r = rehacerMigracion(s, AHORA)
     expect(r.origen).toBe('migrado')
@@ -372,7 +428,7 @@ describe('rehacerMigracion y borrarTodo', () => {
     }
     const s = new SinCopia()
     conV1(s)
-    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    s.setItem(CLAVE_V2, JSON.stringify(conDatos()))
     s.setItem(CLAVE_MIGRADO, '2026-01-01T00:00:00.000Z')
     const antes = s.copia()
     expect(borrarTodo(s)).toBeNull()
@@ -381,5 +437,32 @@ describe('rehacerMigracion y borrarTodo', () => {
     expect(r.copiaFallida).toBe(true)
     expect(r.origen).toBe('v2')
     expect(s.copia()).toEqual(antes)
+  })
+
+  it('almacén vacío → no escribe copia y borrarTodo/rehacerMigracion siguen', () => {
+    const s = new StorageFalso()
+    conV1(s)
+    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    expect(borrarTodo(s)).toEqual(almacenVacio())
+    expect(s.getItem(CLAVE_RESPALDO_BORRADO)).toBeNull()
+    const r = rehacerMigracion(s, AHORA)
+    expect(r.copiaFallida).toBeUndefined()
+    expect(r.origen).toBe('migrado')
+    expect(s.getItem(CLAVE_RESPALDO_BORRADO)).toBeNull()
+  })
+
+  it('dos borrarTodo seguidos no pisan la copia con el almacén vacío', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_V2, JSON.stringify(conDatos()))
+    const previo = s.getItem(CLAVE_V2)
+    borrarTodo(s)
+    borrarTodo(s)
+    expect(s.getItem(CLAVE_RESPALDO_BORRADO)).toBe(previo)
+  })
+
+  it('almacén vacío y la copia fallaría → igual procede (no intenta copiar)', () => {
+    const s = storageQueFallaEn(CLAVE_RESPALDO_BORRADO)
+    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    expect(borrarTodo(s)).toEqual(almacenVacio())
   })
 })

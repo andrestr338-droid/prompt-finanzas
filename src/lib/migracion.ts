@@ -478,7 +478,24 @@ export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []
   const movimientosReales = movimientos.filter(
     (m) => m.fijoId === null || !idsFijosDemo.has(m.fijoId),
   )
-  const fijosReales = fijos.filter((f) => !f.demo).map((f) => f.fijo)
+  const fijosConDemo = fijos.filter((f) => !f.demo).map((f) => f.fijo)
+
+  // Fijos de deuda huérfanos (su deuda no está en fc_deudas): no se podrían tildar ni borrar.
+  // Se quitan y sus pagos quedan como gastos sueltos (como sincronizarFijosConDeudas).
+  const huerfanos = new Set<string>()
+  for (const f of fijosConDemo) {
+    if (f.origen !== 'deuda' || (f.deudaId !== null && deudaPorId.has(f.deudaId))) continue
+    huerfanos.add(f.id)
+    avisos.push(
+      `Se quitó el fijo "${f.nombre}" porque su deuda ya no existe; sus pagos quedan como gastos`,
+    )
+  }
+  for (const m of movimientosReales) {
+    if (m.fijoId === null || !huerfanos.has(m.fijoId)) continue
+    m.fijoId = null
+    m.deudaId = null
+  }
+  const fijosReales = fijosConDemo.filter((f) => !huerfanos.has(f.id))
 
   // (9) cuotaManejo: fijo de deuda = cuotaMensual + cuotaManejo. Las cuotas v1 enlazadas
   // quedan con abonoCapital = null: en la v1 el fijo era solo cuotaMensual (todo capital) y el

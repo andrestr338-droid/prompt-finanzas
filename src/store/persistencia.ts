@@ -14,6 +14,10 @@ export const CLAVE_V2_CORRUPTO = 'fc_v2_corrupto'
 
 export const AVISO_CORRUPTO =
   'El almacén guardado no se pudo leer; se guardó una copia en fc_v2_corrupto y se empieza vacío'
+export const AVISO_CORRUPTO_SIN_COPIA =
+  'El almacén guardado no se pudo leer ni copiar; no se escribió nada. Exporta un respaldo.'
+export const AVISO_MIGRACION_SIN_GUARDAR =
+  'No se pudo guardar la migración; se volverá a intentar al abrir la app'
 
 export type ResultadoCarga = {
   almacen: Almacen
@@ -33,11 +37,41 @@ export function escribirSeguro(storage: Storage, clave: string, a: Almacen): boo
   }
 }
 
-// Copia el texto crudo de fc_v2 (si existe) a CLAVE_RESPALDO_BORRADO. false si no se pudo copiar.
+const COLECCIONES = [
+  'movimientos',
+  'fijos',
+  'deudas',
+  'metas',
+  'tarjetas',
+  'presupuestos',
+] as const satisfies readonly (keyof Almacen)[]
+
+// true si el almacén tiene al menos un registro en alguna colección. Una copia de un almacén
+// vacío no protege nada y pisaría la copia anterior (p. ej. dos "Borrar todo" seguidos).
+export function tieneDatos(a: Partial<Record<(typeof COLECCIONES)[number], unknown>>): boolean {
+  return COLECCIONES.some((k) => {
+    const v = a[k]
+    return Array.isArray(v) && v.length > 0
+  })
+}
+
+// Un fc_v2 ilegible cuenta como "con datos": no se sabe qué contiene.
+function crudoTieneDatos(crudo: string): boolean {
+  try {
+    const v: unknown = JSON.parse(crudo)
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return true
+    return tieneDatos(v)
+  } catch {
+    return true
+  }
+}
+
+// Copia el texto crudo de fc_v2 a CLAVE_RESPALDO_BORRADO si tiene datos (si está vacío o no
+// existe no se copia y se sigue). false solo si se intentó copiar y falló.
 function respaldarV2(storage: Storage): boolean {
   try {
     const crudo = storage.getItem(CLAVE_V2)
-    if (crudo !== null) storage.setItem(CLAVE_RESPALDO_BORRADO, crudo)
+    if (crudo !== null && crudoTieneDatos(crudo)) storage.setItem(CLAVE_RESPALDO_BORRADO, crudo)
     return true
   } catch {
     return false
@@ -73,30 +107,40 @@ export function cargarInicial(storage: Storage, ahora: Date = new Date()): Resul
   const avisos: string[] = []
   const lectura = leerV2(storage)
   if (lectura.tipo === 'ok') return { almacen: lectura.almacen, origen: 'v2', avisos }
+  // Si fc_v2 es ilegible y no se pudo copiar, fc_v2 sigue siendo la única copia: en este
+  // arranque no se escribe nada (ni fc_v2 ni fc_v1_migrado). El persistor escribirá en el
+  // próximo cambio y avisará si falla.
+  let soloMemoria = false
   if (lectura.tipo === 'corrupto') {
     // Antes de cualquier escritura: fc_v2 puede ser la única copia (p. ej. un almacén v3).
     try {
       storage.setItem(CLAVE_V2_CORRUPTO, lectura.crudo)
+      avisos.push(AVISO_CORRUPTO)
     } catch {
-      // Sin espacio: se sigue igual; nunca se propaga.
+      soloMemoria = true
+      avisos.push(AVISO_CORRUPTO_SIN_COPIA)
     }
-    avisos.push(AVISO_CORRUPTO)
   }
 
   const datosV1 = storage.getItem(CLAVE_MIGRADO) === null ? leerDatosV1(storage) : null
   if (datosV1 !== null && hayDatosV1(storage)) {
     const almacen = migrarDesdeV1(datosV1, ahora, avisos)
-    guardar(storage, almacen)
+    if (soloMemoria) return { almacen, origen: 'migrado', avisos }
+    // Sin fc_v2 guardado no se marca la migración: en el próximo arranque se vuelve a migrar.
+    if (!guardar(storage, almacen)) {
+      avisos.push(AVISO_MIGRACION_SIN_GUARDAR)
+      return { almacen, origen: 'migrado', avisos }
+    }
     try {
       storage.setItem(CLAVE_MIGRADO, ahora.toISOString())
     } catch {
-      // Sin espacio: en el próximo arranque fc_v2 ya existe o se vuelve a migrar (idempotente).
+      // Sin espacio: en el próximo arranque fc_v2 ya existe (se lee y no se re-migra).
     }
     return { almacen, origen: 'migrado', avisos }
   }
 
   const almacen = almacenVacio()
-  guardar(storage, almacen)
+  if (!soloMemoria) guardar(storage, almacen)
   return { almacen, origen: 'vacio', avisos }
 }
 

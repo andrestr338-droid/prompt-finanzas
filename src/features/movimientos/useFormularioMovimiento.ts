@@ -20,7 +20,8 @@ export type Form = {
   mesManual: boolean
   metodoPago: MetodoPago
   tarjetaId: string | null
-  tipoIngreso: 'fijo' | 'variable'
+  // null: ingreso existente sin tipo elegido (p. ej. migrado de la v1); se conserva al guardar.
+  tipoIngreso: 'fijo' | 'variable' | null
   fuente: string
 }
 
@@ -52,7 +53,7 @@ export function formDesdeMovimiento(m: Movimiento): Form {
     mesManual: m.mes !== mesDe(m.fecha),
     metodoPago: m.metodoPago,
     tarjetaId: m.tarjetaId,
-    tipoIngreso: m.tipoIngreso ?? 'variable',
+    tipoIngreso: m.tipoIngreso,
     fuente: m.fuente ?? '',
   }
 }

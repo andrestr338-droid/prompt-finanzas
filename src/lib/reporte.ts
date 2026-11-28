@@ -6,6 +6,7 @@ import { nombreMes } from './fechas'
 import type { Mes } from './fechas'
 import { estadoPresupuesto } from './presupuestos'
 import {
+  cuotasDeudaDelMes,
   esItemTarjeta,
   gastadoPorCategoria,
   montoActualMeta,
@@ -25,11 +26,12 @@ export interface Reporte {
   servicioDeuda: number // Σ gastos categoria 'deuda' del mes (cuotas + pagos de tarjeta)
   comprasTarjeta: number // Σ items tc del mes, pagados o no (no salen de caja)
   tarjetaPendiente: number // Σ items tc del mes con pagadoCon === null
-  cuotasDeudaMes: number // Σ (cuotaMensual + cuotaManejo)
+  cuotasDeudaMes: number // Σ monto de los fijos de deuda vigentes en `mes`
   cuotasPagadasMes: number // Σ movimientos del mes con deudaId !== null
   deudaPendienteMes: number // max(0, cuotasDeudaMes − cuotasPagadasMes)
   totalDeudas: number // Σ saldoDeuda
-  deudas: (Deuda & { saldoActual: number })[]
+  // cuotaMes: lo que toca de esa deuda en `mes` (sus fijos vigentes), 0 si ya terminó.
+  deudas: (Deuda & { saldoActual: number; cuotaMes: number })[]
   metas: (Meta & { montoActual: number; pct: number })[]
   presupuestoVsReal: {
     categoria: CategoriaPresupuesto
@@ -52,11 +54,16 @@ export function generarReporte(a: Almacen, mes: Mes): Reporte {
     .filter((m) => esItemTarjeta(m) && m.pagadoCon === null)
     .reduce((s, m) => s + m.monto, 0)
 
-  const deudas = a.deudas.map((d) => ({ ...d, saldoActual: saldoDeuda(d, a.movimientos) }))
-  const cuotasDeudaMes = a.deudas.reduce((s, d) => s + d.cuotaMensual + d.cuotaManejo, 0)
-  const cuotasPagadasMes = delMes
-    .filter((m) => m.deudaId !== null)
-    .reduce((s, m) => s + m.monto, 0)
+  const deudas = a.deudas.map((d) => ({
+    ...d,
+    saldoActual: saldoDeuda(d, a.movimientos),
+    cuotaMes: cuotasDeudaDelMes(
+      a.fijos.filter((f) => f.deudaId === d.id),
+      mes,
+    ),
+  }))
+  const cuotasDeudaMes = cuotasDeudaDelMes(a.fijos, mes)
+  const cuotasPagadasMes = delMes.filter((m) => m.deudaId !== null).reduce((s, m) => s + m.monto, 0)
   const deudaPendienteMes = Math.max(0, cuotasDeudaMes - cuotasPagadasMes)
   const totalDeudas = deudas.reduce((s, d) => s + d.saldoActual, 0)
 
@@ -70,7 +77,9 @@ export function generarReporte(a: Almacen, mes: Mes): Reporte {
     const p = a.presupuestos.find((x) => x.categoria === categoria)
     if (!p) return []
     const gastado = gastosPorCategoria[categoria]
-    return [{ categoria, presupuesto: p.montoMensual, gastado, pct: estadoPresupuesto(p, gastado).pct }]
+    return [
+      { categoria, presupuesto: p.montoMensual, gastado, pct: estadoPresupuesto(p, gastado).pct },
+    ]
   })
 
   return {
@@ -116,7 +125,7 @@ export function generarTextoReporte(r: Reporte): string {
   texto += `${linea('TOTAL GASTOS (caja)', r.gastos)}\n\n`
 
   texto += 'SERVICIO DE DEUDA\n'
-  for (const d of r.deudas) texto += linea(d.nombre, d.cuotaMensual + d.cuotaManejo) + '\n'
+  for (const d of r.deudas) texto += linea(d.nombre, d.cuotaMes) + '\n'
   texto += `  ${sep}\n${linea('TOTAL DEUDA MES', r.cuotasDeudaMes)}\n`
   texto += `${linea('TOTAL PAGADO EN DEUDA', r.servicioDeuda)}\n\n`
 

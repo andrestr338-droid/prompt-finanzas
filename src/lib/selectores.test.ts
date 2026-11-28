@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   agruparPorFecha,
+  cuotasDeudaDelMes,
   esItemTarjeta,
   fijoAplicaEn,
   fijosAtrasados,
@@ -246,6 +247,39 @@ describe('fijos', () => {
     const g = fijo({ id: 'g', desde: '2026-08', hasta: '2026-09' })
     expect(fijosAtrasados([g], '2026-11').map((a) => a.mes)).toEqual(['2026-08', '2026-09'])
     expect(fijosAtrasados([fijo({ desde: '2026-11' })], '2026-11')).toEqual([])
+  })
+})
+
+describe('cuotasDeudaDelMes', () => {
+  const deudaVigente = fijo({ id: 'v', origen: 'deuda', deudaId: 'd1', monto: 420_000 })
+  const manual = fijo({ id: 'm', origen: 'manual', monto: 1_000_000 })
+
+  it('suma solo fijos de deuda vigentes en el mes', () => {
+    expect(cuotasDeudaDelMes([deudaVigente, manual], '2026-11')).toBe(420_000)
+  })
+
+  it('excluye un fijo de deuda terminado (hasta) antes del mes', () => {
+    const terminado = fijo({
+      id: 't',
+      origen: 'deuda',
+      deudaId: 'd2',
+      monto: 300_000,
+      hasta: '2026-10',
+    })
+    expect(cuotasDeudaDelMes([deudaVigente, terminado], '2026-11')).toBe(420_000)
+    expect(cuotasDeudaDelMes([deudaVigente, terminado], '2026-10')).toBe(720_000)
+  })
+
+  it('excluye un fijo de deuda que empieza después del mes', () => {
+    const futuro = fijo({
+      id: 'f',
+      origen: 'deuda',
+      deudaId: 'd3',
+      monto: 50_000,
+      desde: '2026-12',
+    })
+    expect(cuotasDeudaDelMes([deudaVigente, futuro], '2026-11')).toBe(420_000)
+    expect(cuotasDeudaDelMes([futuro], '2026-12')).toBe(50_000)
   })
 })
 

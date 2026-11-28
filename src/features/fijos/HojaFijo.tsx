@@ -173,7 +173,9 @@ function FormularioFijo({
       </div>
       {deDeuda ? (
         <div className="flex flex-col gap-2">
-          <p className="text-sm text-text-2">Se edita desde la deuda</p>
+          <p className="text-sm text-text-2">
+            {deudaExiste ? 'Se edita desde la deuda' : 'Su deuda ya no existe; puedes eliminarlo'}
+          </p>
           {deudaExiste && fijo?.deudaId ? (
             <Fila titulo="Ver la deuda" to={conMes(`/deudas/${fijo.deudaId}`)} chevron />
           ) : null}
@@ -198,7 +200,7 @@ function FormularioFijo({
       {modo === 'editar' ? (
         <>
           <BotonSecundario onClick={terminar}>Terminar este mes</BotonSecundario>
-          {deDeuda ? null : (
+          {deDeuda && deudaExiste ? null : (
             <BotonPeligro onClick={() => setConfirmando(true)}>Eliminar</BotonPeligro>
           )}
           <Confirmar

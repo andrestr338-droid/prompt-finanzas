@@ -3,7 +3,7 @@ import { Tarjeta } from '../../components/ui'
 import { formatCOP } from '../../lib/dinero'
 import { Check, ICONOS_META, Target, TriangleAlert } from '../../lib/iconos'
 import { calcularPlanMetas, type MetaConActual } from '../../lib/planMetas'
-import { totalesMes } from '../../lib/selectores'
+import { cuotasDeudaDelMes, totalesMes } from '../../lib/selectores'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
 
@@ -12,13 +12,13 @@ const micro = 'text-xs font-medium uppercase tracking-wide text-text-3'
 export default function PlanMetas({ metas }: { metas: MetaConActual[] }) {
   const { mesActual } = useMes()
   const movimientos = useAlmacen((s) => s.movimientos)
-  const deudas = useAlmacen((s) => s.deudas)
+  const fijos = useAlmacen((s) => s.fijos)
 
   const { ingresos, gastos } = useMemo(
     () => totalesMes(movimientos, mesActual),
     [movimientos, mesActual],
   )
-  const cuotasDeuda = deudas.reduce((s, d) => s + d.cuotaMensual + d.cuotaManejo, 0)
+  const cuotasDeuda = useMemo(() => cuotasDeudaDelMes(fijos, mesActual), [fijos, mesActual])
   const { distribucion, disponible } = useMemo(
     () => calcularPlanMetas(metas, ingresos, gastos, cuotasDeuda),
     [metas, ingresos, gastos, cuotasDeuda],
@@ -40,7 +40,8 @@ export default function PlanMetas({ metas }: { metas: MetaConActual[] }) {
           {formatCOP(disponible)}
         </p>
         <p className="tabular mt-1 text-sm text-text-2">
-          Ingresos {formatCOP(ingresos)} − Gastos {formatCOP(gastos)} − Deudas {formatCOP(cuotasDeuda)}
+          Ingresos {formatCOP(ingresos)} − Gastos {formatCOP(gastos)} − Deudas{' '}
+          {formatCOP(cuotasDeuda)}
         </p>
       </Tarjeta>
 
@@ -76,7 +77,9 @@ export default function PlanMetas({ metas }: { metas: MetaConActual[] }) {
                   <Icono size={20} strokeWidth={1.75} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-base font-medium text-text">{meta.nombre}</span>
+                  <span className="block truncate text-base font-medium text-text">
+                    {meta.nombre}
+                  </span>
                   {completada ? (
                     <span className="flex items-center gap-1 text-sm text-neon">
                       <Check size={14} strokeWidth={2.5} />

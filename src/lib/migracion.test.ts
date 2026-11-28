@@ -179,6 +179,46 @@ describe('migrarDesdeV1: demo mezclada con datos reales', () => {
 })
 
 describe('migrarDesdeV1: casos sueltos', () => {
+  it('fijo de deuda cuya deuda no existe: se quita, sus pagos quedan como gastos y avisa', () => {
+    const { almacen, avisos } = migrar({
+      fc_transacciones: [
+        {
+          id: 'c1',
+          tipo: 'gasto',
+          monto: 200000,
+          categoria: 'deuda',
+          descripcion: 'Préstamo tío',
+          fecha: '2026-10-05',
+        },
+      ],
+      fc_gastos_fijos: [
+        {
+          id: 'fh',
+          nombre: 'Préstamo tío',
+          monto: 200000,
+          tipo: 'deuda',
+          categoria: 'deuda',
+          deudaId: 'deuda-borrada',
+          pagos: ['2026-10'],
+        },
+        {
+          id: 'fm',
+          nombre: 'Internet',
+          monto: 90000,
+          tipo: 'manual',
+          categoria: 'casa',
+          pagos: [],
+        },
+      ],
+    })
+    expect(almacen.fijos.map((f) => f.id)).toEqual(['fm'])
+    expect(almacen.movimientos).toHaveLength(1)
+    expect(almacen.movimientos[0]).toMatchObject({ id: 'c1', fijoId: null, deudaId: null })
+    expect(avisos).toContain(
+      'Se quitó el fijo "Préstamo tío" porque su deuda ya no existe; sus pagos quedan como gastos',
+    )
+  })
+
   it('item de tarjeta pagado sin "Pago tarjeta" enlazable → pagadoCon "v1"', () => {
     const { almacen } = migrar({
       fc_tarjetas: [{ id: 't1', nombre: 'Visa' }],

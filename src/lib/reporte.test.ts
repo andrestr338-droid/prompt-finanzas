@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generarReporte, generarTextoReporte } from './reporte'
 import { almacenVacio } from './tipos'
-import type { Almacen, Deuda, Meta, Movimiento } from './tipos'
+import type { Almacen, Deuda, Fijo, Meta, Movimiento } from './tipos'
 
 let n = 0
 function mov(p: Partial<Movimiento> = {}): Movimiento {
@@ -43,6 +43,21 @@ const deuda: Deuda = {
   notas: '',
 }
 
+function fijoDeuda(p: Partial<Fijo> = {}): Fijo {
+  return {
+    id: 'fd1',
+    nombre: 'Banco',
+    monto: 420_000,
+    categoria: 'deuda',
+    origen: 'deuda',
+    deudaId: 'd1',
+    desde: '2026-01',
+    hasta: null,
+    pagos: [],
+    ...p,
+  }
+}
+
 const meta: Meta = {
   id: 'meta1',
   nombre: 'Fondo de emergencia',
@@ -58,6 +73,7 @@ const meta: Meta = {
 function almacen(): Almacen {
   const a = almacenVacio()
   a.deudas = [deuda]
+  a.fijos = [fijoDeuda()]
   a.metas = [meta]
   a.presupuestos = [{ categoria: 'varios', montoMensual: 100_000 }]
   a.movimientos = [
@@ -115,6 +131,7 @@ describe('generarReporte', () => {
   it('cuota tildada de 450.000 con cuotasDeudaMes 482.000: pendiente 32.000, sin doble conteo', () => {
     const a = almacenVacio()
     a.deudas = [{ ...deuda, cuotaMensual: 450_000, cuotaManejo: 32_000 }]
+    a.fijos = [fijoDeuda({ monto: 482_000 })]
     a.movimientos = [
       mov({ tipo: 'ingreso', monto: 1_000_000, categoria: null, tipoIngreso: 'fijo' }),
       mov({ monto: 450_000, categoria: 'deuda', deudaId: 'd1', abonoCapital: 418_000 }),
@@ -124,6 +141,26 @@ describe('generarReporte', () => {
     expect(x.cuotasPagadasMes).toBe(450_000)
     expect(x.deudaPendienteMes).toBe(32_000)
     expect(x.saldoNeto).toBe(1_000_000 - 450_000 - 32_000)
+  })
+
+  it('cuotasDeudaMes sale de los fijos de deuda vigentes en el mes, no de las cuotas actuales', () => {
+    const a = almacenVacio()
+    a.deudas = [
+      deuda,
+      { ...deuda, id: 'd2', nombre: 'Pagada', cuotaMensual: 300_000, cuotaManejo: 0 },
+    ]
+    a.fijos = [
+      fijoDeuda(),
+      // deuda pagada: su fijo terminó en octubre
+      fijoDeuda({ id: 'fd2', deudaId: 'd2', monto: 300_000, hasta: '2026-10' }),
+      // fijo que empieza después del mes del reporte
+      fijoDeuda({ id: 'fd3', deudaId: 'd3', monto: 90_000, desde: '2026-12' }),
+    ]
+    const x = generarReporte(a, '2026-11')
+    expect(x.cuotasDeudaMes).toBe(420_000)
+    expect(x.deudaPendienteMes).toBe(420_000)
+    expect(x.deudas.map((d) => d.cuotaMes)).toEqual([420_000, 0])
+    expect(generarReporte(a, '2026-10').cuotasDeudaMes).toBe(720_000)
   })
 
   it('tarjetaPendiente suma solo items tc con pagadoCon null', () => {
@@ -136,7 +173,7 @@ describe('generarReporte', () => {
     expect(r.cuotasPagadasMes).toBe(420_000)
     expect(r.deudaPendienteMes).toBe(0)
     expect(r.saldoNeto).toBe(r.ingresos - r.gastos - r.deudaPendienteMes)
-    expect(r.deudas[0]).toMatchObject({ id: 'd1', saldoActual: 4_600_000 })
+    expect(r.deudas[0]).toMatchObject({ id: 'd1', saldoActual: 4_600_000, cuotaMes: 420_000 })
   })
 
   it('metas con montoActual derivado y pct', () => {

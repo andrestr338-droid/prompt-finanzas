@@ -89,6 +89,13 @@ export function fijoAplicaEn(fijo: Fijo, mes: Mes): boolean {
   )
 }
 
+// Cuotas de deuda que tocan en `mes`: Σ monto de los fijos de deuda vigentes ese mes.
+export function cuotasDeudaDelMes(fijos: Fijo[], mes: Mes): number {
+  return fijos
+    .filter((f) => f.origen === 'deuda' && fijoAplicaEn(f, mes))
+    .reduce((s, f) => s + f.monto, 0)
+}
+
 export function pagoDe(fijo: Fijo, mes: Mes): Pago | undefined {
   return fijo.pagos.find((p) => p.mes === mes)
 }

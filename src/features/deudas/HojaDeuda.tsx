@@ -56,8 +56,14 @@ function FormularioDeuda({ modo, deuda, saldoCalculado, onCerrar }: FormularioDe
 
   const tasaNum = parsearTasa(tasa)
   const manejoFinal = tipo === 'tarjeta' ? manejo : 0
+  // Editar admite saldo 0 (deuda ya pagada: se puede renombrar o dejar la cuota en 0).
+  const saldoValido = modo === 'editar' ? saldo >= 0 : saldo > 0
   const valido =
-    nombre.trim() !== '' && tipo !== null && saldo > 0 && !Number.isNaN(tasaNum) && esFechaValida(fecha)
+    nombre.trim() !== '' &&
+    tipo !== null &&
+    saldoValido &&
+    !Number.isNaN(tasaNum) &&
+    esFechaValida(fecha)
   const pagoMensual = cuota + manejoFinal
 
   const guardar = () => {
@@ -77,8 +83,9 @@ function FormularioDeuda({ modo, deuda, saldoCalculado, onCerrar }: FormularioDe
       useAlmacen.getState().agregarDeuda({ ...datos, saldoRegistrado: saldo })
     } else if (deuda) {
       useAlmacen.getState().editarDeuda(deuda.id, datos)
-      if (useAlmacen.getState().deudas !== antes && saldo !== saldoCalculado) {
-        useAlmacen.getState().corregirSaldoDeuda(deuda.id, saldo)
+      if (useAlmacen.getState().deudas === antes) return // falló: el toast ya avisó
+      if (saldo !== saldoCalculado && !useAlmacen.getState().corregirSaldoDeuda(deuda.id, saldo)) {
+        return // la corrección falló: el toast ya avisó y la hoja sigue abierta
       }
     }
     if (useAlmacen.getState().deudas === antes) return // falló: el toast ya avisó
@@ -126,7 +133,11 @@ function FormularioDeuda({ modo, deuda, saldoCalculado, onCerrar }: FormularioDe
         onCambiar={setSaldo}
         etiqueta={modo === 'editar' ? 'Corregir saldo' : 'Saldo actual'}
       />
-      <CampoMonto valor={saldoTotal} onCambiar={setSaldoTotal} etiqueta="Saldo original (opcional)" />
+      <CampoMonto
+        valor={saldoTotal}
+        onCambiar={setSaldoTotal}
+        etiqueta="Saldo original (opcional)"
+      />
       <CampoMonto valor={cuota} onCambiar={setCuota} etiqueta="Cuota mensual" />
       {tipo === 'tarjeta' ? (
         <div>
@@ -184,7 +195,9 @@ export default function HojaDeuda({ modo }: { modo: 'nueva' | 'editar' }) {
     cerrarHoja()
   }, [cerrarHoja])
   const { id } = useParams()
-  const deuda = useAlmacen((s) => (modo === 'editar' ? s.deudas.find((d) => d.id === id) : undefined))
+  const deuda = useAlmacen((s) =>
+    modo === 'editar' ? s.deudas.find((d) => d.id === id) : undefined,
+  )
   const movimientos = useAlmacen((s) => s.movimientos)
   const falta = modo === 'editar' && deuda === undefined
 

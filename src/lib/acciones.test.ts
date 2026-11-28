@@ -463,6 +463,18 @@ describe('deudas ↔ fijos', () => {
     expect(() => eliminarFijo(a, 'id2')).toThrow(ErrorAccion)
   })
 
+  it('eliminarFijo borra un fijo de deuda huérfano y deja sus pagos como gastos sueltos', () => {
+    const huerfano = fijo({ id: 'f9', origen: 'deuda', deudaId: 'no-existe', categoria: 'deuda' })
+    const a = almacenCon({
+      fijos: [huerfano],
+      movimientos: [mov({ id: 'p1', fijoId: 'f9', deudaId: 'no-existe', categoria: 'deuda' })],
+    })
+    const r = inmutable(a, (x) => eliminarFijo(x, 'f9'))
+    expect(r.fijos).toStrictEqual([])
+    expect(r.movimientos).toHaveLength(1)
+    expect(r.movimientos[0]).toMatchObject({ id: 'p1', fijoId: null, deudaId: null })
+  })
+
   it('eliminarDeuda borra su fijo y deja sus movimientos sin deudaId ni fijoId', () => {
     const a = agregarDeuda(almacenVacio(), datosDeuda(), crearCtx())
     const conCuota = tildarFijo(a, 'id2', '2026-11', crearCtx(AHORA, 'x'))

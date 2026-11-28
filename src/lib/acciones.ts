@@ -291,11 +291,18 @@ export function terminarFijo(a: Almacen, id: string, hasta: Mes): Almacen {
 
 export function eliminarFijo(a: Almacen, id: string): Almacen {
   const f = buscar(a.fijos, id, 'No se encontró el fijo')
-  if (f.origen === 'deuda') falla('Este fijo viene de una deuda: termínalo o borra la deuda')
+  // Un fijo de deuda solo se borra si su deuda ya no existe (huérfano): sus pagos quedan
+  // como gastos sueltos, igual que en sincronizarFijosConDeudas.
+  const huerfano = f.origen === 'deuda' && !a.deudas.some((d) => d.id === f.deudaId)
+  if (f.origen === 'deuda' && !huerfano) {
+    falla('Este fijo viene de una deuda: termínalo o borra la deuda')
+  }
   return {
     ...a,
     fijos: a.fijos.filter((x) => x.id !== id),
-    movimientos: a.movimientos.map((m) => (m.fijoId === id ? { ...m, fijoId: null } : m)),
+    movimientos: a.movimientos.map((m) =>
+      m.fijoId === id ? { ...m, fijoId: null, ...(huerfano ? { deudaId: null } : {}) } : m,
+    ),
   }
 }
 
