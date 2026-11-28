@@ -1,0 +1,27 @@
+:root {
+  --bg: #0e0f13;
+  --card: #171920;
+  --card-2: #1e2129;
+  --line: #242830;
+  --text: #f3f3f6;
+  --text-2: #9a9da8;
+  --text-3: #5f6370;
+  --neon: #c6ff3d;
+  --neon-ink: #0e0f13;
+  --alert: #ff6b6b;
+  --aurora-1: #c6ff3d;
+  --aurora-2: #3dd6ff;
+  --aurora-3: #b05cff;
+  --glass: rgba(255, 255, 255, 0.05);
+  --glass-line: rgba(255, 255, 255, 0.1);
+
+  --r-xl: 28px;
+  --r-lg: 24px;
+  --r-md: 16px;
+  --r-sm: 12px;
+  --r-pill: 999px;
+
+  --sombra-hoja: rgba(0, 0, 0, 0.5);
+  --glow-neon: 0 0 24px rgba(198, 255, 61, 0.25);
+  --glow-texto: 0 0 18px rgba(198, 255, 61, 0.35);
+}

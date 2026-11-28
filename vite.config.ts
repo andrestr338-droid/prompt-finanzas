@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'FinanzasCOP',
         short_name: 'Finanzas',
         description: 'Tu app de finanzas personales en pesos colombianos',
-        theme_color: '#10B981',
-        background_color: '#0A0A0F',
+        theme_color: '#0E0F13',
+        background_color: '#0E0F13',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -24,13 +24,6 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: { cacheName: 'google-fonts-cache', expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 } },
-          },
-        ],
       },
     }),
   ],
