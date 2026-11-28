@@ -8,6 +8,18 @@ export function formatCOP(monto: number): string {
   return redondeado < 0 ? `−${texto}` : texto
 }
 
+// Abreviado para tarjetas pequeñas: '$ 11,2 M', '$ 850 mil'; bajo 10.000 es formatCOP.
+export function formatCOPCorto(monto: number): string {
+  if (!Number.isFinite(monto)) return '$ 0'
+  const abs = Math.abs(Math.round(monto))
+  if (abs < 10_000) return formatCOP(monto)
+  const signo = monto < 0 ? '−' : ''
+  const miles = Math.round(abs / 1000)
+  if (abs < 1_000_000 && miles < 1000) return `${signo}$ ${miles} mil`
+  const millones = Math.round(abs / 100_000) / 10
+  return `${signo}$ ${String(millones).replace('.', ',')} M`
+}
+
 export function formatCOPInput(raw: string): string {
   const digitos = raw.replace(/\D/g, '')
   if (digitos === '') return ''
