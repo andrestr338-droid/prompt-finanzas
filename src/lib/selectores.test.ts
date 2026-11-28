@@ -1,0 +1,261 @@
+import { describe, expect, it } from 'vitest'
+import {
+  agruparPorFecha,
+  esItemTarjeta,
+  fijoAplicaEn,
+  fijosAtrasados,
+  fijosDelMes,
+  gastadoPorCategoria,
+  itemsTarjetaDelMes,
+  montoActualMeta,
+  movimientosDelMes,
+  pagoDe,
+  saldoDeuda,
+  totalesMes,
+} from './selectores'
+import type { Deuda, Fijo, Meta, Movimiento, Tarjeta } from './tipos'
+
+let n = 0
+function mov(p: Partial<Movimiento> = {}): Movimiento {
+  n += 1
+  return {
+    id: `m${n}`,
+    tipo: 'gasto',
+    monto: 1000,
+    categoria: 'varios',
+    descripcion: '',
+    fecha: '2026-11-10',
+    mes: '2026-11',
+    metodoPago: 'efectivo',
+    tarjetaId: null,
+    pagadoCon: null,
+    liquidaTarjeta: null,
+    abonoCapital: null,
+    tipoIngreso: null,
+    fuente: null,
+    fijoId: null,
+    deudaId: null,
+    metaId: null,
+    creadoEn: '2026-11-10T10:00:00.000Z',
+    ...p,
+  }
+}
+
+function fijo(p: Partial<Fijo> = {}): Fijo {
+  return {
+    id: 'f1',
+    nombre: 'Arriendo',
+    monto: 1000000,
+    categoria: 'casa',
+    origen: 'manual',
+    deudaId: null,
+    desde: '2026-10',
+    hasta: null,
+    pagos: [],
+    ...p,
+  }
+}
+
+const t1: Tarjeta = { id: 't1', nombre: 'Visa' }
+const t2: Tarjeta = { id: 't2', nombre: 'Amex' }
+
+describe('movimientosDelMes / totalesMes', () => {
+  it('filtra por mes, nunca por fecha', () => {
+    const m = mov({ fecha: '2026-11-02', mes: '2026-10', monto: 5000 })
+    expect(movimientosDelMes([m], '2026-11')).toEqual([])
+    expect(movimientosDelMes([m], '2026-10')).toEqual([m])
+    expect(totalesMes([m], '2026-11')).toEqual({ ingresos: 0, gastos: 0, saldo: 0 })
+    expect(totalesMes([m], '2026-10').gastos).toBe(5000)
+  })
+
+  it('suma ingresos y gastos y calcula saldo', () => {
+    const movs = [mov({ tipo: 'ingreso', categoria: null, monto: 3000000 }), mov({ monto: 200000 })]
+    expect(totalesMes(movs, '2026-11')).toEqual({
+      ingresos: 3000000,
+      gastos: 200000,
+      saldo: 2800000,
+    })
+  })
+
+  it('esItemTarjeta', () => {
+    expect(esItemTarjeta(mov({ metodoPago: 'tc' }))).toBe(true)
+    expect(esItemTarjeta(mov())).toBe(false)
+    expect(esItemTarjeta(mov({ tipo: 'ingreso', categoria: null, metodoPago: 'tc' }))).toBe(false)
+  })
+
+  it('excluye gastos tc (pendientes o pagados) pero incluye el pago de tarjeta', () => {
+    const movs = [
+      mov({ metodoPago: 'tc', tarjetaId: 't1', monto: 28000 }),
+      mov({ metodoPago: 'tc', tarjetaId: 't1', monto: 90000, pagadoCon: 'p1' }),
+      mov({
+        id: 'p1',
+        categoria: 'deuda',
+        monto: 118000,
+        tarjetaId: 't1',
+        liquidaTarjeta: '2026-11',
+      }),
+    ]
+    expect(totalesMes(movs, '2026-11').gastos).toBe(118000)
+    expect(gastadoPorCategoria(movs, '2026-11')).toEqual({
+      varios: 118000,
+      casa: 0,
+      ahorro: 0,
+      deuda: 118000,
+    })
+  })
+
+  it('gastadoPorCategoria devuelve las cuatro claves en 0 y solo cuenta gastos', () => {
+    const movs = [mov({ tipo: 'ingreso', categoria: null, monto: 9000 })]
+    expect(gastadoPorCategoria(movs, '2026-11')).toEqual({
+      varios: 0,
+      casa: 0,
+      ahorro: 0,
+      deuda: 0,
+    })
+  })
+})
+
+describe('itemsTarjetaDelMes', () => {
+  it('agrupa por tarjeta, separa pendientes/pagados y enlaza el pago', () => {
+    const pendiente = mov({ metodoPago: 'tc', tarjetaId: 't1', monto: 28000 })
+    const pagado = mov({ metodoPago: 'tc', tarjetaId: 't1', monto: 90000, pagadoCon: 'p1' })
+    const pago = mov({
+      id: 'p1',
+      categoria: 'deuda',
+      monto: 90000,
+      tarjetaId: 't1',
+      liquidaTarjeta: '2026-11',
+    })
+    const otraTarjeta = mov({ metodoPago: 'tc', tarjetaId: 't2', monto: 5000 })
+    const sinTarjeta = mov({ metodoPago: 'tc', tarjetaId: null, monto: 7000 })
+    const grupos = itemsTarjetaDelMes(
+      [sinTarjeta, pendiente, pagado, pago, otraTarjeta],
+      [t1, t2],
+      '2026-11',
+    )
+    expect(grupos.map((g) => g.tarjeta?.id ?? null)).toEqual(['t2', 't1', null])
+    const g1 = grupos[1]!
+    expect(g1.pendientes).toEqual([pendiente])
+    expect(g1.pagados).toEqual([pagado])
+    expect(g1.totalPendiente).toBe(28000)
+    expect(g1.totalPagado).toBe(90000)
+    expect(g1.pago).toEqual(pago)
+    expect(grupos[0]!.pago).toBeNull()
+    expect(grupos[2]!.totalPendiente).toBe(7000)
+  })
+})
+
+describe('saldoDeuda', () => {
+  const deuda: Deuda = {
+    id: 'd1',
+    nombre: 'Banco',
+    tipo: 'bancario',
+    saldoTotal: 1000000,
+    saldoRegistrado: 1000000,
+    saldoRegistradoEn: '2026-11-01T00:00:00.000Z',
+    tasaInteres: 2,
+    cuotaMensual: 100000,
+    cuotaManejo: 0,
+    fechaInicio: '2026-01-01',
+    notas: '',
+  }
+  it('resta solo cuotas posteriores al registro', () => {
+    const movs = [
+      mov({ deudaId: 'd1', monto: 100000, creadoEn: '2026-11-05T10:00:00.000Z' }),
+      mov({ deudaId: 'd1', monto: 100000, creadoEn: '2026-10-20T10:00:00.000Z' }),
+      mov({ deudaId: 'otra', monto: 100000, creadoEn: '2026-11-05T10:00:00.000Z' }),
+    ]
+    expect(saldoDeuda(deuda, movs)).toBe(900000)
+  })
+  it('nunca es negativo', () => {
+    const movs = [mov({ deudaId: 'd1', monto: 5000000, creadoEn: '2026-11-05T10:00:00.000Z' })]
+    expect(saldoDeuda(deuda, movs)).toBe(0)
+  })
+  it('usa abonoCapital cuando existe', () => {
+    const movs = [
+      mov({
+        deudaId: 'd1',
+        monto: 482000,
+        abonoCapital: 450000,
+        creadoEn: '2026-11-05T10:00:00.000Z',
+      }),
+    ]
+    expect(saldoDeuda(deuda, movs)).toBe(550000)
+  })
+})
+
+describe('montoActualMeta', () => {
+  it('suma montoInicial más aportes', () => {
+    const meta: Meta = {
+      id: 'g1',
+      nombre: 'Viaje',
+      icono: 'plane',
+      montoObjetivo: 5000000,
+      montoInicial: 200000,
+      frecuenciaAhorro: 'mensual',
+      aporteMensual: 100000,
+      fechaLimite: null,
+      prioridad: 1,
+    }
+    const movs = [
+      mov({ metaId: 'g1', monto: 100000 }),
+      mov({ metaId: 'g1', monto: 50000, mes: '2026-10' }),
+      mov({ metaId: 'g2', monto: 70000 }),
+    ]
+    expect(montoActualMeta(meta, movs)).toBe(350000)
+  })
+})
+
+describe('fijos', () => {
+  it('fijoAplicaEn respeta desde y hasta', () => {
+    const f = fijo({ desde: '2026-10', hasta: '2026-11' })
+    expect(fijoAplicaEn(f, '2026-09')).toBe(false)
+    expect(fijoAplicaEn(f, '2026-10')).toBe(true)
+    expect(fijoAplicaEn(f, '2026-11')).toBe(true)
+    expect(fijoAplicaEn(f, '2026-12')).toBe(false)
+    expect(fijoAplicaEn(fijo({ hasta: null }), '2030-01')).toBe(true)
+  })
+
+  it('fijosDelMes separa pendientes y pagados solo entre los que aplican', () => {
+    const acotado = fijo({ id: 'a', desde: '2026-10', hasta: '2026-11' })
+    const pagado = fijo({
+      id: 'b',
+      pagos: [{ mes: '2026-11', movimientoId: 'x', fecha: '2026-11-03' }],
+    })
+    const futuro = fijo({ id: 'c', desde: '2026-12' })
+    const r = fijosDelMes([acotado, pagado, futuro], '2026-11')
+    expect(r.pendientes.map((f) => f.id)).toEqual(['a'])
+    expect(r.pagados.map((f) => f.id)).toEqual(['b'])
+    expect(fijosDelMes([acotado], '2026-12')).toEqual({ pendientes: [], pagados: [] })
+    expect(fijosDelMes([acotado], '2026-09')).toEqual({ pendientes: [], pagados: [] })
+    expect(fijosDelMes([acotado], '2026-10').pendientes).toHaveLength(1)
+  })
+
+  it('pagoDe devuelve el pago del mes', () => {
+    const pago = { mes: '2026-11', movimientoId: 'x', fecha: '2026-11-03' }
+    expect(pagoDe(fijo({ pagos: [pago] }), '2026-11')).toEqual(pago)
+    expect(pagoDe(fijo({ pagos: [pago] }), '2026-10')).toBeUndefined()
+  })
+
+  it('fijosAtrasados lista meses pasados sin pago, del más viejo al más nuevo', () => {
+    const f = fijo({
+      desde: '2026-09',
+      pagos: [{ mes: '2026-10', movimientoId: 'x', fecha: '2026-10-03' }],
+    })
+    expect(fijosAtrasados([f], '2026-11')).toEqual([{ fijo: f, mes: '2026-09' }])
+    const g = fijo({ id: 'g', desde: '2026-08', hasta: '2026-09' })
+    expect(fijosAtrasados([g], '2026-11').map((a) => a.mes)).toEqual(['2026-08', '2026-09'])
+    expect(fijosAtrasados([fijo({ desde: '2026-11' })], '2026-11')).toEqual([])
+  })
+})
+
+describe('agruparPorFecha', () => {
+  it('agrupa desc por fecha y desc por creadoEn dentro del grupo', () => {
+    const a = mov({ fecha: '2026-11-10', creadoEn: '2026-11-10T08:00:00.000Z' })
+    const b = mov({ fecha: '2026-11-10', creadoEn: '2026-11-10T18:00:00.000Z' })
+    const c = mov({ fecha: '2026-11-12', creadoEn: '2026-11-12T09:00:00.000Z' })
+    const r = agruparPorFecha([a, c, b])
+    expect(r.map((g) => g.fecha)).toEqual(['2026-11-12', '2026-11-10'])
+    expect(r[1]!.movimientos).toEqual([b, a])
+  })
+})
