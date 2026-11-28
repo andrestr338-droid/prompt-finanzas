@@ -8,7 +8,7 @@ import type { Mes } from '../../lib/fechas'
 import { estadoPresupuesto } from '../../lib/presupuestos'
 import { gastadoPorCategoria } from '../../lib/selectores'
 import { useMes } from '../../routes/useMes'
-import { conFiltro, parsearFiltro } from './filtro'
+import { conFiltro, parsearFiltro, rutaPresupuesto } from './filtro'
 import { useAlmacen } from '../../store/almacen'
 
 const CLAVE = 'fc_ui_presupuestos_abierto'
@@ -72,7 +72,7 @@ export default function PanelPresupuestos({
         <div className="flex flex-col gap-2">
           {CATEGORIAS_PRESUPUESTO.map((cat) => {
             const p = presupuestos.find((x) => x.categoria === cat)
-            const ruta = conFiltro(conMes(`${base}/presupuestos/${cat}`), filtro)
+            const ruta = conFiltro(conMes(rutaPresupuesto(base, cat)), filtro)
             if (!p) {
               return (
                 <Fila

@@ -138,7 +138,7 @@ export default function Inicio() {
               onClick: () => void navigate(conMes('/nuevo?tipo=gasto')),
             }}
           />
-        ) : (
+        ) : ultimos.length > 0 ? (
           <section>
             <div className="flex items-center justify-between">
               <h2 className={micro}>Últimos movimientos</h2>
@@ -157,7 +157,7 @@ export default function Inicio() {
               ))}
             </div>
           </section>
-        )}
+        ) : null}
       </Pantalla>
       <BannerInstalar />
       <Outlet />

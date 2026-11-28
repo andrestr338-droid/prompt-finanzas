@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conFiltro, parsearFiltro } from './filtro'
+import { conFiltro, parsearFiltro, rutaPresupuesto } from './filtro'
 
 describe('parsearFiltro', () => {
   it('reconoce los filtros válidos', () => {
@@ -29,4 +29,11 @@ describe('conFiltro', () => {
       '/gastos/nuevo?tipo=gasto&mes=2026-10&filtro=gastos',
     )
   })
+})
+
+describe('rutaPresupuesto', () => {
+  it('desde la raíz no duplica la barra', () =>
+    expect(rutaPresupuesto('/', 'varios')).toBe('/presupuestos/varios'))
+  it('desde /gastos cuelga de la pestaña', () =>
+    expect(rutaPresupuesto('/gastos', 'varios')).toBe('/gastos/presupuestos/varios'))
 })

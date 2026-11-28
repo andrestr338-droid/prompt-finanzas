@@ -14,3 +14,8 @@ export function conFiltro(to: string, filtro: Filtro): string {
   consulta.set('filtro', filtro)
   return `${ruta}?${consulta.toString()}`
 }
+
+// Ruta de la hoja de presupuesto bajo `base` ('/' → '/presupuestos/x', sin doble barra).
+export function rutaPresupuesto(base: string, categoria: string): string {
+  return `${base.replace(/\/$/, '')}/presupuestos/${categoria}`
+}
