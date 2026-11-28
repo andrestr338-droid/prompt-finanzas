@@ -35,6 +35,15 @@ class StorageFalso implements Storage {
   }
 }
 
+class StorageSinRespaldo extends StorageFalso {
+  override setItem(clave: string, valor: string): void {
+    if (clave === CLAVE_RESPALDO_IMPORT) {
+      throw new DOMException('Cuota excedida', 'QuotaExceededError')
+    }
+    super.setItem(clave, valor)
+  }
+}
+
 class StorageLleno extends StorageFalso {
   override setItem(): void {
     throw new DOMException('Cuota excedida', 'QuotaExceededError')
@@ -203,12 +212,30 @@ describe('reemplazar, rehacer y borrar', () => {
     iniciarAlmacen(s, AHORA, opciones)
     const mov = useAlmacen.getState().agregarMovimiento(gasto(1000))
     const importado = almacenVacio()
-    useAlmacen.getState().reemplazarAlmacen(importado)
+    expect(useAlmacen.getState().reemplazarAlmacen(importado)).toBe(true)
     const respaldo = JSON.parse(s.getItem(CLAVE_RESPALDO_IMPORT) ?? 'null') as Almacen
     expect(respaldo.movimientos.map((m) => m.id)).toEqual([mov?.id])
     expect(useAlmacen.getState().movimientos).toEqual([])
     vi.advanceTimersByTime(150)
     expect(leerV2(s)).toEqual(importado)
+  })
+
+  it('reemplazarAlmacen aborta si no se puede guardar el respaldo', () => {
+    const s = new StorageSinRespaldo()
+    iniciarAlmacen(s, AHORA, opciones)
+    const mov = useAlmacen.getState().agregarMovimiento(gasto(1000))
+    vi.advanceTimersByTime(150)
+    const antes = useAlmacen.getState().movimientos
+    s.escrituras = []
+    expect(useAlmacen.getState().reemplazarAlmacen(almacenVacio())).toBe(false)
+    expect(useToasts.getState().actual).toMatchObject({
+      mensaje: 'No se pudo guardar la copia de seguridad. No se importó nada.',
+      tipo: 'alerta',
+    })
+    expect(useAlmacen.getState().movimientos).toBe(antes)
+    vi.advanceTimersByTime(1000)
+    expect(s.escrituras).toEqual([])
+    expect(leerV2(s)?.movimientos.map((m) => m.id)).toEqual([mov?.id])
   })
 
   it('borrarTodo vacía el estado y fc_v2; no toca claves v1', () => {

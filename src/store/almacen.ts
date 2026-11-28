@@ -19,6 +19,7 @@ import type { OpcionesPersistor, Persistor, ResultadoCarga } from './persistenci
 import { useToasts } from './toasts'
 
 export const MENSAJE_NO_GUARDADO = 'No se pudo guardar. Exporta un respaldo.'
+export const MENSAJE_SIN_RESPALDO = 'No se pudo guardar la copia de seguridad. No se importó nada.'
 
 const CAMPOS_DATOS = [
   'version',
@@ -68,7 +69,8 @@ export type AccionesAlmacen = { [K in NombreAccion]: SinAlmacen<(typeof acc)[K]>
 export interface EstadoAlmacen extends Almacen, AccionesAlmacen {
   cargado: boolean
   origenCarga: ResultadoCarga['origen'] | null
-  reemplazarAlmacen(a: Almacen): void // usado por importar (guarda respaldo previo)
+  // Usado por importar: guarda el respaldo previo; si no puede, aborta y devuelve false.
+  reemplazarAlmacen(a: Almacen): boolean
   rehacerMigracion(): void
   borrarTodo(): void
 }
@@ -192,8 +194,12 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
     actualizarConfig: (...args) => ejecutar(acc.actualizarConfig, args),
 
     reemplazarAlmacen: (a) => {
-      escribirSeguro(exigirStorage(), CLAVE_RESPALDO_IMPORT, actual())
+      if (!escribirSeguro(exigirStorage(), CLAVE_RESPALDO_IMPORT, actual())) {
+        useToasts.getState().mostrar(MENSAJE_SIN_RESPALDO, 'alerta')
+        return false
+      }
       set(almacenActual(a))
+      return true
     },
     rehacerMigracion: () => {
       const r = rehacerMigracionStorage(exigirStorage())
