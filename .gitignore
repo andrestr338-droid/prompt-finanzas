@@ -6,3 +6,4 @@ dist/
 .superpowers/
 coverage/
 test/fixtures/v1-real.json
+.gstack/
