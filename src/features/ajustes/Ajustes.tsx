@@ -1,13 +1,258 @@
+import { useState, type ReactNode } from 'react'
 import { Outlet } from 'react-router'
-import { Pantalla } from '../../components/ui'
+import { Bell, CreditCard, Download, FileSpreadsheet, History, Trash2 } from 'lucide-react'
+import {
+  BotonPeligro,
+  BotonSecundario,
+  CampoMonto,
+  CampoTexto,
+  Chip,
+  Confirmar,
+  Fila,
+  Hoja,
+  Pantalla,
+  Toggle,
+} from '../../components/ui'
+import { CATEGORIAS_PRESUPUESTO, ETIQUETA_CATEGORIA } from '../../lib/categorias'
+import { formatCOP } from '../../lib/dinero'
+import { compartirODescargar, exportarCSV, exportarJSON } from '../../lib/exportar'
+import { formatFechaLarga } from '../../lib/fechas'
+import { hayDatosV1 } from '../../lib/migracion'
+import { pedirPermiso, soportaNotificaciones } from '../../lib/notificaciones'
+import { useMes } from '../../routes/useMes'
+import { almacenActual, useAlmacen } from '../../store/almacen'
+import { CLAVE_MIGRADO } from '../../store/persistencia'
+import { useToasts } from '../../store/toasts'
+import ImportarRespaldo from './ImportarRespaldo'
 
-// Provisional: se reemplaza en las Tareas 14–21.
+function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section className="mb-6">
+      <h2 className="mb-2 text-xs font-medium uppercase tracking-wider text-text-3">{titulo}</h2>
+      <div className="flex flex-col gap-2">{children}</div>
+    </section>
+  )
+}
+
+function fechaMigracion(): string | null {
+  try {
+    const iso = localStorage.getItem(CLAVE_MIGRADO)
+    if (!iso) return null
+    const d = new Date(iso) // es un instante: new Date(iso) es correcto
+    if (Number.isNaN(d.getTime())) return null
+    const mm = String(d.getMonth() + 1).padStart(2, '0')
+    const dd = String(d.getDate()).padStart(2, '0')
+    return formatFechaLarga(`${d.getFullYear()}-${mm}-${dd}`)
+  } catch {
+    return null
+  }
+}
+
+function leerHayV1(): boolean {
+  try {
+    return hayDatosV1(localStorage)
+  } catch {
+    return false
+  }
+}
+
 export default function Ajustes() {
+  const { conMes } = useMes()
+  const config = useAlmacen((s) => s.config)
+  const tarjetas = useAlmacen((s) => s.tarjetas)
+  const presupuestos = useAlmacen((s) => s.presupuestos)
+  const [nombre, setNombre] = useState(config.nombreUsuario)
+  const [ingreso, setIngreso] = useState(config.ingresoMensualRef)
+  const [rehaciendo, setRehaciendo] = useState(false)
+  const [borrando, setBorrando] = useState(false)
+  const [confirmacion, setConfirmacion] = useState('')
+  const soporta = soportaNotificaciones()
+  const hayV1 = leerHayV1()
+  const migrado = fechaMigracion()
+
+  const exportar = async (tipo: 'json' | 'csv') => {
+    const a = almacenActual(useAlmacen.getState())
+    const archivo = tipo === 'json' ? exportarJSON(a, new Date()) : exportarCSV(a)
+    const r = await compartirODescargar(
+      archivo.nombre,
+      archivo.contenido,
+      tipo === 'json' ? 'application/json' : 'text/csv',
+    )
+    if (r !== 'cancelado') useToasts.getState().mostrar('Respaldo listo')
+  }
+
+  const cambiarNotificaciones = async (activar: boolean) => {
+    if (!activar) {
+      useAlmacen.getState().actualizarConfig({ notificacionesPresupuesto: false })
+      return
+    }
+    const permiso = await pedirPermiso()
+    if (permiso === 'granted') {
+      useAlmacen.getState().actualizarConfig({ notificacionesPresupuesto: true })
+    } else if (permiso === 'denied') {
+      useToasts.getState().mostrar('Permiso denegado en el sistema', 'alerta')
+    }
+  }
+
+  const rehacer = () => {
+    setRehaciendo(false)
+    useAlmacen.getState().rehacerMigracion()
+    useToasts.getState().mostrar('Migración rehecha')
+  }
+
+  const cerrarBorrar = () => {
+    setBorrando(false)
+    setConfirmacion('')
+  }
+
+  const borrar = () => {
+    if (confirmacion !== 'BORRAR') return
+    cerrarBorrar()
+    useAlmacen.getState().borrarTodo()
+    useToasts.getState().mostrar('Datos borrados')
+  }
+
   return (
     <>
       <Pantalla titulo="Ajustes">
-        <p className="text-sm text-text-2">Próximamente.</p>
+        <Seccion titulo="Perfil">
+          <div className="flex flex-col gap-4 rounded-md2 bg-card p-4">
+            <CampoTexto
+              etiqueta="Nombre"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              onBlur={() => {
+                if (nombre.trim() !== config.nombreUsuario)
+                  useAlmacen.getState().actualizarConfig({ nombreUsuario: nombre.trim() })
+              }}
+            />
+            <CampoMonto
+              etiqueta="Ingreso mensual de referencia"
+              valor={ingreso}
+              onCambiar={setIngreso}
+              onBlur={() => {
+                if (ingreso !== config.ingresoMensualRef)
+                  useAlmacen.getState().actualizarConfig({ ingresoMensualRef: ingreso })
+              }}
+            />
+            <div>
+              <span className="mb-1 block text-sm text-text-2">Estrategia de deuda</span>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Estrategia de deuda">
+                <Chip
+                  seleccionado={config.estrategiaDeuda === 'nieve'}
+                  onClick={() => useAlmacen.getState().actualizarConfig({ estrategiaDeuda: 'nieve' })}
+                >
+                  Bola de nieve
+                </Chip>
+                <Chip
+                  seleccionado={config.estrategiaDeuda === 'avalancha'}
+                  onClick={() => useAlmacen.getState().actualizarConfig({ estrategiaDeuda: 'avalancha' })}
+                >
+                  Avalancha
+                </Chip>
+              </div>
+            </div>
+          </div>
+        </Seccion>
+
+        <Seccion titulo="Tarjetas">
+          <Fila
+            icono={CreditCard}
+            titulo="Tarjetas"
+            subtitulo={`${tarjetas.length} ${tarjetas.length === 1 ? 'tarjeta' : 'tarjetas'}`}
+            to={conMes('/ajustes/tarjetas')}
+            chevron
+          />
+        </Seccion>
+
+        <Seccion titulo="Presupuestos">
+          {CATEGORIAS_PRESUPUESTO.map((c) => {
+            const p = presupuestos.find((x) => x.categoria === c)
+            return (
+              <Fila
+                key={c}
+                titulo={ETIQUETA_CATEGORIA[c]}
+                valor={p && p.montoMensual > 0 ? formatCOP(p.montoMensual) : 'Sin presupuesto'}
+                to={conMes(`/ajustes/presupuestos/${c}`)}
+                chevron
+              />
+            )
+          })}
+        </Seccion>
+
+        <Seccion titulo="Notificaciones">
+          {soporta ? (
+            <div className="rounded-md2 bg-card px-4">
+              <Toggle
+                etiqueta="Avisos de presupuesto"
+                descripcion="Solo con la app abierta, al guardar el gasto que cruza el 80 % o el 100 %"
+                activo={config.notificacionesPresupuesto}
+                onCambiar={(v) => void cambiarNotificaciones(v)}
+              />
+            </div>
+          ) : (
+            <Fila icono={Bell} titulo="Avisos de presupuesto" subtitulo="No disponible en este navegador" />
+          )}
+        </Seccion>
+
+        <Seccion titulo="Datos">
+          <Fila icono={Download} titulo="Exportar JSON" onClick={() => void exportar('json')} chevron />
+          <Fila icono={FileSpreadsheet} titulo="Exportar CSV" onClick={() => void exportar('csv')} chevron />
+          <ImportarRespaldo />
+          {hayV1 ? (
+            <Fila
+              icono={History}
+              titulo="Rehacer migración desde la versión anterior"
+              onClick={() => setRehaciendo(true)}
+              chevron
+            />
+          ) : null}
+          <Fila
+            icono={Trash2}
+            titulo="Borrar todo"
+            peligro
+            onClick={() => setBorrando(true)}
+          />
+        </Seccion>
+
+        <Seccion titulo="Acerca de">
+          <div className="rounded-md2 bg-card px-4 py-3">
+            <p className="text-base font-medium text-text">Versión {import.meta.env.VITE_APP_VERSION}</p>
+            {migrado ? <p className="mt-1 text-sm text-text-2">Migrado el {migrado}</p> : null}
+          </div>
+        </Seccion>
       </Pantalla>
+
+      <Confirmar
+        abierta={rehaciendo}
+        titulo="Rehacer migración"
+        texto="Se vuelve a leer la versión anterior y se reemplaza lo actual."
+        etiquetaConfirmar="Rehacer"
+        peligro
+        onConfirmar={rehacer}
+        onCancelar={() => setRehaciendo(false)}
+      />
+
+      {/* Confirmar no aloja campos: Borrar todo usa una Hoja propia con el campo BORRAR. */}
+      <Hoja abierta={borrando} onCerrar={cerrarBorrar} titulo="Borrar todo">
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-text-2">
+            Se borran movimientos, fijos, deudas, metas y ajustes de esta versión. No se puede deshacer.
+          </p>
+          <CampoTexto
+            etiqueta="Escribe BORRAR para confirmar"
+            value={confirmacion}
+            autoCapitalize="characters"
+            autoComplete="off"
+            onChange={(e) => setConfirmacion(e.target.value)}
+          />
+          <BotonPeligro disabled={confirmacion !== 'BORRAR'} onClick={borrar}>
+            Borrar todo
+          </BotonPeligro>
+          <BotonSecundario onClick={cerrarBorrar}>Cancelar</BotonSecundario>
+        </div>
+      </Hoja>
+
       <Outlet />
     </>
   )

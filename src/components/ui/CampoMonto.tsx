@@ -7,6 +7,7 @@ interface CampoMontoProps {
   grande?: boolean
   etiqueta?: string
   disabled?: boolean
+  onBlur?: () => void
 }
 
 export default function CampoMonto({
@@ -16,6 +17,7 @@ export default function CampoMonto({
   grande,
   etiqueta = 'Monto',
   disabled,
+  onBlur,
 }: CampoMontoProps) {
   const texto = valor > 0 ? formatCOPInput(String(valor)) : ''
   return (
@@ -33,6 +35,7 @@ export default function CampoMonto({
           pattern="[0-9.]*"
           autoFocus={autoFocus}
           disabled={disabled}
+          onBlur={onBlur}
           placeholder="0"
           value={texto}
           onChange={(e) => onCambiar(parseCOP(e.target.value))}

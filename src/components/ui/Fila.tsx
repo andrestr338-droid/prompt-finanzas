@@ -10,6 +10,7 @@ interface FilaProps {
   to?: string
   onClick?: () => void
   chevron?: boolean
+  peligro?: boolean
   className?: string
 }
 
@@ -21,6 +22,7 @@ export default function Fila({
   to,
   onClick,
   chevron,
+  peligro,
   className = '',
 }: FilaProps) {
   const tocable = Boolean(to || onClick)
@@ -36,7 +38,7 @@ export default function Fila({
         </span>
       ) : null}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-medium text-text">{titulo}</span>
+        <span className={`block truncate text-base font-medium ${peligro ? 'text-alert' : 'text-text'}`}>{titulo}</span>
         {subtitulo ? (
           <span className="block truncate text-sm font-normal text-text-2">{subtitulo}</span>
         ) : null}

@@ -3,13 +3,13 @@ import { lazy, Suspense, type ComponentType } from 'react'
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import Layout from './Layout'
 import Cargando from './Cargando'
-import PlaceholderHoja from './PlaceholderHoja'
 import HojaMovimiento from '../features/movimientos/HojaMovimiento'
 import HojaFijo from '../features/fijos/HojaFijo'
 import HojaPresupuesto from'../features/presupuestos/HojaPresupuesto'
 import HojaDeuda from '../features/deudas/HojaDeuda'
 import HojaMeta from '../features/metas/HojaMeta'
 import HojaAportar from '../features/metas/HojaAportar'
+import HojaTarjetas from '../features/ajustes/HojaTarjetas'
 
 const Inicio = lazy(() => import('../features/inicio/Inicio'))
 const Gastos = lazy(() => import('../features/gastos/Gastos'))
@@ -28,10 +28,6 @@ function pagina(Pagina: ComponentType) {
       <Pagina />
     </Suspense>
   )
-}
-
-function hoja(path: string): RouteObject {
-  return { path, handle: HOJA, element: <PlaceholderHoja nombre={path} /> }
 }
 
 // Hojas que se abren sobre cualquier pestaña (/nuevo, /gastos/nuevo, /ajustes/presupuestos/varios…).
@@ -81,7 +77,7 @@ export const router = createBrowserRouter([
       {
         path: 'ajustes',
         element: pagina(Ajustes),
-        children: [...hojasComunes(), hoja('tarjetas')],
+        children: [...hojasComunes(), { path: 'tarjetas', handle: HOJA, element: <HojaTarjetas /> }],
       },
       { path: 'mas', element: pagina(Mas), children: hojasComunes() },
       { path: '*', element: <Navigate to="/" replace /> },

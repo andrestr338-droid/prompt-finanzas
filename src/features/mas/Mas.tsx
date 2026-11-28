@@ -9,10 +9,10 @@ export default function Mas() {
     <>
       <Pantalla titulo="Más">
         <div className="flex flex-col gap-2">
-          <Fila icono={CreditCard} titulo="Deudas" to={conMes('/deudas')} chevron />
-          <Fila icono={Target} titulo="Metas" to={conMes('/metas')} chevron />
-          <Fila icono={ChartColumn} titulo="Reportes" to={conMes('/reportes')} chevron />
-          <Fila icono={Settings} titulo="Ajustes" to={conMes('/ajustes')} chevron />
+          <Fila icono={CreditCard} titulo="Deudas" subtitulo="Créditos, tarjetas y plan de pago" to={conMes('/deudas')} chevron />
+          <Fila icono={Target} titulo="Metas" subtitulo="Ahorro con objetivo" to={conMes('/metas')} chevron />
+          <Fila icono={ChartColumn} titulo="Reportes" subtitulo="Estado financiero y gráficas" to={conMes('/reportes')} chevron />
+          <Fila icono={Settings} titulo="Ajustes" subtitulo="Perfil, tarjetas, presupuestos y datos" to={conMes('/ajustes')} chevron />
         </div>
       </Pantalla>
       <Outlet />
