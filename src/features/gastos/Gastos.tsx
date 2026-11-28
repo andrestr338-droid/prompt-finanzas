@@ -7,7 +7,7 @@ import { agruparPorFecha, esItemTarjeta, movimientosDelMes } from '../../lib/sel
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
 import FilaMovimiento from './FilaMovimiento'
-import { parsearFiltro, type Filtro } from './filtro'
+import { conFiltro, parsearFiltro, type Filtro } from './filtro'
 import PanelPresupuestos from './PanelPresupuestos'
 import PanelTarjetas from './PanelTarjetas'
 
@@ -76,7 +76,7 @@ export default function Gastos() {
                 texto="Cuando registres gastos o ingresos, aparecen aquí."
                 accion={{
                   etiqueta: 'Agregar gasto',
-                  onClick: () => void navigate(conMes('/gastos/nuevo?tipo=gasto')),
+                  onClick: () => void navigate(conFiltro(conMes('/gastos/nuevo?tipo=gasto'), filtro)),
                 }}
               />
             ) : (
@@ -91,7 +91,7 @@ export default function Gastos() {
                         key={m.id}
                         movimiento={m}
                         tarjetas={tarjetas}
-                        to={conMes(`/gastos/movimientos/${m.id}`)}
+                        to={conFiltro(conMes(`/gastos/movimientos/${m.id}`), filtro)}
                       />
                     ))}
                   </div>

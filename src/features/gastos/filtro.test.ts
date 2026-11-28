@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsearFiltro } from './filtro'
+import { conFiltro, parsearFiltro } from './filtro'
 
 describe('parsearFiltro', () => {
   it('reconoce los filtros válidos', () => {
@@ -12,5 +12,21 @@ describe('parsearFiltro', () => {
     expect(parsearFiltro('')).toBe('todo')
     expect(parsearFiltro('todo')).toBe('todo')
     expect(parsearFiltro('xyz')).toBe('todo')
+  })
+})
+
+describe('conFiltro', () => {
+  it('omite el filtro cuando es todo', () => {
+    expect(conFiltro('/gastos/nuevo?tipo=gasto', 'todo')).toBe('/gastos/nuevo?tipo=gasto')
+  })
+  it('agrega el filtro a una ruta sin consulta', () => {
+    expect(conFiltro('/gastos/movimientos/a', 'tarjetas')).toBe(
+      '/gastos/movimientos/a?filtro=tarjetas',
+    )
+  })
+  it('se mezcla con una consulta existente', () => {
+    expect(conFiltro('/gastos/nuevo?tipo=gasto&mes=2026-10', 'gastos')).toBe(
+      '/gastos/nuevo?tipo=gasto&mes=2026-10&filtro=gastos',
+    )
   })
 })

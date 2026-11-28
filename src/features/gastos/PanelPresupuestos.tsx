@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { BarraProgreso, Fila, Tarjeta } from '../../components/ui'
 import { CATEGORIAS_PRESUPUESTO, ETIQUETA_CATEGORIA } from '../../lib/categorias'
@@ -7,6 +8,7 @@ import type { Mes } from '../../lib/fechas'
 import { estadoPresupuesto } from '../../lib/presupuestos'
 import { gastadoPorCategoria } from '../../lib/selectores'
 import { useMes } from '../../routes/useMes'
+import { conFiltro, parsearFiltro } from './filtro'
 import { useAlmacen } from '../../store/almacen'
 
 const CLAVE = 'fc_ui_presupuestos_abierto'
@@ -39,6 +41,8 @@ export default function PanelPresupuestos({
   base = '/gastos',
 }: PanelPresupuestosProps) {
   const { conMes } = useMes()
+  const [params] = useSearchParams()
+  const filtro = parsearFiltro(params.get('filtro'))
   const movimientos = useAlmacen((s) => s.movimientos)
   const presupuestos = useAlmacen((s) => s.presupuestos)
   const [abierto, setAbierto] = useState(() => (plegable ? leerAbierto() : true))
@@ -68,7 +72,7 @@ export default function PanelPresupuestos({
         <div className="flex flex-col gap-2">
           {CATEGORIAS_PRESUPUESTO.map((cat) => {
             const p = presupuestos.find((x) => x.categoria === cat)
-            const ruta = conMes(`${base}/presupuestos/${cat}`)
+            const ruta = conFiltro(conMes(`${base}/presupuestos/${cat}`), filtro)
             if (!p) {
               return (
                 <Fila

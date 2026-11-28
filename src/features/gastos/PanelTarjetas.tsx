@@ -8,6 +8,7 @@ import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
 import FilaMovimiento from './FilaMovimiento'
+import { conFiltro } from './filtro'
 
 const microEtiqueta = 'text-xs font-medium uppercase tracking-wide text-text-3'
 
@@ -45,7 +46,7 @@ function GrupoTarjetaVista({ grupo, mes }: { grupo: GrupoTarjeta; mes: Mes }) {
               key={m.id}
               movimiento={m}
               tarjetas={tarjetas}
-              to={conMes(`/gastos/movimientos/${m.id}`)}
+              to={conFiltro(conMes(`/gastos/movimientos/${m.id}`), 'tarjetas')}
             />
           ))}
         </div>
@@ -92,7 +93,7 @@ function GrupoTarjetaVista({ grupo, mes }: { grupo: GrupoTarjeta; mes: Mes }) {
                   key={m.id}
                   movimiento={m}
                   tarjetas={tarjetas}
-                  to={conMes(`/gastos/movimientos/${m.id}`)}
+                  to={conFiltro(conMes(`/gastos/movimientos/${m.id}`), 'tarjetas')}
                 />
               ))}
             </div>

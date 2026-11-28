@@ -37,7 +37,7 @@ export default function HojaPresupuesto() {
       <div className="flex flex-col gap-4">
         <CampoMonto grande autoFocus valor={monto} onCambiar={setMonto} etiqueta="Monto mensual" />
         <p className="text-sm text-text-2">Mismo valor cada mes hasta que lo cambies</p>
-        <BotonPrimario onClick={guardar}>Guardar</BotonPrimario>
+        <BotonPrimario disabled={monto <= 0} onClick={guardar}>Guardar</BotonPrimario>
         {actual ? <BotonPeligro onClick={quitar}>Quitar presupuesto</BotonPeligro> : null}
       </div>
     </Hoja>
