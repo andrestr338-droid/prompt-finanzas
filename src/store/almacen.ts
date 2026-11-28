@@ -4,6 +4,7 @@ import * as acc from '../lib/acciones'
 import { ErrorAccion } from '../lib/acciones'
 import { esCategoriaPresupuesto } from '../lib/categorias'
 import { cruceUmbral, estadoPresupuesto, mensajeUmbral } from '../lib/presupuestos'
+import { notificarPresupuesto } from '../lib/notificaciones'
 import { gastadoPorCategoria } from '../lib/selectores'
 import { almacenVacio } from '../lib/tipos'
 import type { Almacen, Movimiento } from '../lib/tipos'
@@ -95,7 +96,7 @@ let persistor: Persistor | null = null
 let desuscribir: (() => void) | null = null
 let onUmbral: ((mensaje: string) => void) | undefined
 
-// La Tarea 14 registra aquí notificarPresupuesto.
+// iniciarAlmacen registra aquí notificarPresupuesto (lib/notificaciones).
 export function registrarOnUmbral(fn: (mensaje: string) => void): void {
   onUmbral = fn
 }
@@ -222,6 +223,7 @@ export function iniciarAlmacen(
   persistor?.destruir()
 
   storageActual = storage
+  registrarOnUmbral((mensaje) => void notificarPresupuesto(mensaje))
   const r = cargarInicial(storage, ahora)
   useAlmacen.setState({ ...r.almacen, cargado: true, origenCarga: r.origen })
 

@@ -4,6 +4,7 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import Layout from './Layout'
 import Cargando from './Cargando'
 import PlaceholderHoja from './PlaceholderHoja'
+import HojaMovimiento from '../features/movimientos/HojaMovimiento'
 
 const Inicio = lazy(() => import('../features/inicio/Inicio'))
 const Gastos = lazy(() => import('../features/gastos/Gastos'))
@@ -30,7 +31,11 @@ function hoja(path: string): RouteObject {
 
 // Hojas que se abren sobre cualquier pestaña (/nuevo, /gastos/nuevo, /ajustes/presupuestos/varios…).
 export function hojasComunes(): RouteObject[] {
-  return [hoja('nuevo'), hoja('movimientos/:id'), hoja('presupuestos/:categoria')]
+  return [
+    { path: 'nuevo', handle: HOJA, element: <HojaMovimiento modo="nuevo" /> },
+    { path: 'movimientos/:id', handle: HOJA, element: <HojaMovimiento modo="editar" /> },
+    hoja('presupuestos/:categoria'),
+  ]
 }
 
 export const router = createBrowserRouter([
