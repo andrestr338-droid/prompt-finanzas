@@ -147,16 +147,19 @@ como `'YYYY-MM-DD'` en hora local; meses como `'YYYY-MM'`. Ids: `crypto.randomUU
 type Mes = `${number}-${number}`        // 'YYYY-MM'
 type Fecha = string                      // 'YYYY-MM-DD' local
 
-type CategoriaGasto =
-  | 'comida' | 'transporte' | 'vivienda' | 'servicios' | 'salud'
-  | 'entretenimiento' | 'ropa' | 'educacion' | 'deuda' | 'ahorro' | 'otros'
-type CategoriaIngreso = 'salario' | 'freelance' | 'regalo' | 'inversion' | 'otro_ingreso'
+// [Andrés, 2026-11-27]: "quitar el tema de categorías… solo gastos varios, gastos de la
+// casa y ahorro". Tres categorías elegibles. 'deuda' existe pero NO se elige en el
+// formulario: la asigna la app a las cuotas de deuda (movimientos con deudaId), para
+// que el servicio de deuda siga saliendo aparte en Reportes y no coma el presupuesto
+// de "Varios". Los ingresos no llevan categoría.
+type CategoriaGasto = 'varios' | 'casa' | 'ahorro' | 'deuda'
+type CategoriaElegible = Exclude<CategoriaGasto, 'deuda'>
 
 interface Movimiento {
   id: string
   tipo: 'gasto' | 'ingreso'
   monto: number
-  categoria: CategoriaGasto | CategoriaIngreso
+  categoria: CategoriaGasto | null       // null en ingresos
   descripcion: string                    // '' permitido
   fecha: Fecha                           // cuándo se pagó / recibió
   mes: Mes                               // a qué mes pertenece (por defecto el de fecha)
@@ -218,7 +221,7 @@ interface Meta {
 interface Tarjeta { id: string; nombre: string }
 
 interface Presupuesto {
-  categoria: CategoriaGasto
+  categoria: 'varios' | 'casa'           // 'ahorro' y 'deuda' no tienen presupuesto
   montoMensual: number                   // mismo valor cada mes hasta que se cambie
 }
 
@@ -236,10 +239,10 @@ interface Config {
 
 | v1 | v2 |
 |---|---|
-| `fc_transacciones[]` | `movimientos[]`. `mes` = los 7 primeros caracteres de `fecha` (salvo que el paso de enlace con fijos lo corrija, abajo). `tarjetaId` = `tcId`; se descarta `tcNombre` (se resuelve por id). `metodoPago` ausente → `'efectivo'`. `fijoId`, `deudaId` → `null` salvo enlace. `metaId` se conserva si existe. `creadoEn` = `fecha + 'T12:00:00'`. |
+| `fc_transacciones[]` | `movimientos[]`. `mes` = los 7 primeros caracteres de `fecha` (salvo que el paso de enlace con fijos lo corrija, abajo). `tarjetaId` = `tcId`; se descarta `tcNombre` (se resuelve por id). `metodoPago` ausente → `'efectivo'`. `fijoId`, `deudaId` → `null` salvo enlace. `metaId` se conserva si existe. `creadoEn` = `fecha + 'T12:00:00'`. **Categoría:** gastos `vivienda`/`servicios` → `'casa'`; `ahorro` → `'ahorro'`; `deuda` → `'deuda'`; todo lo demás (`comida`, `transporte`, `salud`, `entretenimiento`, `ropa`, `educacion`, `otros`, desconocidas) → `'varios'`. Ingresos → `null` (la categoría v1 de ingreso se descarta; `fuente` y `tipoIngreso` se conservan). |
 | Datos de demostración (paso 1) | Se eliminan los registros cuyo `id` está en la lista de ids de `semilla.js` (`'1'`…`'22'`, `'d1'`, `'d2'`, `'m1'`, `'m2'`) **y** cuyo contenido coincide con la semilla (misma `descripcion` y `monto`, o mismo `nombre` en deudas y metas). |
 | Restos de la demo con id UUID (paso 2) | La v1 creaba fijos reales (UUID) para las deudas demo (`deudaId: 'd1'/'d2'`), y tildarlos creaba gastos. Se eliminan los fijos cuyo `deudaId` sea un id de deuda demo, y los movimientos que el paso de enlace asocie a esos fijos. Todo lo demás con id UUID es real y se conserva. No se sabe si el iPhone de Andrés tiene demo mezclada con datos reales; la migración cubre ambos casos. |
-| `fc_gastos_fijos[]` | `fijos[]`. `origen` = `tipo === 'deuda' ? 'deuda' : 'manual'`. `pagos: string[]` → `{ mes, movimientoId, fecha }` (ver enlace). **`desde` = mes de la migración − 1** (así octubre, el mes que Andrés quiere ver, aparece con sus pendientes reales, y los meses anteriores que no tildó en la v1 no salen como "pendientes falsos"; sus pagos anteriores siguen visibles como pagados). `hasta` = `null`. |
+| `fc_gastos_fijos[]` | `fijos[]`. `origen` = `tipo === 'deuda' ? 'deuda' : 'manual'`. `categoria` con el mismo mapa que los movimientos (fijos de deuda → `'deuda'`). `pagos: string[]` → `{ mes, movimientoId, fecha }` (ver enlace). **`desde` = mes de la migración − 1** (así octubre, el mes que Andrés quiere ver, aparece con sus pendientes reales, y los meses anteriores que no tildó en la v1 no salen como "pendientes falsos"; sus pagos anteriores siguen visibles como pagados). `hasta` = `null`. |
 | **Enlace pagos ↔ movimientos** (paso 3) | Para cada pago `M` de un fijo se busca un movimiento v1 aún sin enlazar con `descripcion === fijo.nombre`, `monto === fijo.monto`, `categoria === fijo.categoria` y `fecha` dentro de `M` o del mes siguiente (la v1 ponía `fecha = hoy` al tildar). Si lo encuentra: `movimientoId` = su id, y en el movimiento `fijoId`, `deudaId` (si aplica) y **`mes = M`** (corrige el historial: lo pagado en noviembre pero tildado en octubre cuenta en octubre). Si no lo encuentra, `movimientoId: null`, `fecha: M + '-01'`; destildar ese pago solo quita la marca. |
 | `fc_deudas[]` | `deudas[]`. `saldoRegistrado` = `saldoActual` v1; `saldoRegistradoEn` = instante de la migración (los pagos enlazados en el paso 3 son anteriores y no se descuentan dos veces). Campos faltantes con valores por defecto. |
 | `fc_metas[]` | `metas[]`. `icono` = `'target'` (el emoji se descarta). `montoInicial` = `montoActual` v1 − Σ movimientos v1 con ese `metaId` (si existieran), mínimo 0, para no contar doble. |
@@ -319,19 +322,21 @@ aportes como gastos de "Ahorro" sin meta (`metaId → null`); la confirmación l
 ("Sus 4 aportes quedan como gastos de ahorro"). La plata se gastó de verdad; borrar la
 meta no la devuelve.
 
-**Presupuestos** **[Claude, aceptado]**. Uno por categoría de gasto, mismo valor cada
+**Presupuestos** **[Claude, aceptado; Andrés 2026-11-27: "el presupuesto ya está"]**.
+Uno para "Varios" y otro para "Casa" (las únicas categorías con presupuesto), mismo valor cada
 mes. Gastado del mes = suma de movimientos `gasto` de esa categoría con `mes` igual al
 seleccionado. Barra por categoría en Inicio (resumen) y en Gastos (detalle). Al guardar
 un gasto (crear o editar) se compara antes/después: si el gastado cruza el 80 % o el
 100 % del presupuesto de esa categoría en ese mes, se muestra un aviso en la app
-(toast coral: "Comida: llevas el 84 % del presupuesto de noviembre") y, si
+(toast coral: "Varios: llevas el 84 % del presupuesto de noviembre") y, si
 `notificacionesPresupuesto` está activo y el permiso concedido, se dispara una
 notificación del sistema con `ServiceWorkerRegistration.showNotification`. Solo con la
 app abierta **[Andrés, consecuencia aceptada]**. El permiso se pide desde el toggle en
 Ajustes, nunca al abrir la app. Categoría `'deuda'` y `'ahorro'` no tienen presupuesto.
 
-**Reportes**. Mismos cálculos de la v1 (estado financiero por categoría, servicio de
-deuda, saldo neto, metas) pero por `mes`, y las gráficas de 6 meses también por `mes`.
+**Reportes**. Mismos cálculos de la v1 (estado financiero por categoría —ahora Varios,
+Casa, Ahorro—, servicio de deuda aparte vía categoría `'deuda'`, saldo neto, metas) pero
+por `mes`, y las gráficas de 6 meses también por `mes`.
 Reportes y "copiar como texto" se conservan. Se añade una barra de presupuesto vs real
 por categoría.
 
@@ -339,8 +344,8 @@ por categoría.
 - Exportar JSON: el `Almacen` completo + `{ exportadoEn }`, archivo
   `finanzas-cop-YYYY-MM-DD.json`, vía Web Share API si existe (iPhone) y descarga si no.
 - Exportar CSV: solo movimientos, columnas `fecha,mes,tipo,categoria,descripcion,monto,
-  metodoPago,tarjeta`, separador `;` y UTF-8 con BOM (para que Excel en español lo abra
-  bien).
+  metodoPago,tarjeta` (categoría vacía en ingresos), separador `;` y UTF-8 con BOM (para
+  que Excel en español lo abra bien).
 - Importar JSON: `<input type="file">`, se valida la forma (`version` presente, arrays
   presentes), se migra si es una versión anterior, se muestra resumen ("412 movimientos,
   6 fijos, 2 deudas, 3 metas") y se pide confirmación: **reemplaza** todo. Antes de
@@ -411,8 +416,8 @@ con el fondo de la 2 Aurora).
  │ Ingresos $ 4.200.000 · Gastos $ 2.915.500  │
  └────────────────────────────────────────────┘
  Presupuestos            Ver todo ›
- Comida      ████████░░  84 %   $ 420.000 / 500.000   (coral si ≥ 80 %)
- Transporte  ████░░░░░░  41 %
+ Varios      ████████░░  84 %   $ 420.000 / 500.000   (coral si ≥ 80 %)
+ Casa        ████░░░░░░  41 %
  ⚠ 2 fijos de octubre sin pagar  ›           (solo si aplica)
  Fijos del mes   6 de 9 pagados  ███████░░  ›
  Deudas  $ 11.2M · Metas  34 %  · Reportes ›   (tarjetas pequeñas)
@@ -431,16 +436,17 @@ el contador anima escribiendo en el nodo DOM vía `ref` (o sin animación si
  │                                            │
  │        $ 45.000      ← teclado numérico    │
  │                        enfocado al abrir   │
- │  (Comida)(Transporte)(Vivienda)(Servicios) │
- │  (Salud)(Ocio)(Ropa)(Educación)(Otros)     │
- │                                            │
+ │  [Varios]  (Casa)  (Ahorro)   ← Varios ya  │
+ │                                 elegido    │
  │  ▸ Más detalles                            │
  │    Descripción · Tarjeta · Fecha · Mes     │
  │                                            │
  │  [        Guardar  $ 45.000        ]       │
  └────────────────────────────────────────────┘
 ```
-Monto → categoría → Guardar. `Mes: Nov ⇄` alterna al mes anterior en un toque. El
+Monto → (categoría, "Varios" viene preseleccionada) → Guardar: un gasto común son dos
+toques más el monto. En Ingreso no hay chips de categoría. `Mes: Nov ⇄` alterna al mes
+anterior en un toque. El
 botón Guardar repite el monto para confirmar sin leer el campo. Al guardar: toast corto
 ("Gasto guardado"), cierre de la hoja, y si cruzó un umbral de presupuesto, el aviso
 coral. Si `metodoPago === 'tc'` y no hay tarjetas, el selector ofrece "Agregar
@@ -455,8 +461,8 @@ indica "Viene del fijo Arriendo" / "Aporte a Viaje" y lo que pasa al borrarlo.
  ◀  Noviembre  ▶            Todo · Gastos · Ingresos
  Presupuestos del mes (barras plegables)
  Hoy
-   Comida      Almuerzo              - $ 28.000
-   Transporte  Uber   · pagado 3 nov  - $ 15.000  ← mes ≠ fecha
+   Varios      Almuerzo              - $ 28.000
+   Casa        Internet · pagado 3 nov  - $ 15.000  ← mes ≠ fecha
  Ayer
    ...
 ```
@@ -526,8 +532,8 @@ verá.
 - Estructura exacta de carpetas y nombres de componentes (sugerencia:
   `src/lib/` puro y probado, `src/store/`, `src/routes/`, `src/components/ui/`,
   `src/features/<pantalla>/`).
-- Iconos concretos de `lucide-react` por categoría, tipo de deuda y pestaña, dentro de
-  la lista permitida en `DESIGN.md`.
+- Iconos concretos de `lucide-react` por tipo de deuda y pestaña, dentro de la lista
+  permitida en `DESIGN.md` (los de las 4 categorías están fijados ahí).
 - Duraciones y curvas de las animaciones (dentro de los rangos de `DESIGN.md`).
 - Textos de ayuda, estados vacíos y mensajes de confirmación (en español, tono
   directo, sin emojis).
@@ -564,3 +570,15 @@ Añadidas tras la revisión del constructor (2026-11-27):
 15. **Borrar una meta conserva sus aportes** como gastos de ahorro.
 16. **El corrimiento de fechas de la v1 se migra tal cual** (no hay forma segura de
     corregirlo).
+
+Aprobación de Andrés (2026-11-27): "Todo está bien", con un cambio **[Andrés]**: quitar
+las categorías y dejar solo **Varios, Casa y Ahorro**. Derivadas de eso **[Claude]**:
+
+17. **`'deuda'` sigue existiendo como categoría oculta** que la app asigna a las cuotas
+    de deuda; no aparece en el formulario. Así el servicio de deuda sale aparte en
+    Reportes y no consume el presupuesto de Varios.
+18. **Los ingresos no llevan categoría** (`null`); se conservan `fuente` y `tipoIngreso`.
+19. **"Varios" viene preseleccionada** en la hoja de agregar gasto.
+20. **Presupuestos solo para Varios y Casa.**
+21. **Mapa de migración de categorías v1**: vivienda/servicios → casa; ahorro → ahorro;
+    deuda → deuda; el resto → varios.

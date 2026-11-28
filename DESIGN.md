@@ -107,8 +107,8 @@ archivo `src/lib/iconos.ts`):
 |---|---|
 | Pestañas: Inicio / Gastos / Fijos / Más | `house` / `receipt` / `calendar-check` / `layout-grid` |
 | Botón agregar | `plus` |
-| Categorías gasto: comida / transporte / vivienda / servicios / salud / entretenimiento / ropa / educacion / deuda / ahorro / otros | `utensils` / `car` / `home` / `lightbulb` / `heart-pulse` / `gamepad-2` / `shirt` / `graduation-cap` / `credit-card` / `piggy-bank` / `package` |
-| Categorías ingreso: salario / freelance / regalo / inversion / otro_ingreso | `briefcase` / `wrench` / `gift` / `trending-up` / `landmark` |
+| Categorías gasto: varios / casa / ahorro / deuda (oculta) | `receipt` / `home` / `piggy-bank` / `credit-card` |
+| Ingresos (sin categoría) | `banknote` |
 | Tipos de deuda: tarjeta / bancario / personal / hipotecario / vehiculo / otro | `credit-card` / `landmark` / `user` / `home` / `car` / `package` |
 | Metas (iconos elegibles) | `target`, `plane`, `umbrella`, `car`, `home`, `laptop`, `graduation-cap`, `gem`, `shield`, `smartphone`, `music`, `dumbbell` |
 | Acciones | editar `pencil`, eliminar `trash-2`, atrás `chevron-left`, adelante `chevron-right`, ajustes `settings`, tildado `check`, alerta `triangle-alert`, exportar `download`, importar `upload`, compartir `share` |
