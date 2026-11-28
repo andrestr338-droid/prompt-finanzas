@@ -216,7 +216,11 @@ export function editarMovimiento(
 
 export function eliminarMovimiento(a: Almacen, id: string): Almacen {
   const m = buscar(a.movimientos, id, 'No se encontró el movimiento')
-  if (esItemTarjeta(m) && m.pagadoCon !== null) falla('Ya está incluido en un pago de tarjeta')
+  // 'v1' = pagado en la app v1 sin movimiento de pago enlazado: nada depende de él, se puede
+  // borrar (p. ej. un registro migrado por error). Con un pago real enlazado, no.
+  if (esItemTarjeta(m) && m.pagadoCon !== null && m.pagadoCon !== 'v1') {
+    falla('Ya está incluido en un pago de tarjeta')
+  }
   const esPago = m.liquidaTarjeta !== null
   const movimientos = a.movimientos
     .filter((x) => x.id !== id)
@@ -488,13 +492,16 @@ export function corregirSaldoDeuda(
   return { ...a, deudas }
 }
 
-export function eliminarDeuda(a: Almacen, id: string): Almacen {
+export function eliminarDeuda(a: Almacen, id: string, ctx: Ctx = ctxPorDefecto()): Almacen {
   buscar(a.deudas, id, 'No se encontró la deuda')
-  return sincronizarFijosConDeudas({
-    ...a,
-    deudas: a.deudas.filter((d) => d.id !== id),
-    movimientos: a.movimientos.map((m) => (m.deudaId === id ? { ...m, deudaId: null } : m)),
-  })
+  return sincronizarFijosConDeudas(
+    {
+      ...a,
+      deudas: a.deudas.filter((d) => d.id !== id),
+      movimientos: a.movimientos.map((m) => (m.deudaId === id ? { ...m, deudaId: null } : m)),
+    },
+    ctx,
+  )
 }
 
 // ---------- metas ----------

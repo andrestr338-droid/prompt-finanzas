@@ -449,6 +449,16 @@ describe('deudas ↔ fijos', () => {
     expect(r.movimientos[0]).toMatchObject({ deudaId: null, fijoId: null, monto: 620000 })
   })
 
+  it('eliminarDeuda usa el ctx inyectado al sincronizar', () => {
+    const a = agregarDeuda(almacenVacio(), datosDeuda(), crearCtx())
+    const otra = { ...datosDeuda({ nombre: 'Tarjeta' }), id: 'd2', saldoRegistradoEn: '' }
+    const sinFijo = almacenCon({ ...a, deudas: [...a.deudas, otra] })
+    const r = eliminarDeuda(sinFijo, 'id1', crearCtx(new Date(2027, 0, 5, 9, 0), 'z'))
+    expect(r.fijos).toStrictEqual([
+      expect.objectContaining({ id: 'z1', deudaId: 'd2', desde: '2027-01' }),
+    ])
+  })
+
   it('tildar la cuota baja el saldo; corregir lo fija; una cuota posterior lo vuelve a bajar', () => {
     const a = agregarDeuda(almacenVacio(), datosDeuda(), crearCtx())
     const deuda = (x: Almacen): Deuda => x.deudas[0] as Deuda
@@ -669,6 +679,25 @@ describe('tarjetas', () => {
     expect(() => eliminarMovimiento(almacen, 'i1')).toThrow(
       'Ya está incluido en un pago de tarjeta',
     )
+  })
+
+  it('un item pagado en v1 se puede borrar, pero no cambiar monto/mes/tarjeta/método', () => {
+    const v1 = mov({ id: 'v', metodoPago: 'tc', tarjetaId: 't1', pagadoCon: 'v1' })
+    const a = almacenCon({ tarjetas: [visa], movimientos: [v1] })
+    const r = inmutable(a, (x) => eliminarMovimiento(x, 'v'))
+    expect(r.movimientos).toStrictEqual([])
+    expect(() => editarMovimiento(a, 'v', { monto: 1 })).toThrow(
+      'Ya está incluido en un pago de tarjeta',
+    )
+    expect(() => editarMovimiento(a, 'v', { mes: '2026-10' })).toThrow(ErrorAccion)
+    expect(() => editarMovimiento(a, 'v', { tarjetaId: null })).toThrow(ErrorAccion)
+    expect(() => editarMovimiento(a, 'v', { metodoPago: 'efectivo' })).toThrow(ErrorAccion)
+  })
+
+  it('un item con pago real enlazado sigue sin poder borrarse', () => {
+    const { almacen } = pagarTarjeta(conPendientes(), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    expect(almacen.movimientos[0]?.pagadoCon).toBe('p1')
+    expect(() => eliminarMovimiento(almacen, 'i1')).toThrow(ErrorAccion)
   })
 
   it('un item pendiente se borra libremente y se puede editar', () => {
