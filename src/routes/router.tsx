@@ -5,6 +5,7 @@ import Layout from './Layout'
 import Cargando from './Cargando'
 import PlaceholderHoja from './PlaceholderHoja'
 import HojaMovimiento from '../features/movimientos/HojaMovimiento'
+import HojaPresupuesto from '../features/presupuestos/HojaPresupuesto'
 
 const Inicio = lazy(() => import('../features/inicio/Inicio'))
 const Gastos = lazy(() => import('../features/gastos/Gastos'))
@@ -34,7 +35,7 @@ export function hojasComunes(): RouteObject[] {
   return [
     { path: 'nuevo', handle: HOJA, element: <HojaMovimiento modo="nuevo" /> },
     { path: 'movimientos/:id', handle: HOJA, element: <HojaMovimiento modo="editar" /> },
-    hoja('presupuestos/:categoria'),
+    { path: 'presupuestos/:categoria', handle: HOJA, element: <HojaPresupuesto /> },
   ]
 }
 
