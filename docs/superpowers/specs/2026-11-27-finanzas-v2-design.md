@@ -372,9 +372,15 @@ notificación del sistema con `ServiceWorkerRegistration.showNotification`. Solo
 app abierta **[Andrés, consecuencia aceptada]**. El permiso se pide desde el toggle en
 Ajustes, nunca al abrir la app. La categoría `'ahorro'` no tiene presupuesto.
 
-**Reportes**. Mismos cálculos de la v1 (estado financiero por categoría —ahora Varios,
-Casa, Ahorro—, servicio de deuda aparte vía categoría `'deuda'`, saldo neto, metas) pero
-por `mes`, y las gráficas de 6 meses también por `mes`.
+**Reportes**. Mismos cálculos de la v1 (estado financiero por categoría —Varios, Casa,
+Ahorro, Deuda—, servicio de deuda, saldo neto, metas) pero por `mes`, y las gráficas de
+6 meses también por `mes`. Dos ajustes **[Claude, 2026-11-27, tras revisión de T7]**:
+(1) las líneas por categoría incluyen las compras con tarjeta (es consumo) y el total de
+caja no; el texto lo hace explícito con una línea "Compras con tarjeta (no salen de
+caja)" y el total se llama "TOTAL GASTOS (caja)"; (2) **saldo neto** = ingresos − gastos
+de caja − **deuda pendiente de pagar en el mes** (`max(0, Σ(cuota+manejo) − cuotas ya
+tildadas del mes)`), porque las cuotas tildadas ya están dentro de los gastos y la v1 las
+restaba dos veces.
 Reportes y "copiar como texto" se conservan. Se añade una barra de presupuesto vs real
 por categoría.
 
@@ -643,3 +649,6 @@ con tarjeta fuera del saldo hasta pagar, en su propia pestaña. Derivadas **[Cla
     guarda `abonoCapital` para que el saldo derivado baje solo la parte de capital.
 26. **`fc_presupuesto` se migra sumando límites por categoría v2.**
 27. **El respaldo v1.1 exporta 9 claves**; la migración acepta cualquier subconjunto.
+28. **Saldo neto del reporte sin doble conteo**: resta solo la deuda del mes que falta
+    por pagar; y el texto separa "Compras con tarjeta (no salen de caja)" del "TOTAL
+    GASTOS (caja)".
