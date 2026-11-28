@@ -1,6 +1,5 @@
 import { Link, NavLink, useLocation, useMatches } from 'react-router'
-import type { LucideIcon } from 'lucide-react'
-import { ICONO_PESTANA, Plus } from '../lib/iconos'
+import { ICONO_PESTANA, Plus, type LucideIcon } from '../lib/iconos'
 import { useMes } from '../routes/useMes'
 
 const PESTANAS = ['gastos', 'fijos', 'deudas', 'metas', 'reportes', 'ajustes', 'mas']

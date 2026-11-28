@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp } from '../../lib/iconos'
 import { BarraProgreso, Fila, Tarjeta } from '../../components/ui'
 import { CATEGORIAS_PRESUPUESTO, ETIQUETA_CATEGORIA } from '../../lib/categorias'
 import { formatCOP } from '../../lib/dinero'

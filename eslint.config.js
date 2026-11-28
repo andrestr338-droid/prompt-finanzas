@@ -11,8 +11,6 @@ export default tseslint.config(
       'dist',
       'node_modules',
       'coverage',
-      'src/**/*.jsx',
-      'src/**/*.js',
       'docs',
       'referencias',
     ],

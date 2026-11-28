@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMatches, useParams } from 'react-router'
-import { ChevronDown } from 'lucide-react'
 import {
   BotonPeligro,
   BotonPrimario,
@@ -14,7 +13,7 @@ import {
 } from '../../components/ui'
 import { CATEGORIAS_ELEGIBLES, ETIQUETA_CATEGORIA } from '../../lib/categorias'
 import { compararMes, nombreMes, sumarMeses, ultimosMeses, type Mes } from '../../lib/fechas'
-import { ICONO_CATEGORIA } from '../../lib/iconos'
+import { ICONO_CATEGORIA, ChevronDown } from '../../lib/iconos'
 import type { CategoriaGasto, Fijo } from '../../lib/tipos'
 import { useCerrarHoja } from '../../routes/useCerrarHoja'
 import { useMes } from '../../routes/useMes'
@@ -73,7 +72,14 @@ interface FormularioFijoProps {
   onCerrar: () => void
 }
 
-function FormularioFijo({ modo, fijo, mes, mesActual, deudaExiste, onCerrar }: FormularioFijoProps) {
+function FormularioFijo({
+  modo,
+  fijo,
+  mes,
+  mesActual,
+  deudaExiste,
+  onCerrar,
+}: FormularioFijoProps) {
   const { conMes } = useMes()
   const [nombre, setNombre] = useState(fijo?.nombre ?? '')
   const [monto, setMonto] = useState(fijo?.monto ?? 0)
@@ -105,7 +111,7 @@ function FormularioFijo({ modo, fijo, mes, mesActual, deudaExiste, onCerrar }: F
     if (modo === 'nuevo') {
       useAlmacen.getState().agregarFijo({ nombre: nombre.trim(), monto, categoria, desde })
     } else if (fijo) {
-      const hastaFinal = hasta === '' ? null : (hasta)
+      const hastaFinal = hasta === '' ? null : hasta
       useAlmacen
         .getState()
         .editarFijo(
@@ -173,12 +179,7 @@ function FormularioFijo({ modo, fijo, mes, mesActual, deudaExiste, onCerrar }: F
           ) : null}
         </div>
       ) : null}
-      <SelectorMeses
-        etiqueta="Desde"
-        valor={desde}
-        meses={mesesDesde}
-        onCambiar={setDesde}
-      />
+      <SelectorMeses etiqueta="Desde" valor={desde} meses={mesesDesde} onCambiar={setDesde} />
       {modo === 'editar' ? (
         <SelectorMeses
           etiqueta="Hasta"

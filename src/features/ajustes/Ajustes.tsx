@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Outlet } from 'react-router'
-import { Bell, CreditCard, Download, FileSpreadsheet, History, Trash2 } from 'lucide-react'
+import { Bell, CreditCard, Download, FileSpreadsheet, History, Trash2 } from '../../lib/iconos'
 import {
   BotonPeligro,
   BotonSecundario,

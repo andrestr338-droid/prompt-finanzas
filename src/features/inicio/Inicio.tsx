@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate } from 'react-router'
-import { ChartNoAxesColumn, Receipt, Settings, TriangleAlert } from 'lucide-react'
+import { ChartNoAxesColumn, Receipt, Settings, TriangleAlert } from '../../lib/iconos'
 import { BarraProgreso, EstadoVacio, Fila, Pantalla, SelectorMes, Tarjeta } from '../../components/ui'
 import { formatCOPCorto } from '../../lib/dinero'
 import { nombreMes } from '../../lib/fechas'

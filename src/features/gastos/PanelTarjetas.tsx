@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, CreditCard } from 'lucide-react'
+import { ChevronDown, ChevronUp, CreditCard } from '../../lib/iconos'
 import { BotonPrimario, Confirmar, EstadoVacio, Tarjeta } from '../../components/ui'
 import { formatCOP } from '../../lib/dinero'
 import { formatFechaCorta, nombreMes, type Mes } from '../../lib/fechas'

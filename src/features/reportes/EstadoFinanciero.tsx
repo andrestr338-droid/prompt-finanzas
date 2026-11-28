@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Copy } from 'lucide-react'
+import { Copy } from '../../lib/iconos'
 import { BotonSecundario, Tarjeta } from '../../components/ui'
 import { ETIQUETA_CATEGORIA } from '../../lib/categorias'
 import { formatCOP } from '../../lib/dinero'

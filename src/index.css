@@ -13,7 +13,6 @@
     background: var(--bg);
     color: var(--text);
     font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;
-    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -34,10 +33,6 @@
 }
 
 @layer utilities {
-  .safe-top { padding-top: env(safe-area-inset-top, 0px); }
-  .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
-  .pb-safe { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); }
-
   .vidrio {
     background: var(--glass);
     border: 1px solid var(--glass-line);

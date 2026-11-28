@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { Upload } from '../../lib/iconos'
 import { Confirmar, Fila } from '../../components/ui'
 import { interpretarImportacion, resumenImportacion } from '../../lib/exportar'
 import type { Almacen } from '../../lib/tipos'

@@ -1,4 +1,4 @@
-import { Share, X } from 'lucide-react'
+import { Share, X } from '../../lib/iconos'
 import { Tarjeta } from '../../components/ui'
 import { useAlmacen } from '../../store/almacen'
 

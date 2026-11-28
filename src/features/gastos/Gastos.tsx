@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { Outlet, useNavigate, useSearchParams } from 'react-router'
-import { Receipt } from 'lucide-react'
+import { Receipt } from '../../lib/iconos'
 import { Chip, EstadoVacio, Pantalla, SelectorMes } from '../../components/ui'
 import { etiquetaDia, hoy, nombreMes } from '../../lib/fechas'
 import { agruparPorFecha, esItemTarjeta, movimientosDelMes } from '../../lib/selectores'

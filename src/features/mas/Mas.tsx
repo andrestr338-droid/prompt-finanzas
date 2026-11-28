@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router'
-import { ChartColumn, CreditCard, Settings, Target } from 'lucide-react'
+import { ChartColumn, CreditCard, Settings, Target } from '../../lib/iconos'
 import { Fila, Pantalla } from '../../components/ui'
 import { useMes } from '../../routes/useMes'
 

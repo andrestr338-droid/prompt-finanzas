@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from '../../lib/iconos'
 import { nombreMes, sumarMeses, type Mes } from '../../lib/fechas'
 
 interface SelectorMesProps {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMatches } from 'react-router'
-import { CreditCard, Pencil, Trash2 } from 'lucide-react'
+import { CreditCard, Pencil, Trash2 } from '../../lib/iconos'
 import { BotonPrimario, CampoTexto, Confirmar, Hoja } from '../../components/ui'
 import type { Tarjeta } from '../../lib/tipos'
 import { useCerrarHoja } from '../../routes/useCerrarHoja'

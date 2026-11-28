@@ -20,24 +20,8 @@ const config: Config = {
         'aurora-1': 'var(--aurora-1)',
         'aurora-2': 'var(--aurora-2)',
         'aurora-3': 'var(--aurora-3)',
-        // v1 (se quita en la Tarea 22)
-        background: '#0A0A0F',
-        surface: '#141420',
-        elevated: '#1E1E2E',
-        border: '#2A2A3E',
-        primary: {
-          DEFAULT: '#10B981',
-          dark: '#059669',
-        },
-        'text-primary': '#F8F8FC',
-        'text-secondary': '#94A3B8',
-        'text-disabled': '#4A5568',
-        destructive: '#EF4444',
-        warning: '#F59E0B',
-        info: '#3B82F6',
       },
       fontFamily: {
-        serif: ['"DM Serif Display"', 'Georgia', 'serif'],
         sans: ['-apple-system', '"SF Pro Text"', 'Inter', 'system-ui', 'sans-serif'],
       },
       borderRadius: {
@@ -46,11 +30,6 @@ const config: Config = {
         md2: 'var(--r-md)',
         sm2: 'var(--r-sm)',
         pill: 'var(--r-pill)',
-        // v1
-        card: '12px',
-        modal: '16px',
-        chip: '999px',
-        hero: '24px',
       },
       boxShadow: {
         glow: 'var(--glow-neon)',

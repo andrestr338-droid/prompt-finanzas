@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { ArrowLeftRight, Banknote, ChevronDown, CreditCard, Info, Plus } from 'lucide-react'
 import {
   BotonPeligro,
   BotonPrimario,
@@ -14,7 +13,16 @@ import { CATEGORIAS_ELEGIBLES, ETIQUETA_CATEGORIA } from '../../lib/categorias'
 import { formatCOP } from '../../lib/dinero'
 import { nombreMes, ultimosMeses } from '../../lib/fechas'
 import type { Mes } from '../../lib/fechas'
-import { ICONO_CATEGORIA, Trash2 } from '../../lib/iconos'
+import {
+  ICONO_CATEGORIA,
+  ArrowLeftRight,
+  Banknote,
+  ChevronDown,
+  CreditCard,
+  Info,
+  Plus,
+  Trash2,
+} from '../../lib/iconos'
 import type { Tarjeta } from '../../lib/tipos'
 import { aDatos, esError, useFormularioMovimiento, type Form } from './useFormularioMovimiento'
 

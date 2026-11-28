@@ -13,8 +13,7 @@
     "jsx": "react-jsx",
     "paths": { "@/*": ["./src/*"] },
     "types": ["vite/client"],
-    "allowJs": true,
-    "checkJs": false,
+    "allowJs": false,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true
