@@ -5,7 +5,8 @@ import Layout from './Layout'
 import Cargando from './Cargando'
 import PlaceholderHoja from './PlaceholderHoja'
 import HojaMovimiento from '../features/movimientos/HojaMovimiento'
-import HojaPresupuesto from '../features/presupuestos/HojaPresupuesto'
+import HojaFijo from '../features/fijos/HojaFijo'
+import HojaPresupuesto from'../features/presupuestos/HojaPresupuesto'
 
 const Inicio = lazy(() => import('../features/inicio/Inicio'))
 const Gastos = lazy(() => import('../features/gastos/Gastos'))
@@ -48,7 +49,11 @@ export const router = createBrowserRouter([
       {
         path: 'fijos',
         element: pagina(Fijos),
-        children: [...hojasComunes(), hoja('nuevo-fijo'), hoja(':id')],
+        children: [
+          ...hojasComunes(),
+          { path: 'nuevo-fijo', handle: HOJA, element: <HojaFijo modo="nuevo" /> },
+          { path: ':id', handle: HOJA, element: <HojaFijo modo="editar" /> },
+        ],
       },
       {
         path: 'deudas',

@@ -6,6 +6,7 @@ interface CampoMontoProps {
   autoFocus?: boolean
   grande?: boolean
   etiqueta?: string
+  disabled?: boolean
 }
 
 export default function CampoMonto({
@@ -14,6 +15,7 @@ export default function CampoMonto({
   autoFocus,
   grande,
   etiqueta = 'Monto',
+  disabled,
 }: CampoMontoProps) {
   const texto = valor > 0 ? formatCOPInput(String(valor)) : ''
   return (
@@ -30,10 +32,11 @@ export default function CampoMonto({
           inputMode="numeric"
           pattern="[0-9.]*"
           autoFocus={autoFocus}
+          disabled={disabled}
           placeholder="0"
           value={texto}
           onChange={(e) => onCambiar(parseCOP(e.target.value))}
-          className={`tabular min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-3 ${
+          className={`tabular min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-3 disabled:text-text-3 ${
             grande ? 'py-2 text-[32px] font-semibold' : 'text-base font-medium'
           }`}
         />
