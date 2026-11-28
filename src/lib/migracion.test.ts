@@ -322,6 +322,57 @@ describe('migrarDesdeV1: casos sueltos', () => {
     ])
   })
 
+  describe('enlace en orden cronológico y sin duplicados', () => {
+    const arriendo = (id: string, fecha: string) => ({
+      id,
+      tipo: 'gasto',
+      monto: 1200000,
+      categoria: 'vivienda',
+      descripcion: 'Arriendo',
+      fecha,
+    })
+    const fijo = (pagos: string[]) => ({
+      id: 'fa',
+      nombre: 'Arriendo',
+      monto: 1200000,
+      categoria: 'vivienda',
+      tipo: 'manual',
+      pagos,
+    })
+    const txs = [arriendo('t-oct', '2026-10-02'), arriendo('t-nov', '2026-11-01')]
+
+    it('meses tildados al revés: octubre enlaza 10-02 y noviembre 11-01', () => {
+      const { almacen } = migrar({
+        fc_gastos_fijos: [fijo(['2026-11', '2026-10'])],
+        fc_transacciones: txs,
+      })
+      expect(almacen.fijos[0]?.pagos).toEqual([
+        { mes: '2026-10', movimientoId: 't-oct', fecha: '2026-10-02' },
+        { mes: '2026-11', movimientoId: 't-nov', fecha: '2026-11-01' },
+      ])
+    })
+
+    it('septiembre tildado después de octubre no deja noviembre suelto', () => {
+      const { almacen } = migrar({
+        fc_gastos_fijos: [fijo(['2026-10', '2026-09'])],
+        fc_transacciones: txs,
+      })
+      expect(almacen.fijos[0]?.pagos).toEqual([
+        { mes: '2026-09', movimientoId: 't-oct', fecha: '2026-10-02' },
+        { mes: '2026-10', movimientoId: 't-nov', fecha: '2026-11-01' },
+      ])
+      expect(almacen.movimientos.every((m) => m.fijoId === 'fa')).toBe(true)
+    })
+
+    it('meses duplicados producen un solo Pago', () => {
+      const { almacen } = migrar({
+        fc_gastos_fijos: [fijo(['2026-10', '2026-10', '2026-11', '2026-10'])],
+        fc_transacciones: txs,
+      })
+      expect(almacen.fijos[0]?.pagos.map((p) => p.mes)).toEqual(['2026-10', '2026-11'])
+    })
+  })
+
   it('deuda demo editada por el usuario: se conservan la deuda y su fijo', () => {
     const { almacen } = migrar({
       fc_deudas: [

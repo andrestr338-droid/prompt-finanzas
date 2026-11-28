@@ -2,7 +2,15 @@
 // Pura y determinista: no genera ids ni lee el reloj; todos los ids vienen de la v1.
 // No importa código v1: los literales de la demo están copiados en SEMILLA_V1.
 import { CATEGORIAS_PRESUPUESTO, esCategoriaPresupuesto, mapearCategoriaV1 } from './categorias'
-import { esFechaValida, esMesValido, hoy, mesActual, mesDe, sumarMeses } from './fechas'
+import {
+  compararMes,
+  esFechaValida,
+  esMesValido,
+  hoy,
+  mesActual,
+  mesDe,
+  sumarMeses,
+} from './fechas'
 import type { Fecha, Mes } from './fechas'
 import { almacenVacio } from './tipos'
 import type {
@@ -438,8 +446,12 @@ export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []
     const origen = f.tipo === 'deuda' ? 'deuda' : 'manual'
     const id = idDe(f.id) ?? ''
     montoV1.set(id, num(f.monto))
+    // La v1 agregaba el mes al tildarlo (orden de clic, con repetidos tras tildar/destildar):
+    // se ordena cronológicamente y sin duplicados antes de enlazar.
     const meses = Array.isArray(f.pagos)
-      ? f.pagos.filter((p): p is Mes => typeof p === 'string' && esMesValido(p))
+      ? [...new Set(f.pagos.filter((p): p is Mes => typeof p === 'string' && esMesValido(p)))].sort(
+          compararMes,
+        )
       : []
     return {
       demo: esFijoDemo(f, deudasDemoQuitadas),
