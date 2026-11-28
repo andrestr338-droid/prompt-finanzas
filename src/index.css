@@ -52,3 +52,7 @@
 @media (prefers-reduced-transparency: reduce) {
   .aurora { opacity: calc(var(--o) * 0.5); }
 }
+
+@layer utilities {
+  .fondo-hoja { background: var(--sombra-hoja); }
+}
