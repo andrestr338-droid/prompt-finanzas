@@ -8,6 +8,8 @@ import HojaMovimiento from '../features/movimientos/HojaMovimiento'
 import HojaFijo from '../features/fijos/HojaFijo'
 import HojaPresupuesto from'../features/presupuestos/HojaPresupuesto'
 import HojaDeuda from '../features/deudas/HojaDeuda'
+import HojaMeta from '../features/metas/HojaMeta'
+import HojaAportar from '../features/metas/HojaAportar'
 
 const Inicio = lazy(() => import('../features/inicio/Inicio'))
 const Gastos = lazy(() => import('../features/gastos/Gastos'))
@@ -68,7 +70,12 @@ export const router = createBrowserRouter([
       {
         path: 'metas',
         element: pagina(Metas),
-        children: [...hojasComunes(), hoja('nueva'), hoja(':id'), hoja(':id/aportar')],
+        children: [
+          ...hojasComunes(),
+          { path: 'nueva', handle: HOJA, element: <HojaMeta modo="nueva" /> },
+          { path: ':id', handle: HOJA, element: <HojaMeta modo="editar" /> },
+          { path: ':id/aportar', handle: HOJA, element: <HojaAportar /> },
+        ],
       },
       { path: 'reportes', element: pagina(Reportes), children: hojasComunes() },
       {
