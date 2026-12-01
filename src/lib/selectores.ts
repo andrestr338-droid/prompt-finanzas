@@ -34,7 +34,11 @@ export function gastadoPorCategoria(
   const total: Record<string, number> = {}
   for (const c of categorias) total[c.id] = 0
   for (const m of movimientosDelMes(movs, mes)) {
-    if (m.tipo === 'gasto' && m.categoriaId !== null && m.categoriaId in total) {
+    if (
+      m.tipo === 'gasto' &&
+      m.categoriaId !== null &&
+      Object.prototype.hasOwnProperty.call(total, m.categoriaId)
+    ) {
       total[m.categoriaId] = (total[m.categoriaId] ?? 0) + m.monto
     }
   }
@@ -96,13 +100,15 @@ export function datosGrafica(
 ): ColumnaGrafica[] {
   const maxColumnas = opciones.maxColumnas ?? 8
   const ordenadas = [...categorias].sort((a, b) => a.orden - b.orden)
-  const con = ordenadas.filter((c) => c.presupuesto !== null)
+  const tienePresupuesto = (c: Categoria): boolean => c.presupuesto !== null && c.presupuesto > 0
+  const con = ordenadas.filter(tienePresupuesto)
   const sin = opciones.incluirSinPresupuesto
-    ? ordenadas.filter((c) => c.presupuesto === null && (gastado[c.id] ?? 0) > 0)
+    ? ordenadas.filter((c) => !tienePresupuesto(c) && (gastado[c.id] ?? 0) > 0)
     : []
 
   const valores = [...con.map((c) => c.presupuesto ?? 0), ...sin.map((c) => gastado[c.id] ?? 0)]
-  const maxValor = Math.max(0, ...valores) > 0 ? Math.max(...valores) : 1
+  const mayor = Math.max(0, ...valores)
+  const maxValor = mayor > 0 ? mayor : 1
 
   const columnasCon: ColumnaGrafica[] = con.map((c) => {
     const g = gastado[c.id] ?? 0
@@ -159,7 +165,7 @@ export function datosGrafica(
     gastado: suma,
     presupuesto: null,
     pct: 0,
-    alturaTarro: redondear2(Math.max(0.25, suma / maxValor)),
+    alturaTarro: redondear2(Math.min(1, Math.max(0.25, suma / maxValor))),
     alturaAgua: 1,
     alerta: false,
     excedido: false,

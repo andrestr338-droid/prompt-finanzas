@@ -435,6 +435,7 @@ describe('datosGrafica con presupuestadas que llenan el tope', () => {
       { incluirSinPresupuesto: true, maxColumnas: 8 },
     )
     expect(cols).toHaveLength(9)
+    expect(cols[8]?.alturaTarro).toBe(0.8)
     expect(cols[8]).toMatchObject({
       categoria: null,
       etiqueta: 'Otras',
@@ -446,5 +447,15 @@ describe('datosGrafica con presupuestadas que llenan el tope', () => {
   it('8 presupuestadas sin gasto sin presupuesto: 8 columnas', () => {
     const cols = datosGrafica(ocho, {}, { incluirSinPresupuesto: true, maxColumnas: 8 })
     expect(cols).toHaveLength(8)
+  })
+})
+
+describe('datosGrafica: altura de Otras', () => {
+  it('10 sin presupuesto de 100 cada una: Otras recortada a 1 con 300', () => {
+    const cs = Array.from({ length: 10 }, (_, i) => cat(`u${i}`, i, null))
+    const g = Object.fromEntries(cs.map((c) => [c.id, 100]))
+    const cols = datosGrafica(cs, g, { incluirSinPresupuesto: true, maxColumnas: 8 })
+    expect(cols).toHaveLength(8)
+    expect(cols[7]).toMatchObject({ etiqueta: 'Otras', gastado: 300, alturaTarro: 1 })
   })
 })

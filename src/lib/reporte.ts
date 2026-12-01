@@ -1,6 +1,11 @@
 // Reporte mensual. Port de generarReporte / generarTextoReporte (v1, src/utils/reportes.js)
 // por `mes`; compone los selectores, no los reimplementa. El texto es solo BMP, sin emojis.
-import { CATEGORIA_DEUDA, categoriasConPresupuesto, nombreCategoria } from './categorias'
+import {
+  CATEGORIA_DEUDA,
+  categoriasConPresupuesto,
+  categoriasElegibles,
+  nombreCategoria,
+} from './categorias'
 import { formatCOP } from './dinero'
 import { nombreMes } from './fechas'
 import type { Mes } from './fechas'
@@ -118,8 +123,8 @@ export function generarTextoReporte(r: Reporte): string {
   texto += `  ${sep}\n${linea('TOTAL INGRESOS', r.ingresos)}\n\n`
 
   texto += 'GASTOS\n'
-  for (const id of Object.keys(r.gastosPorCategoria)) {
-    texto += linea(nombreCategoria(r.categorias, id), r.gastosPorCategoria[id] ?? 0) + '\n'
+  for (const c of categoriasElegibles(r.categorias)) {
+    texto += linea(c.nombre, r.gastosPorCategoria[c.id] ?? 0) + '\n'
   }
   texto += `  ${sep}\n`
   if (r.comprasTarjeta > 0) {

@@ -209,6 +209,7 @@ describe('generarTextoReporte', () => {
     ]) {
       expect(texto).toContain(s)
     }
+    expect(texto).toContain('Casa')
     expect(texto).toContain('Compras con tarjeta')
     expect(texto).toContain('−$ 120.000')
     expect(texto).toContain('(no salen de caja)')
