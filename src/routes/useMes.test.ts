@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { urlConMes } from './useMes'
+import { parsearMes, urlConMes } from './useMes'
 
 function partes(url: string) {
   const [ruta = '', consulta = ''] = url.split('?')
@@ -21,5 +21,25 @@ describe('urlConMes', () => {
       ruta: '/',
       params: { cat: 'comida', mes: '2026-10' },
     })
+  })
+})
+
+describe('parsearMes', () => {
+  const hoy = '2026-11'
+
+  it('un mes inválido cae al actual', () => {
+    expect(parsearMes('2026-13', hoy)).toBe('2026-11')
+  })
+
+  it('texto basura cae al actual', () => {
+    expect(parsearMes('hola', hoy)).toBe('2026-11')
+  })
+
+  it('sin parámetro cae al actual', () => {
+    expect(parsearMes(null, hoy)).toBe('2026-11')
+  })
+
+  it('un mes válido se respeta', () => {
+    expect(parsearMes('2025-02', hoy)).toBe('2025-02')
   })
 })
