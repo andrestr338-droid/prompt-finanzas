@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   Banknote,
   Bell,
+  Bus,
   CalendarCheck,
   Car,
   Check,
@@ -11,13 +12,17 @@ import {
   ChartColumn,
   ChartNoAxesColumn,
   ChevronUp,
+  Coffee,
   Copy,
   CreditCard,
   Download,
   Dumbbell,
   FileSpreadsheet,
+  Fuel,
   GraduationCap,
   Gem,
+  Gift,
+  HeartPulse,
   History,
   Info,
   House,
@@ -25,6 +30,7 @@ import {
   LayoutGrid,
   Landmark,
   Laptop,
+  Lightbulb,
   Music,
   Package,
   Pencil,
@@ -35,23 +41,51 @@ import {
   Settings,
   Shield,
   Share,
+  Shirt,
+  ShoppingBag,
+  ShoppingCart,
   Smartphone,
+  Tags,
   Target,
   Trash2,
   TriangleAlert,
   Umbrella,
   Upload,
   User,
+  Utensils,
+  Wine,
   X,
   type LucideIcon,
 } from 'lucide-react'
-import type { CategoriaGasto, TipoDeuda } from './tipos'
+import type { TipoDeuda } from './tipos'
 
-export const ICONO_CATEGORIA: Record<CategoriaGasto, LucideIcon> = {
-  varios: Receipt,
-  casa: Home,
-  ahorro: PiggyBank,
-  deuda: CreditCard,
+// Iconos elegibles para una categoría, en el orden de la cuadrícula (spec v2.1 §5.1).
+export const ICONOS_CATEGORIA: Record<string, LucideIcon> = {
+  receipt: Receipt,
+  home: Home,
+  utensils: Utensils,
+  coffee: Coffee,
+  'shopping-bag': ShoppingBag,
+  'shopping-cart': ShoppingCart,
+  car: Car,
+  bus: Bus,
+  fuel: Fuel,
+  wine: Wine,
+  gift: Gift,
+  dumbbell: Dumbbell,
+  'heart-pulse': HeartPulse,
+  smartphone: Smartphone,
+  shirt: Shirt,
+  lightbulb: Lightbulb,
+  plane: Plane,
+  'graduation-cap': GraduationCap,
+  'piggy-bank': PiggyBank,
+  'credit-card': CreditCard,
+}
+
+// Clave desconocida -> Receipt.
+export function iconoCategoria(clave: string): LucideIcon {
+  return ICONOS_CATEGORIA[clave] ?? Receipt
 }
 
 export const ICONO_INGRESO: LucideIcon = Banknote
@@ -86,6 +120,8 @@ export const ICONO_PESTANA = {
   fijos: CalendarCheck,
   mas: LayoutGrid,
 } as const satisfies Record<string, LucideIcon>
+
+export const ICONO_CATEGORIAS_PESTANA: LucideIcon = Tags
 
 export {
   Pencil,

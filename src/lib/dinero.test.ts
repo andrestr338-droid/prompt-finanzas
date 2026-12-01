@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { esMontoValido, formatCOP, formatCOPCorto, formatCOPInput, parseCOP } from './dinero'
+import { esMontoValido, formatCOP, formatCOPCorto, formatCOPInput, formatCorto, parseCOP } from './dinero'
 
 describe('dinero', () => {
   it('formatea miles con punto y espacio tras el signo', () =>
@@ -30,5 +30,12 @@ describe('dinero', () => {
     expect(formatCOPCorto(1_500)).toBe('$ 1.500')
     expect(formatCOPCorto(-2_500_000)).toBe('−$ 2,5 M')
     expect(formatCOPCorto(NaN)).toBe('$ 0')
+  })
+  it('formatCorto abrevia sin signo de moneda', () => {
+    expect(formatCorto(812_000)).toBe('812k')
+    expect(formatCorto(1_160_000)).toBe('1,16M')
+    expect(formatCorto(1_000_000)).toBe('1M')
+    expect(formatCorto(950)).toBe('950')
+    expect(formatCorto(0)).toBe('0')
   })
 })

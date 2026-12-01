@@ -20,6 +20,18 @@ export function formatCOPCorto(monto: number): string {
   return `${signo}$ ${String(millones).replace('.', ',')} M`
 }
 
+// Compacto sin símbolo para chips y barras: '950', '812k', '1,16M', '1M'.
+export function formatCorto(monto: number): string {
+  if (!Number.isFinite(monto)) return '0'
+  const abs = Math.abs(Math.round(monto))
+  const signo = monto < 0 ? '−' : ''
+  if (abs < 1000) return `${signo}${miles(abs)}`
+  const k = Math.round(abs / 1000)
+  if (k < 1000) return `${signo}${k}k`
+  const millones = Math.round(abs / 10_000) / 100
+  return `${signo}${String(millones).replace('.', ',')}M`
+}
+
 export function formatCOPInput(raw: string): string {
   const digitos = raw.replace(/\D/g, '')
   if (digitos === '') return ''
