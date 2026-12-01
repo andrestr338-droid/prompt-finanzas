@@ -44,6 +44,9 @@
   .aurora { opacity: var(--o); }
 }
 
+/* --o llega inline desde FondoAurora; un selector de hoja no la pisa, así que se oculta. */
+:root[data-tema='claro'] .aurora { display: none; }
+
 @media (prefers-reduced-transparency: reduce) {
   .aurora { opacity: calc(var(--o) * 0.5); }
 }

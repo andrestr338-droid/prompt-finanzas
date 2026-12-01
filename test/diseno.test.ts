@@ -19,7 +19,7 @@ const rutas = import.meta.glob<string>('/src/routes/**/*.tsx', {
 
 const archivos: Record<string, string> = { ...componentes, ...features, ...rutas }
 
-const PERMITE_VIDRIO = ['TarjetaVidrio.tsx', 'SelectorMes.tsx', 'BarraInferior.tsx']
+const PERMITE_VIDRIO = ['CabeceraMes.tsx', 'BarraInferior.tsx', 'SelectorMes.tsx', 'TarjetaVidrio.tsx']
 
 // Quita comentarios de bloque y de línea conservando los saltos de línea,
 // para que el número de línea reportado sea el real.

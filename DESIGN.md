@@ -10,7 +10,9 @@
 
 ## 1. Tokens de color
 
-Modo único: oscuro. No hay modo claro en v2.
+Oscuro por defecto; claro opcional (Ajustes → Apariencia). El tema se aplica con
+`data-tema="claro"` en `<html>` (`src/lib/tema.ts`, hook `useTema`); la opción "auto"
+sigue `prefers-color-scheme`. Los valores de abajo son el tema oscuro.
 
 | Token | Valor | Uso |
 |---|---|---|
@@ -29,6 +31,57 @@ Modo único: oscuro. No hay modo claro en v2.
 | `--aurora-3` | `#B05CFF` | Mancha de fondo 3 (violeta), opacidad 0.07. |
 | `--glass` | `rgba(255,255,255,0.05)` | Relleno de superficies de vidrio. |
 | `--glass-line` | `rgba(255,255,255,0.10)` | Borde de superficies de vidrio. |
+| `--ok` | `var(--neon)` | Estado "en rango" (saldo positivo, presupuesto sano). |
+| `--pill` | `var(--card-2)` | Fondo de píldoras y botones redondos. |
+| `--agua` | `#C6FF3D` | Agua del tarro de presupuesto en rango. |
+| `--agua-2` | `#9ED61C` | Segunda ola del agua (más oscura). |
+| `--agua-alert` | `#FF6B6B` | Agua del tarro en alerta (≥ 80 %). |
+| `--agua-alert-2` | `#D94F4F` | Segunda ola del agua en alerta. |
+| `--glow-agua` | `0 0 28px rgba(198,255,61,0.28)` | Resplandor del tarro en rango. |
+| `--glow-agua-alert` | `0 0 28px rgba(255,107,107,0.3)` | Resplandor del tarro en alerta. |
+| `--vidrio-reflejo` | `rgba(255,255,255,0.10)` | Reflejo del cristal del tarro. |
+| `--agua-brillo` | `rgba(255,255,255,0.35)` | Brillo de la cresta de la ola. |
+
+### Tema claro
+Se activa con `:root[data-tema='claro']`; solo sobrescribe estos tokens. Las manchas
+Aurora se ocultan y los glows pasan a `none`.
+
+| Token | Valor claro |
+|---|---|
+| `--bg` | `#FAFAFC` |
+| `--card` | `#FFFFFF` |
+| `--card-2` | `#F1F2F6` |
+| `--line` | `#E6E7EC` |
+| `--text` | `#1F2033` |
+| `--text-2` | `#7A7D8A` |
+| `--text-3` | `#B0B3BE` |
+| `--neon` | `#1F2033` (el acento pasa a tinta oscura) |
+| `--neon-ink` | `#FFFFFF` |
+| `--alert` | `#E5484D` |
+| `--ok` | `#2FA66A` |
+| `--pill` | `#F1F2F6` |
+| `--glass` | `rgba(255,255,255,0.75)` |
+| `--glass-line` | `rgba(0,0,0,0.06)` |
+| `--glow-neon`, `--glow-texto` | `none` |
+| `--sombra-hoja` | `rgba(0,0,0,0.12)` |
+| `--agua`, `--agua-2` | sin cambio (no se usan en claro) |
+
+### Colores de categoría
+Siete colores, par `--cat-<color>-bg` / `--cat-<color>-ink`. En oscuro todos mapean a
+`--card-2` / `--text`, porque el oscuro expresa la categoría con los tarros de agua.
+En claro:
+
+| Color | `-bg` claro | `-ink` claro |
+|---|---|---|
+| gris | `#ECEDF2` | `#5F6370` |
+| amarillo | `#FFF1BF` | `#9A7400` |
+| durazno | `#FFE0C2` | `#B55A12` |
+| rosa | `#FFD3E4` | `#B9306C` |
+| menta | `#D4F3E2` | `#1E7A4E` |
+| azul | `#DCE6FF` | `#2B4FB8` |
+| cian | `#D9F2F5` | `#1B7A88` |
+
+Clases Tailwind: `bg-cat-<color>` y `text-cat-<color>-ink`.
 
 Reglas:
 - Un solo neón. El cian y el violeta existen **solo** como manchas de fondo
@@ -54,10 +107,11 @@ animan. En `prefers-reduced-transparency` se bajan a la mitad de opacidad.
 `background: var(--glass); border: 1px solid var(--glass-line);
 backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: igual`.
 
-**Permitido solo en tres superficies:**
-1. Tarjeta principal del saldo (Inicio).
-2. Botones ◀ ▶ y píldora del mes en las cabeceras.
-3. Barra inferior flotante.
+**Permitido solo en dos superficies:**
+1. Cabecera con mes (píldora y botones).
+2. Barra inferior flotante.
+
+El tarro de presupuesto usa `--glass` como fondo SIN `backdrop-filter`.
 
 Prohibido en filas, listas, paneles con scroll, hojas (bottom sheets) y modales. Las
 hojas son `--card` sólido con sombra. Razón: `backdrop-filter` en capas con scroll
@@ -113,6 +167,8 @@ archivo `src/lib/iconos.ts`):
 | Metas (iconos elegibles) | `target`, `plane`, `umbrella`, `car`, `home`, `laptop`, `graduation-cap`, `gem`, `shield`, `smartphone`, `music`, `dumbbell` |
 | Acciones | editar `pencil`, eliminar `trash-2`, atrás `chevron-left`, adelante `chevron-right`, ajustes `settings`, tildado `check`, alerta `triangle-alert`, exportar `download`, importar `upload`, compartir `share` |
 
+Iconos de categoría: `ICONOS_CATEGORIA` (20 claves, lucide) en `src/lib/iconos.ts`.
+
 ## 6. Espaciado y layout
 
 Escala de 4 px: 4, 8, 12, 16, 20, 24, 32. Margen lateral de pantalla 20 px. Separación
@@ -144,6 +200,13 @@ entre tarjetas 12 px. Relleno interno de tarjeta 16 px (saldo: 20 px). Contenido
 - **Toast**: píldora sólida `--card-2` abajo, 2,5 s; variante alerta con borde
   `--alert`.
 - **EstadoVacio**: icono de línea 40 px en `--text-3`, título, texto corto, botón.
+- **CabeceraMes**: cabecera con píldora de mes y botones ◀ ▶ en vidrio.
+- **HojaMes**: hoja con la selección de mes.
+- **BotonRedondo**: botón circular de 44 px sobre `--pill`.
+- **ChipFecha**: chip que muestra y abre la fecha del movimiento.
+- **PildoraResumen**: píldora con el resumen del mes (`--pill`).
+- **AvisoFlotante**: aviso breve flotante, sin vidrio.
+- **GraficaPresupuestos**: `Tarro` en oscuro / `ColumnaPlana` en claro.
 - **Toggle**, **CampoMonto** (prefijo `$`, teclado `inputMode="numeric"`, formatea
   miles al escribir), **CampoTexto**, **CampoFecha**.
 
@@ -153,7 +216,8 @@ entre tarjetas 12 px. Relleno interno de tarjeta 16 px (saldo: 20 px). Contenido
 - Hojas 280 ms; cambios de pestaña sin animación de página (cambio instantáneo).
 - Contador del saldo: 600 ms, ease-out cúbico, escrito al DOM vía `ref`; desactivado
   con `prefers-reduced-motion`.
-- Nada que se anime en bucle.
+- Nada que se anime en bucle. Excepción única: las olas del agua de los tarros (CSS
+  `transform`, 7 s y 11 s, se apagan con `prefers-reduced-motion`).
 
 ## 9. Tono de los textos
 
@@ -167,4 +231,4 @@ del objeto ("¿Eliminar 'Arriendo'?").
 - `tailwind.config.ts`: colores, radios y sombras mapeados a `var(--…)`; ninguna clase
   de color o radio con valor literal en los componentes.
 - Prohibido: `#hex` o `rgb()` sueltos en componentes, `rounded` menor a `--r-sm`,
-  `backdrop-filter` fuera de las tres superficies, emojis.
+  `backdrop-filter` fuera de las dos superficies de vidrio, emojis.
