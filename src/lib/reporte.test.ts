@@ -10,7 +10,7 @@ function mov(p: Partial<Movimiento> = {}): Movimiento {
     id: `m${n}`,
     tipo: 'gasto',
     monto: 1000,
-    categoria: 'varios',
+    categoriaId: 'varios',
     descripcion: '',
     fecha: '2026-11-10',
     mes: '2026-11',
@@ -48,7 +48,7 @@ function fijoDeuda(p: Partial<Fijo> = {}): Fijo {
     id: 'fd1',
     nombre: 'Banco',
     monto: 420_000,
-    categoria: 'deuda',
+    categoriaId: 'deuda',
     origen: 'deuda',
     deudaId: 'd1',
     desde: '2026-01',
@@ -75,29 +75,29 @@ function almacen(): Almacen {
   a.deudas = [deuda]
   a.fijos = [fijoDeuda()]
   a.metas = [meta]
-  a.presupuestos = [{ categoria: 'varios', montoMensual: 100_000 }]
+  a.categorias = a.categorias.map((c) => (c.id === 'varios' ? { ...c, presupuesto: 100_000 } : c))
   a.movimientos = [
-    mov({ tipo: 'ingreso', monto: 3_000_000, categoria: null, tipoIngreso: 'fijo' }),
-    mov({ monto: 80_000, categoria: 'varios' }),
-    mov({ monto: 30_000, categoria: 'casa', mes: '2026-10', fecha: '2026-10-05' }),
-    mov({ monto: 50_000, categoria: 'varios', metodoPago: 'tc', tarjetaId: 't1' }),
+    mov({ tipo: 'ingreso', monto: 3_000_000, categoriaId: null, tipoIngreso: 'fijo' }),
+    mov({ monto: 80_000, categoriaId: 'varios' }),
+    mov({ monto: 30_000, categoriaId: 'casa', mes: '2026-10', fecha: '2026-10-05' }),
+    mov({ monto: 50_000, categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1' }),
     mov({
       monto: 70_000,
-      categoria: 'varios',
+      categoriaId: 'varios',
       metodoPago: 'tc',
       tarjetaId: 't1',
       pagadoCon: 'pago1',
     }),
     mov({
       monto: 420_000,
-      categoria: 'deuda',
+      categoriaId: 'deuda',
       deudaId: 'd1',
       abonoCapital: 400_000,
       // fecha de otro mes: el reporte filtra por `mes`, no por `fecha`
       fecha: '2026-12-01',
       creadoEn: '2026-11-10T11:00:00.000Z',
     }),
-    mov({ monto: 100_000, categoria: 'ahorro', metaId: 'meta1' }),
+    mov({ monto: 100_000, categoriaId: 'ahorro', metaId: 'meta1' }),
   ]
   return a
 }
@@ -133,8 +133,8 @@ describe('generarReporte', () => {
     a.deudas = [{ ...deuda, cuotaMensual: 450_000, cuotaManejo: 32_000 }]
     a.fijos = [fijoDeuda({ monto: 482_000 })]
     a.movimientos = [
-      mov({ tipo: 'ingreso', monto: 1_000_000, categoria: null, tipoIngreso: 'fijo' }),
-      mov({ monto: 450_000, categoria: 'deuda', deudaId: 'd1', abonoCapital: 418_000 }),
+      mov({ tipo: 'ingreso', monto: 1_000_000, categoriaId: null, tipoIngreso: 'fijo' }),
+      mov({ monto: 450_000, categoriaId: 'deuda', deudaId: 'd1', abonoCapital: 418_000 }),
     ]
     const x = generarReporte(a, '2026-11')
     expect(x.cuotasDeudaMes).toBe(482_000)
@@ -182,7 +182,7 @@ describe('generarReporte', () => {
 
   it('presupuestoVsReal solo de categorías con presupuesto', () => {
     expect(r.presupuestoVsReal).toEqual([
-      { categoria: 'varios', presupuesto: 100_000, gastado: 200_000, pct: 200 },
+      { categoriaId: 'varios', presupuesto: 100_000, gastado: 200_000, pct: 200 },
     ])
   })
 })

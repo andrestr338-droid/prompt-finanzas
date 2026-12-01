@@ -1,32 +1,49 @@
-// Presupuestos por categoría (spec §5): estado, cruce de umbrales y mensaje.
-import { ETIQUETA_CATEGORIA } from './categorias'
-import { nombreMes } from './fechas'
+// Avisos de presupuesto por categoría (spec v2.1 §5.3): cruce de porcentajes, mensaje y poda.
+import { formatCOP } from './dinero'
+import { compararMes, nombreMes, sumarMeses } from './fechas'
 import type { Mes } from './fechas'
-import type { CategoriaPresupuesto, Presupuesto } from './tipos'
+import type { Almacen, Categoria, PorcentajeAviso } from './tipos'
 
-export type Umbral = 80 | 100
+// Porcentajes de `avisos` cruzados al subir (antes < límite <= despues) y aún no disparados, ascendente.
+export function porcentajesCruzados(
+  antes: number,
+  despues: number,
+  presupuesto: number,
+  avisos: PorcentajeAviso[],
+  yaDisparados: PorcentajeAviso[],
+): PorcentajeAviso[] {
+  if (presupuesto <= 0 || despues <= antes) return []
+  return [...avisos]
+    .sort((a, b) => a - b)
+    .filter((p) => {
+      const limite = (presupuesto * p) / 100
+      return antes < limite && limite <= despues && !yaDisparados.includes(p)
+    })
+}
 
-const UMBRALES: readonly Umbral[] = [100, 80]
-
-export function estadoPresupuesto(
-  p: Presupuesto,
+export function mensajeAviso(
+  cat: Categoria,
+  p: PorcentajeAviso,
   gastado: number,
-): { pct: number; alerta: boolean } {
-  const pct = p.montoMensual > 0 ? Math.round((gastado / p.montoMensual) * 100) : 0
-  return { pct, alerta: pct >= 80 }
-}
-
-// El mayor umbral cruzado al subir: antes < umbral% <= despues.
-export function cruceUmbral(antes: number, despues: number, montoMensual: number): Umbral | null {
-  if (montoMensual <= 0 || despues <= antes) return null
-  for (const umbral of UMBRALES) {
-    const limite = (montoMensual * umbral) / 100
-    if (antes < limite && limite <= despues) return umbral
-  }
-  return null
-}
-
-export function mensajeUmbral(categoria: CategoriaPresupuesto, pct: number, mes: Mes): string {
+  mes: Mes,
+): { titulo: string; cuerpo: string } {
   const nombre = nombreMes(mes, { conAño: false }).toLowerCase()
-  return `${ETIQUETA_CATEGORIA[categoria]}: llevas el ${pct} % del presupuesto de ${nombre}`
+  return {
+    titulo: `${cat.nombre} al ${p} %`,
+    cuerpo: `Llevas ${formatCOP(gastado)} de ${formatCOP(cat.presupuesto ?? 0)} en ${nombre}`,
+  }
+}
+
+// Borra los meses anteriores a mesActual − 3; devuelve un objeto nuevo.
+export function podarAvisosDisparados(
+  x: Almacen['avisosDisparados'],
+  mesActual: Mes,
+): Almacen['avisosDisparados'] {
+  const limite = sumarMeses(mesActual, -3)
+  const salida: Almacen['avisosDisparados'] = {}
+  for (const mes of Object.keys(x)) {
+    const avisos = x[mes]
+    if (avisos !== undefined && compararMes(mes, limite) >= 0) salida[mes] = avisos
+  }
+  return salida
 }
