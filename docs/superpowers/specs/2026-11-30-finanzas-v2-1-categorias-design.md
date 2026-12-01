@@ -135,11 +135,31 @@ renderizar cae a `receipt`.
 
 ### 5.2 Migración v2 → v3 y compatibilidad
 
+**Dónde está cada cosa hoy:** producción (`master`) corre la **v1** (claves `fc_*`); la v2 solo
+existe en la rama y en el preview, que Andrés nunca abrió. Por eso el camino principal es
+**v1 → v2 → v3 en una sola carga** (`cargarInicial`), y se prueba con `v1-real.json`. El camino
+v2 → v3 (un `fc_v2` con `version: 2`) solo se da en el preview o en una copia local; se cubre
+igual, con pruebas sintéticas.
+
+- Se congela el tipo **`AlmacenV2`** en `src/lib/migracion.ts` (copia literal de las interfaces
+  de la v2: `MovimientoV2` con `categoria`, `FijoV2`, `PresupuestoV2`, `ConfigV2`, `version: 2`).
+  `migrarDesdeV1` pasa a devolver `AlmacenV2` sin cambiar su lógica; la cadena es
+  `migrarV2aV3(migrarDesdeV1(datos, ahora, avisos), avisos)`.
+- `migrarV2aV3(a: AlmacenV2, avisos: string[]): Almacen` — mismo estilo que `migrarDesdeV1`:
+  devuelve el almacén v3 y empuja mensajes al array `avisos`.
 - En `src/store/persistencia.ts`, `leerV2` deja de tratar `version: 2` como corrupto: si
-  `version === 2` aplica `migrarV2aV3(almacenV2, ahora)` (función pura en
-  `src/lib/migracion.ts`, con pruebas) y antes guarda una copia íntegra en
-  **`fc_v2_respaldo_v3`** (solo si no existe ya; nunca se sobreescribe). `version` desconocida o
-  `> 3` sigue siendo "corrupto" como hoy.
+  `version === 2`, primero intenta guardar una copia íntegra en **`fc_v2_respaldo_v3`** (solo si
+  no existe; nunca se sobreescribe), luego migra y **escribe el v3 de inmediato** con
+  `escribirSeguro` (no espera al persistor, que solo escribe cuando algo cambia; si no, la app
+  migraría en cada apertura). Si la copia o la escritura fallan por falta de espacio, la app
+  **sigue con el v3 en memoria** y agrega el aviso "No se pudo guardar la copia de seguridad;
+  exporta un respaldo" (`MENSAJE_SIN_COPIA` existente). `version` desconocida o `> 3` sigue
+  siendo "corrupto" como hoy. La migración v1 → v2 → v3 escribe el v3 igual que hoy escribe el
+  v2.
+- **Service worker viejo:** un bundle v2 cacheado que arrancara con `fc_v2` ya en `version 3`
+  lo trataría como corrupto (lo copia a `fc_v2_corrupto` y arranca vacío). En producción no
+  puede pasar (allí no hay v2); en el preview, Andrés no llegó a instalarlo. Se deja anotado; la
+  v3 no puede arreglar el código de la v2. **[Claude]**: no se añade mitigación.
 - `migrarV2aV3`:
   1. `categorias = categoriasIniciales()` con `presupuesto` tomado de `presupuestos[]`
      (`varios`, `casa`, `deuda`; `ahorro` null) y `avisos = [80, 100]`.
@@ -149,15 +169,23 @@ renderizar cae a `receipt`.
   3. Cada `fijo.categoria` → `categoriaId` igual.
   4. `presupuestos` se elimina; `avisosDisparados = {}`; `config` gana los tres campos nuevos
      con sus valores iniciales; `version = 3`.
-  5. Devuelve `{ almacen, avisos }` con el mismo contrato que la migración v1.
-- La migración v1 → v2 existente no se toca; `migrarDesdeV1` produce un almacén v2 y luego se
-  encadena `migrarV2aV3`. La prueba real con `test/fixtures/v1-real.json` (si existe) debe dar
-  `version 3`, 4 categorías, el presupuesto de Varios en 700.000 y cero avisos.
-- `interpretarImportacion` acepta `version` 1 (respaldo v1), 2 (migra) y 3; rechaza `> 3` con el
-  mensaje actual. `validarAlmacenV3` comprueba forma de `categorias` (id y nombre string,
-  presupuesto number|null, avisos array) y que todo `categoriaId` no nulo exista en
-  `categorias`; si no existe, el import **no falla**: ese movimiento se reasigna a `varios` y se
-  cuenta en el aviso "N movimientos sin categoría pasaron a Varios".
+  5. Devuelve el `Almacen` v3 (ver firma arriba).
+- La prueba real con `test/fixtures/v1-real.json` (si existe) debe dar `version 3`, 4
+  categorías, el presupuesto de Varios en 700.000, 752 movimientos con `categoriaId` y cero
+  avisos.
+- `interpretarImportacion` acepta: respaldo v1 (`esRespaldoV1`, `formato: 'fc-respaldo-v1'`,
+  como hoy), almacén `version: 2` (se migra con `migrarV2aV3`) y `version: 3`; rechaza `> 3`
+  con el mensaje actual "versión más nueva" y `version: 1` suelto sigue rechazado (el test
+  existente de `{"version":3}` cambia a `{"version":4}`). `validarAlmacenV3` comprueba forma de
+  `categorias` (id y nombre string, presupuesto number|null, avisos array) y que todo
+  `categoriaId` no nulo exista en `categorias`; si no existe, el import **no falla**: ese
+  movimiento se reasigna a `varios` y se cuenta en el aviso "N movimientos sin categoría
+  pasaron a Varios".
+- `tieneDatos` (`persistencia.ts`) y `MIEMBROS_ARRAY` (`exportar.ts`) cambian `presupuestos`
+  por `categorias`. `tieneDatos` es verdadero si alguna colección de datos tiene elementos **o**
+  si `categorias` se aparta de las iniciales: alguna con `presupuesto !== null`, o alguna con
+  `sistema === null` e `id !== 'casa'`. Así "Borrar todo" e importar siguen haciendo copia
+  cuando lo único que hay son categorías con tope.
 - `exportarCSV`: la columna `categoria` escribe el **nombre** de la categoría, no el id.
 - "Rehacer migración" (Ajustes) rehace v1 → v2 → v3.
 
@@ -193,9 +221,10 @@ renderizar cae a `receipt`.
   categoría existente (0 si nada), misma regla que hoy (incluye compras con tarjeta
   pendientes; cuenta por `mes` del movimiento).
 - `estadoCategoria(cat, gastado): { pct: number; alerta: boolean; excedido: boolean; sobre:
-  number }` donde `pct` es entero redondeado (puede pasar de 100), `alerta = pct >= 80`,
-  `excedido = pct >= 100`, `sobre = max(0, gastado − presupuesto)`. Sin presupuesto: `pct 0`,
-  `alerta false`, `excedido false`, `sobre 0`.
+  number }` donde `pct` es entero redondeado (puede pasar de 100), `alerta = pct >= 80`
+  (**fijo**: el rojo visual significa "cerca del tope"; los porcentajes de aviso son otra
+  cosa y no mueven el color **[Claude]**), `excedido = pct >= 100`, `sobre = max(0, gastado −
+  presupuesto)`. Sin presupuesto: `pct 0`, `alerta false`, `excedido false`, `sobre 0`.
 - `resumenSobrePresupuesto(categorias, gastado): { total: number; excedidas: Categoria[] }`
   para la línea roja de Inicio y Gastos.
 - `datosGrafica(categorias, gastado, incluirSinPresupuesto): ColumnaGrafica[]` →
@@ -205,8 +234,11 @@ renderizar cae a `receipt`.
   maxValor)` para las que tienen presupuesto; `alturaAgua = min(1, gastado / presupuesto)`.
   Sin presupuesto: `alturaTarro = max(0.25, gastado / maxValor)`, `alturaAgua = 1`. Orden:
   primero las que tienen presupuesto (en `orden`), luego las que no (solo con gastado > 0).
-  Máximo 8 columnas; si hay más, las de menor gasto sin presupuesto se agrupan en una columna
-  "Otras" (icono `receipt`, no tocable).
+  En Gastos (`incluirSinPresupuesto`): máximo 8 columnas; si hay más, las de menor gasto **sin
+  presupuesto** se agrupan en una columna "Otras" (icono `receipt`, no tocable). Las que tienen
+  presupuesto nunca se agrupan: si pasan de 5, la rejilla de la gráfica hace **scroll
+  horizontal** (columnas de 68 px de ancho fijo, `scroll-snap-type: x proximity`, sin barra
+  visible) tanto en Inicio como en Gastos.
 
 **Avisos de presupuesto** (`src/lib/presupuestos.ts` + store):
 - `porcentajesCruzados(antes, despues, presupuesto, avisos, yaDisparados): PorcentajeAviso[]`:
@@ -220,9 +252,11 @@ renderizar cae a `receipt`.
   editar hacia abajo; si el gasto vuelve a subir y cruza de nuevo, no repite el aviso ese mes.
 - Mensaje: título `"{Nombre} al {p} %"`, cuerpo `"Llevas $ {gastado} de $ {presupuesto} en
   {mes en minúsculas}"`. Dentro de la app: tarjeta flotante arriba (nuevo componente
-  `AvisoFlotante`, ver §5.6) 4 s, cola de uno. Sistema: `showNotification(título, { body, tag:
-  'presupuesto-{id}-{mes}-{p}', silent: !config.sonidoAvisos })` si
-  `config.notificacionesPresupuesto` y permiso `granted`.
+  `AvisoFlotante`, ver §5.6) 4 s, cola de uno; **sale siempre**, con el interruptor de
+  notificaciones encendido o apagado (como el toast de hoy), y `avisosDisparados` se marca
+  siempre. Sistema: `showNotification(título, { body, tag: 'presupuesto-{id}-{mes}-{p}',
+  silent: !config.sonidoAvisos })` solo si `config.notificacionesPresupuesto` y permiso
+  `granted`.
 - "Probar un aviso" (Ajustes): dispara el mismo camino con la primera categoría presupuestada
   (o Varios con valores de ejemplo) al 80 %, sin marcar nada en `avisosDisparados`.
 - Avisos por defecto: `config.avisosPorDefecto` se aplica a categorías **nuevas**; cambiarlo
@@ -250,9 +284,9 @@ Rutas nuevas o cambiadas (`src/routes/router.tsx`); el resto igual:
 
 **Cabecera con mes (`CabeceraMes`, reemplaza `SelectorMes` en Inicio, Gastos, Fijos y
 Reportes)** — píldora de vidrio a la izquierda con el nombre del mes (`"Noviembre"`; con el año
-solo si no es el actual: `"Marzo 2025"`) y `chevron-down`; tocarla abre `HojaMes` (hoja con los
-14 meses alrededor: 12 atrás, el actual y 2 adelante, el actual marcado, "Hoy" arriba para
-volver). A la derecha, 0 a 2 botones redondos de 40 px (`--pill`) que cada pantalla define.
+solo si no es el actual: `"Marzo 2025"`) y `chevron-down`; tocarla abre `HojaMes` (hoja con la lista de meses desde el menor entre
+`mesActual − 12` y el mes más antiguo con movimientos, hasta el mayor entre `mesActual + 2` y el
+mes más futuro con movimientos; el actual marcado; "Hoy" arriba para volver). A la derecha, 0 a 2 botones redondos de 40 px (`--pill`) que cada pantalla define.
 El vidrio permitido pasa de `SelectorMes.tsx` a `CabeceraMes.tsx` (actualizar
 `test/diseno.test.ts`). **[Claude]**: desaparecen las flechas ◀ ▶; con 14 meses en una hoja se
 llega igual de rápido y la cabecera queda limpia como pidió.
@@ -336,7 +370,8 @@ categoría con nombre; colores: en claro los de cada categoría, en oscuro la es
   ≥ 1.000.000 → `M` con una decimal con coma), porcentaje (no en compacta). Porcentaje en
   `--alert` si `alerta`. Cada columna es un `<button>` con `aria-label` "{nombre}: {pct} % de
   {presupuesto}" (o "{nombre}: {gastado}, sin presupuesto").
-- **`Tarro`**: contenedor `--glass` con borde `--glass-line` 1,5 px, radio 22 px, `overflow:
+- **`Tarro`**: contenedor con fondo `--glass` y borde `--glass-line` 1,5 px (**sin
+  `backdrop-filter`**: el tarro va dentro de contenido con scroll), radio 22 px, `overflow:
   hidden`, un reflejo (línea vertical 3 px a la izquierda, `rgba` vía token `--vidrio-reflejo`);
   dentro, `.agua` absoluta abajo con `height = alturaAgua`, fondo degradado `--agua` →
   `--agua-2` (tokens nuevos = lima y lima oscuro), `box-shadow` `--glow-agua`; dos `.ola`
@@ -384,8 +419,10 @@ categoría con nombre; colores: en claro los de cada categoría, en oscuro la es
 - `tailwind.config.ts` mapea los tokens nuevos. `test/diseno.test.ts` sigue prohibiendo hex y
   `rgb()` en componentes; los valores viven solo en `tokens.css`.
 - `useTema()` (`src/lib/tema.ts` + hook): aplica `data-tema` en `<html>` según `config.tema`;
-  `'auto'` sigue `prefers-color-scheme` y escucha cambios. `theme-color` del `<meta>` y del
-  manifest se actualizan al cambiar (`#0E0F13` / `#FAFAFC`). Oscuro por defecto; el primer
+  `'auto'` sigue `prefers-color-scheme` y escucha cambios. El `<meta name="theme-color">` se
+  actualiza al cambiar (`#0E0F13` / `#FAFAFC`); el del manifest es estático y se queda oscuro.
+  El allowlist de `backdrop-filter` en `test/diseno.test.ts` pasa a `CabeceraMes.tsx` y
+  `BarraInferior.tsx` (`TarjetaVidrio.tsx` y `SelectorMes.tsx` se borran). Oscuro por defecto; el primer
   render antes de cargar el almacén es oscuro (no hay parpadeo porque el fondo base es oscuro).
 - `DESIGN.md` se actualiza: §1 "Modo único: oscuro" pasa a "Oscuro por defecto; claro
   opcional con estos tokens"; colores de categoría; tarros y olas (§8 excepción única);
@@ -406,8 +443,9 @@ categoría con nombre; colores: en claro los de cada categoría, en oscuro la es
    `v2-1 → v2`, push → preview de Vercel.
 2. Andrés prueba en el preview (importando su respaldo real) o, como ya autorizó, se mezcla
    directo: `git tag v2.1.0`, merge `--no-ff v2 → master`, push con tags. Seguir
-   `entrega-segura`. Producción migra `fc_v2` v2 → v3 en la primera apertura; `fc_v2_respaldo_v3`
-   queda como red.
+   `entrega-segura`. Producción (hoy v1) migra **v1 → v2 → v3** en la primera apertura; las
+   claves `fc_*` de la v1 quedan intactas como red, y "Rehacer migración" en Ajustes rehace la
+   cadena completa.
 3. Pendientes de Andrés que siguen: tag `v1-final`, repo a privado, renombrar carpeta.
 
 ## 6. Lo que queda en manos del constructor
@@ -438,3 +476,9 @@ categoría con nombre; colores: en claro los de cada categoría, en oscuro la es
 11. Máximo 8 columnas; el resto sin presupuesto se agrupa en "Otras".
 12. Importar un respaldo con `categoriaId` desconocido no falla: reasigna a Varios y avisa.
 13. Las categorías de sistema abren su hoja para cambiar nombre, icono y color.
+14. El rojo visual de una categoría sigue fijo al 80 %; los porcentajes de aviso no lo mueven.
+15. El aviso dentro de la app sale aunque el interruptor de notificaciones esté apagado (el
+    interruptor solo gobierna la notificación del iPhone), como hoy.
+16. Si al migrar no se puede escribir la copia de seguridad, la app sigue con los datos
+    migrados en memoria y lo avisa, en vez de negarse a arrancar.
+17. Más de 5 categorías con presupuesto: la gráfica hace scroll horizontal; nunca se agrupan.
