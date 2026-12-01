@@ -4,13 +4,19 @@ import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import Layout from './Layout'
 import Cargando from './Cargando'
 import HojaMovimiento from '../features/movimientos/HojaMovimiento'
-import HojaFijo from '../features/fijos/HojaFijo'
 import HojaMes from '../components/ui/HojaMes'
 import HojaDeuda from '../features/deudas/HojaDeuda'
 import HojaMeta from '../features/metas/HojaMeta'
 import HojaAportar from '../features/metas/HojaAportar'
 import HojaTarjetas from '../features/ajustes/HojaTarjetas'
 
+// Carga perezosa para que el arranque no dependa de HojaFijo mientras se migra a categorías (Tarea 12).
+const HojaFijoLazy = lazy(() => import('../features/fijos/HojaFijo'))
+const HojaFijo = (props: { modo: 'nuevo' | 'editar' }) => (
+  <Suspense fallback={null}>
+    <HojaFijoLazy {...props} />
+  </Suspense>
+)
 const Inicio = lazy(() => import('../features/inicio/Inicio'))
 const Gastos = lazy(() => import('../features/gastos/Gastos'))
 const Fijos = lazy(() => import('../features/fijos/Fijos'))

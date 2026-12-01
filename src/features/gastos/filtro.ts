@@ -14,3 +14,29 @@ export function conFiltro(to: string, filtro: Filtro): string {
   consulta.set('filtro', filtro)
   return `${ruta}?${consulta.toString()}`
 }
+
+export interface FiltroGastos {
+  filtro: Filtro
+  cat: string | null
+}
+
+// ?cat=<id> implica gastos; con filtro=tarjetas|ingresos gana el filtro y cat se descarta.
+export function parsearFiltros(params: URLSearchParams): FiltroGastos {
+  const filtro = parsearFiltro(params.get('filtro'))
+  const cat = params.get('cat')
+  if (!cat || filtro === 'tarjetas' || filtro === 'ingresos') return { filtro, cat: null }
+  return { filtro: 'gastos', cat }
+}
+
+// Escribe `cat` si existe; si no, `filtro` (≠ todo). Conserva el resto de la consulta.
+export function conFiltros(to: string, f: FiltroGastos): string {
+  const corte = to.indexOf('?')
+  const ruta = corte === -1 ? to : to.slice(0, corte)
+  const consulta = new URLSearchParams(corte === -1 ? '' : to.slice(corte + 1))
+  consulta.delete('filtro')
+  consulta.delete('cat')
+  if (f.cat !== null) consulta.set('cat', f.cat)
+  else if (f.filtro !== 'todo') consulta.set('filtro', f.filtro)
+  const texto = consulta.toString()
+  return texto === '' ? ruta : `${ruta}?${texto}`
+}

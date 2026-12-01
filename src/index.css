@@ -54,3 +54,11 @@
 @layer utilities {
   .fondo-hoja { background: var(--sombra-hoja); }
 }
+
+/* Scroll horizontal sin barra visible (fila de chips) */
+.sin-barra {
+  scrollbar-width: none;
+}
+.sin-barra::-webkit-scrollbar {
+  display: none;
+}
