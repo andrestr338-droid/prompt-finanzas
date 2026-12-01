@@ -66,7 +66,9 @@ export default function GraficaPresupuestos({
                 alturaAgua={c.alturaAgua}
                 factorExceso={factorExceso}
                 excedido={c.excedido}
+                alerta={c.alerta}
                 sinPresupuesto={sinPresupuesto}
+                compacta={compacta}
                 icono={c.icono}
                 monto={formatCorto(c.gastado)}
                 pct={pct}

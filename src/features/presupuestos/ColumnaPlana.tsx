@@ -8,7 +8,9 @@ export interface ColumnaPlanaProps {
   alturaAgua: number // 0–1, relativo al contorno
   factorExceso: number // gastado / presupuesto (1 si no hay presupuesto)
   excedido: boolean
+  alerta: boolean // pct >= 80: el porcentaje va en rojo (spec §5.6)
   sinPresupuesto: boolean
+  compacta?: boolean
   icono: string
   monto: string
   pct?: string
@@ -33,7 +35,9 @@ export default function ColumnaPlana({
   alturaAgua,
   factorExceso,
   excedido,
+  alerta,
   sinPresupuesto,
+  compacta = false,
   icono,
   monto,
   pct,
@@ -41,6 +45,10 @@ export default function ColumnaPlana({
   const proporcion = sinPresupuesto ? 1 : excedido ? Math.min(1.15, factorExceso) : alturaAgua
   // Nunca más alto que el área de la gráfica (la categoría con el mayor presupuesto puede pasarse).
   const altura = Math.min(1, proporcion * alturaTarro)
+  // Alto mínimo para que icono, monto y porcentaje quepan dentro del relleno; el contorno
+  // sube al mismo mínimo para que el relleno no lo supere salvo si se excede.
+  const minimo = compacta ? 60 : 84
+  const minimoClase = compacta ? 'min-h-[60px]' : 'min-h-[84px]'
 
   return (
     <div className="relative flex h-full w-full items-end">
@@ -48,12 +56,12 @@ export default function ColumnaPlana({
         <div
           aria-hidden="true"
           className="absolute bottom-0 left-0 right-0 rounded-lg2 border-[1.5px] border-dashed border-text-3"
-          style={{ height: `${alturaTarro * 100}%` }}
+          style={{ height: `max(${alturaTarro * 100}%, ${minimo}px)` }}
         />
       )}
       <div
-        className={`relative flex w-full flex-col items-center justify-end rounded-lg2 pb-3.5 transition-[height] duration-[400ms] ${COLOR[color]}`}
-        style={{ height: `${altura * 100}%` }}
+        className={`relative flex w-full flex-col items-center justify-end rounded-lg2 pb-3.5 transition-[height] duration-[400ms] ${minimoClase} ${COLOR[color]}`}
+        style={{ height: `max(${altura * 100}%, ${minimo}px)` }}
       >
         {createElement(iconoCategoria(icono), {
           size: 20,
@@ -64,7 +72,7 @@ export default function ColumnaPlana({
         <span className="text-[13px] font-bold tabular-nums text-text">{monto}</span>
         {pct !== undefined && (
           <span
-            className={`mt-px text-[11px] font-medium tabular-nums ${excedido ? 'text-alert' : 'text-text-2'}`}
+            className={`mt-px text-[11px] font-medium tabular-nums ${alerta ? 'text-alert' : 'text-text-2'}`}
           >
             {pct}
           </span>
