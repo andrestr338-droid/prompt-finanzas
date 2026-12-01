@@ -1,19 +1,28 @@
 // Acciones puras sobre el almacén (spec §5.3). Toda escritura de datos pasa por aquí:
 // (a, ...) => Almacen nuevo, sin mutar la entrada, síncrono y sin I/O.
 // Entrada inválida → ErrorAccion con un mensaje en español para mostrar al usuario.
-import { CATEGORIAS_PRESUPUESTO, esCategoriaGasto, esCategoriaPresupuesto } from './categorias'
+import {
+  CATEGORIA_AHORRO,
+  CATEGORIA_DEUDA,
+  CATEGORIA_VARIOS,
+  categoriaPorId,
+  normalizarAvisos,
+  validarCategoria,
+} from './categorias'
+import type { DatosCategoria } from './categorias'
 import { esMontoValido } from './dinero'
 import { compararMes, esFechaValida, esMesValido, hoy, mesActual, mesDe, nombreMes } from './fechas'
 import type { Fecha, Mes } from './fechas'
 import { esItemTarjeta, fijoAplicaEn, pagoDe } from './selectores'
 import type {
   Almacen,
-  CategoriaPresupuesto,
+  Categoria,
   Config,
   Deuda,
   Fijo,
   Meta,
   Movimiento,
+  PorcentajeAviso,
   TipoDeuda,
 } from './tipos'
 
@@ -37,7 +46,7 @@ export type DatosMovimiento = Pick<
   Movimiento,
   | 'tipo'
   | 'monto'
-  | 'categoria'
+  | 'categoriaId'
   | 'descripcion'
   | 'fecha'
   | 'mes'
@@ -50,7 +59,7 @@ export type DatosMovimiento = Pick<
 const CAMPOS_MOVIMIENTO = [
   'tipo',
   'monto',
-  'categoria',
+  'categoriaId',
   'descripcion',
   'fecha',
   'mes',
@@ -117,6 +126,14 @@ function exigirMonto(monto: unknown): number {
   return monto
 }
 
+// Un gasto o un fijo debe apuntar a una categoría que exista en el almacén.
+function exigirCategoria(a: Almacen, id: unknown): string {
+  if (typeof id !== 'string' || categoriaPorId(a.categorias, id) === undefined) {
+    falla('Elige una categoría válida')
+  }
+  return id
+}
+
 // ---------- movimientos ----------
 
 function movimientoNuevo(
@@ -150,9 +167,9 @@ function normalizarMovimiento(a: Almacen, m: Movimiento, revisarTarjeta: boolean
     if (m.tipoIngreso !== null && m.tipoIngreso !== 'fijo' && m.tipoIngreso !== 'variable') {
       falla('El tipo de ingreso no es válido')
     }
-    return { ...m, categoria: null, metodoPago: 'efectivo', tarjetaId: null, pagadoCon: null }
+    return { ...m, categoriaId: null, metodoPago: 'efectivo', tarjetaId: null, pagadoCon: null }
   }
-  if (!esCategoriaGasto(m.categoria)) falla('Elige una categoría válida')
+  exigirCategoria(a, m.categoriaId)
   const g = { ...m, tipoIngreso: null, fuente: null }
   if (m.metodoPago === 'tc') {
     if (revisarTarjeta && !a.tarjetas.some((t) => t.id === m.tarjetaId)) {
@@ -238,10 +255,12 @@ export function eliminarMovimiento(a: Almacen, id: string): Almacen {
 
 // ---------- fijos ----------
 
-function validarFijo(f: Fijo): Fijo {
+export type DatosFijo = Pick<Fijo, 'nombre' | 'monto' | 'categoriaId' | 'desde'>
+
+function validarFijo(a: Almacen, f: Fijo): Fijo {
   const nombre = exigirTexto(f.nombre, 'Escribe un nombre para el fijo')
   exigirMonto(f.monto)
-  if (!esCategoriaGasto(f.categoria)) falla('Elige una categoría válida')
+  exigirCategoria(a, f.categoriaId)
   exigirMes(f.desde)
   if (f.hasta !== null) {
     exigirMes(f.hasta)
@@ -250,16 +269,12 @@ function validarFijo(f: Fijo): Fijo {
   return { ...f, nombre }
 }
 
-export function agregarFijo(
-  a: Almacen,
-  datos: Pick<Fijo, 'nombre' | 'monto' | 'categoria' | 'desde'>,
-  ctx: Ctx = ctxPorDefecto(),
-): Almacen {
-  const fijo = validarFijo({
+export function agregarFijo(a: Almacen, datos: DatosFijo, ctx: Ctx = ctxPorDefecto()): Almacen {
+  const fijo = validarFijo(a, {
     id: ctx.nuevoId(),
     nombre: datos.nombre,
     monto: datos.monto,
-    categoria: datos.categoria,
+    categoriaId: datos.categoriaId,
     origen: 'manual',
     deudaId: null,
     desde: datos.desde,
@@ -272,17 +287,17 @@ export function agregarFijo(
 export function editarFijo(
   a: Almacen,
   id: string,
-  cambios: Partial<Pick<Fijo, 'nombre' | 'monto' | 'categoria' | 'desde' | 'hasta'>>,
+  cambios: Partial<DatosFijo & Pick<Fijo, 'hasta'>>,
 ): Almacen {
   const f = buscar(a.fijos, id, 'No se encontró el fijo')
-  const c = tomar(cambios, ['nombre', 'monto', 'categoria', 'desde', 'hasta'] as const)
-  const soloDeLaDeuda = (['nombre', 'monto', 'categoria'] as const).some(
+  const c = tomar(cambios, ['nombre', 'monto', 'categoriaId', 'desde', 'hasta'] as const)
+  const soloDeLaDeuda = (['nombre', 'monto', 'categoriaId'] as const).some(
     (k) => k in c && c[k] !== f[k],
   )
   if (f.origen === 'deuda' && soloDeLaDeuda) {
     falla('Este fijo viene de una deuda: cambia el nombre o la cuota desde la deuda')
   }
-  return { ...a, fijos: reemplazar(a.fijos, id, () => validarFijo({ ...f, ...c })) }
+  return { ...a, fijos: reemplazar(a.fijos, id, () => validarFijo(a, { ...f, ...c })) }
 }
 
 export function terminarFijo(a: Almacen, id: string, hasta: Mes): Almacen {
@@ -324,7 +339,7 @@ export function tildarFijo(a: Almacen, id: string, mes: Mes, ctx: Ctx = ctxPorDe
     {
       tipo: 'gasto',
       monto: f.monto,
-      categoria: f.categoria,
+      categoriaId: f.categoriaId,
       descripcion: f.nombre,
       fecha,
       mes,
@@ -393,7 +408,7 @@ function fijoDeDeuda(d: Deuda, desde: Mes, ctx: Ctx): Fijo {
     id: ctx.nuevoId(),
     nombre: d.nombre,
     monto: sumaCuotas(d),
-    categoria: 'deuda',
+    categoriaId: CATEGORIA_DEUDA,
     origen: 'deuda',
     deudaId: d.id,
     desde,
@@ -421,8 +436,8 @@ export function sincronizarFijosConDeudas(a: Almacen, ctx: Ctx = ctxPorDefecto()
       if (d === undefined || !esVigente(f, mes)) return f
       const monto = sumaCuotas(d)
       if (monto === 0) return f.hasta === mes ? f : { ...f, hasta: mes }
-      if (f.nombre === d.nombre && f.monto === monto && f.categoria === 'deuda') return f
-      return { ...f, nombre: d.nombre, monto, categoria: 'deuda' }
+      if (f.nombre === d.nombre && f.monto === monto && f.categoriaId === CATEGORIA_DEUDA) return f
+      return { ...f, nombre: d.nombre, monto, categoriaId: CATEGORIA_DEUDA }
     })
   const nuevos = a.deudas
     .filter((d) => sumaCuotas(d) > 0 && !fijos.some((f) => esFijoDe(f, d.id)))
@@ -583,7 +598,7 @@ export function aportarAMeta(
     {
       tipo: 'gasto',
       monto,
-      categoria: 'ahorro',
+      categoriaId: CATEGORIA_AHORRO,
       descripcion: `Aporte a ${meta.nombre}`,
       fecha,
       mes: mesDe(fecha),
@@ -653,7 +668,7 @@ export function pagarTarjeta(
     {
       tipo: 'gasto',
       monto: pendientes.reduce((acc, m) => acc + m.monto, 0),
-      categoria: 'deuda',
+      categoriaId: CATEGORIA_DEUDA,
       descripcion: `Pago tarjeta ${tarjeta.nombre} — ${nombreMes(mes)}`,
       fecha: hoy(ctx.ahora),
       mes,
@@ -671,23 +686,118 @@ export function pagarTarjeta(
   return { almacen: { ...a, movimientos: [...movimientos, movimiento] }, movimiento }
 }
 
-// ---------- presupuestos y config ----------
+// ---------- categorías ----------
 
-export function fijarPresupuesto(
-  a: Almacen,
-  categoria: CategoriaPresupuesto,
-  montoMensual: number,
-): Almacen {
-  if (!esCategoriaPresupuesto(categoria)) falla('Esa categoría no tiene presupuesto')
-  if (!esEnteroNoNegativo(montoMensual)) {
-    falla('El presupuesto debe ser un número entero mayor o igual a 0')
+// Ahorro y Deuda van siempre al final (en ese orden); el resto conserva su orden relativo.
+const rangoFinal = (c: Categoria): number =>
+  c.sistema === 'ahorro' ? 1 : c.sistema === 'deuda' ? 2 : 0
+
+// Ordena según la regla de arriba y renumera `orden` 0..n−1.
+function normalizarOrden(cs: Categoria[]): Categoria[] {
+  return [...cs]
+    .sort((x, y) => rangoFinal(x) - rangoFinal(y) || x.orden - y.orden)
+    .map((c, i) => (c.orden === i ? c : { ...c, orden: i }))
+}
+
+function exigirDatosCategoria(a: Almacen, datos: DatosCategoria, idActual?: string): void {
+  const mensaje = validarCategoria(datos, a.categorias, idActual)
+  if (mensaje !== null) falla(mensaje)
+}
+
+// Quita los avisos ya disparados de una categoría en todos los meses (y los meses que quedan vacíos).
+function sinAvisosDe(avisos: Almacen['avisosDisparados'], id: string): Almacen['avisosDisparados'] {
+  const r: Almacen['avisosDisparados'] = {}
+  for (const [mes, porCategoria] of Object.entries(avisos)) {
+    const resto = Object.fromEntries(Object.entries(porCategoria).filter(([cid]) => cid !== id))
+    if (Object.keys(resto).length > 0) r[mes] = resto
   }
-  const resto = a.presupuestos.filter((p) => p.categoria !== categoria)
-  const presupuestos = (montoMensual === 0 ? resto : [...resto, { categoria, montoMensual }]).sort(
-    (x, y) =>
-      CATEGORIAS_PRESUPUESTO.indexOf(x.categoria) - CATEGORIAS_PRESUPUESTO.indexOf(y.categoria),
-  )
-  return { ...a, presupuestos }
+  return r
+}
+
+export function agregarCategoria(a: Almacen, datos: DatosCategoria): Almacen {
+  exigirDatosCategoria(a, datos)
+  const nueva: Categoria = {
+    id: crypto.randomUUID(),
+    nombre: datos.nombre.trim(),
+    icono: datos.icono,
+    color: datos.color,
+    presupuesto: datos.presupuesto,
+    avisos: normalizarAvisos(datos.avisos),
+    sistema: null,
+    orden: Math.max(-1, ...a.categorias.map((c) => c.orden)) + 1,
+  }
+  return { ...a, categorias: normalizarOrden([...a.categorias, nueva]) }
+}
+
+export function editarCategoria(a: Almacen, id: string, datos: DatosCategoria): Almacen {
+  const actual = buscar(a.categorias, id, 'Esa categoría no existe')
+  exigirDatosCategoria(a, datos, id)
+  if (actual.sistema === 'ahorro' && datos.presupuesto !== null) {
+    falla('El ahorro no lleva presupuesto')
+  }
+  const editada: Categoria = {
+    ...actual,
+    nombre: datos.nombre.trim(),
+    icono: datos.icono,
+    color: datos.color,
+    presupuesto: datos.presupuesto,
+    avisos: normalizarAvisos(datos.avisos),
+  }
+  return {
+    ...a,
+    categorias: reemplazar(a.categorias, id, () => editada),
+    avisosDisparados:
+      datos.presupuesto === null ? sinAvisosDe(a.avisosDisparados, id) : a.avisosDisparados,
+  }
+}
+
+// Cuántos movimientos (de todos los meses) y fijos usan la categoría; para la confirmación.
+export function contarUsoCategoria(a: Almacen, id: string): { movimientos: number; fijos: number } {
+  return {
+    movimientos: a.movimientos.filter((m) => m.categoriaId === id).length,
+    fijos: a.fijos.filter((f) => f.categoriaId === id).length,
+  }
+}
+
+// Sus movimientos y fijos pasan a Varios; sus avisos disparados se borran.
+export function eliminarCategoria(
+  a: Almacen,
+  id: string,
+): { almacen: Almacen; movidos: { movimientos: number; fijos: number } } {
+  const c = buscar(a.categorias, id, 'Esa categoría no existe')
+  if (c.sistema !== null || c.id === CATEGORIA_VARIOS) falla('Esa categoría no se puede eliminar')
+  const almacen: Almacen = {
+    ...a,
+    categorias: normalizarOrden(a.categorias.filter((x) => x.id !== id)),
+    movimientos: a.movimientos.map((m) =>
+      m.categoriaId === id ? { ...m, categoriaId: CATEGORIA_VARIOS } : m,
+    ),
+    fijos: a.fijos.map((f) => (f.categoriaId === id ? { ...f, categoriaId: CATEGORIA_VARIOS } : f)),
+    avisosDisparados: sinAvisosDe(a.avisosDisparados, id),
+  }
+  return { almacen, movidos: contarUsoCategoria(a, id) }
+}
+
+// `ids`: permutación de Varios y las del usuario; Ahorro y Deuda quedan al final igual.
+export function reordenarCategorias(a: Almacen, ids: string[]): Almacen {
+  const movibles = a.categorias.filter((c) => rangoFinal(c) === 0)
+  const valido =
+    ids.length === movibles.length &&
+    new Set(ids).size === ids.length &&
+    ids.every((id) => movibles.some((c) => c.id === id))
+  if (!valido) falla('Orden de categorías inválido')
+  const categorias = a.categorias.map((c) => {
+    const i = ids.indexOf(c.id)
+    return { ...c, orden: i === -1 ? ids.length + c.orden : i }
+  })
+  return { ...a, categorias: normalizarOrden(categorias) }
+}
+
+// ---------- config ----------
+
+// Avisos que reciben las categorías nuevas; [] = sin avisos por defecto.
+export function fijarAvisosPorDefecto(a: Almacen, avisos: PorcentajeAviso[]): Almacen {
+  return { ...a, config: { ...a.config, avisosPorDefecto: normalizarAvisos(avisos) } }
 }
 
 export function actualizarConfig(a: Almacen, cambios: Partial<Config>): Almacen {

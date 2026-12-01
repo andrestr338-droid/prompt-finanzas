@@ -7,30 +7,36 @@ import {
   agregarMeta,
   agregarMovimiento,
   agregarTarjeta,
+  agregarCategoria,
   aportarAMeta,
+  contarUsoCategoria,
   corregirSaldoDeuda,
   destildarFijo,
+  editarCategoria,
   editarDeuda,
   editarFijo,
   editarMeta,
   editarMovimiento,
   editarTarjeta,
+  eliminarCategoria,
   eliminarDeuda,
   eliminarFijo,
   eliminarMeta,
   eliminarMovimiento,
   eliminarTarjeta,
-  fijarPresupuesto,
+  fijarAvisosPorDefecto,
   pagarTarjeta,
+  reordenarCategorias,
   sincronizarFijosConDeudas,
   terminarFijo,
   tildarFijo,
 } from './acciones'
 import type { Ctx, DatosMovimiento } from './acciones'
+import type { DatosCategoria } from './categorias'
 import { hoy } from './fechas'
 import { montoActualMeta, saldoDeuda } from './selectores'
 import { almacenVacio } from './tipos'
-import type { Almacen, CategoriaPresupuesto, Deuda, Fijo, Meta, Movimiento } from './tipos'
+import type { Almacen, Categoria, Deuda, Fijo, Meta, Movimiento } from './tipos'
 
 const AHORA = new Date(2026, 10, 27, 10, 0)
 
@@ -61,7 +67,7 @@ function gasto(p: Partial<DatosMovimiento> = {}): DatosMovimiento {
   return {
     tipo: 'gasto',
     monto: 25000,
-    categoria: 'varios',
+    categoriaId: 'varios',
     descripcion: 'Almuerzo',
     fecha: '2026-11-27',
     mes: '2026-11',
@@ -93,7 +99,7 @@ function fijo(p: Partial<Fijo> = {}): Fijo {
     id: 'f1',
     nombre: 'Netflix',
     monto: 45000,
-    categoria: 'varios',
+    categoriaId: 'varios',
     origen: 'manual',
     deudaId: null,
     desde: '2026-10',
@@ -168,23 +174,37 @@ describe('agregarMovimiento', () => {
     )
   })
 
-  it('rechaza categoría de gasto inválida', () => {
-    const datos = gasto({ categoria: 'comida' as unknown as 'varios' })
-    expect(() => agregarMovimiento(almacenVacio(), datos, crearCtx())).toThrow(ErrorAccion)
+  it('rechaza un gasto con categoriaId inexistente o null', () => {
+    expect(() =>
+      agregarMovimiento(almacenVacio(), gasto({ categoriaId: 'zzz' }), crearCtx()),
+    ).toThrow(new ErrorAccion('Elige una categoría válida'))
+    expect(() =>
+      agregarMovimiento(almacenVacio(), gasto({ categoriaId: null }), crearCtx()),
+    ).toThrow('Elige una categoría válida')
   })
 
-  it('un ingreso guarda categoria null, efectivo y sin tarjeta', () => {
+  it('editar un gasto a una categoría inexistente lanza; a una existente funciona', () => {
+    const a = almacenCon({ movimientos: [mov()] })
+    expect(() => editarMovimiento(a, 'm1', { categoriaId: 'zzz' })).toThrow(
+      'Elige una categoría válida',
+    )
+    expect(editarMovimiento(a, 'm1', { categoriaId: 'casa' }).movimientos[0]?.categoriaId).toBe(
+      'casa',
+    )
+  })
+
+  it('un ingreso guarda categoriaId null, efectivo y sin tarjeta', () => {
     const a = almacenCon({ tarjetas: [visa] })
     const datos = gasto({
       tipo: 'ingreso',
-      categoria: 'casa',
+      categoriaId: 'casa',
       metodoPago: 'tc',
       tarjetaId: 't1',
       tipoIngreso: 'fijo',
       fuente: 'Salario',
     })
     const { movimiento } = agregarMovimiento(a, datos, crearCtx())
-    expect(movimiento.categoria).toBeNull()
+    expect(movimiento.categoriaId).toBeNull()
     expect(movimiento.metodoPago).toBe('efectivo')
     expect(movimiento.tarjetaId).toBeNull()
     expect(movimiento.tipoIngreso).toBe('fijo')
@@ -221,7 +241,7 @@ describe('tildarFijo / destildarFijo', () => {
         id: 'id1',
         tipo: 'gasto',
         monto: 45000,
-        categoria: 'varios',
+        categoriaId: 'varios',
         descripcion: 'Netflix',
         fecha: hoy(AHORA),
         mes: '2026-11',
@@ -347,7 +367,7 @@ describe('fijos manuales', () => {
     const r = inmutable(a, (x) =>
       agregarFijo(
         x,
-        { nombre: 'Arriendo', monto: 1200000, categoria: 'casa', desde: '2026-11' },
+        { nombre: 'Arriendo', monto: 1200000, categoriaId: 'casa', desde: '2026-11' },
         crearCtx(),
       ),
     )
@@ -356,7 +376,7 @@ describe('fijos manuales', () => {
         id: 'id1',
         nombre: 'Arriendo',
         monto: 1200000,
-        categoria: 'casa',
+        categoriaId: 'casa',
         origen: 'manual',
         deudaId: null,
         desde: '2026-11',
@@ -365,11 +385,20 @@ describe('fijos manuales', () => {
       },
     ])
     expect(() =>
-      agregarFijo(a, { nombre: '', monto: 1, categoria: 'casa', desde: '2026-11' }, crearCtx()),
+      agregarFijo(a, { nombre: '', monto: 1, categoriaId: 'casa', desde: '2026-11' }, crearCtx()),
     ).toThrow(ErrorAccion)
     expect(() =>
-      agregarFijo(a, { nombre: 'X', monto: 0, categoria: 'casa', desde: '2026-11' }, crearCtx()),
+      agregarFijo(a, { nombre: 'X', monto: 0, categoriaId: 'casa', desde: '2026-11' }, crearCtx()),
     ).toThrow(ErrorAccion)
+    expect(() =>
+      agregarFijo(a, { nombre: 'X', monto: 1, categoriaId: 'zzz', desde: '2026-11' }, crearCtx()),
+    ).toThrow('Elige una categoría válida')
+  })
+
+  it('editarFijo cambia la categoría solo a una existente', () => {
+    const a = almacenCon({ fijos: [fijo()] })
+    expect(editarFijo(a, 'f1', { categoriaId: 'casa' }).fijos[0]?.categoriaId).toBe('casa')
+    expect(() => editarFijo(a, 'f1', { categoriaId: 'zzz' })).toThrow('Elige una categoría válida')
   })
 
   it('editarFijo y terminarFijo validan; hasta no puede ser antes de desde', () => {
@@ -403,7 +432,7 @@ describe('deudas ↔ fijos', () => {
         id: 'id2',
         nombre: 'Crédito carro',
         monto: 620000,
-        categoria: 'deuda',
+        categoriaId: 'deuda',
         origen: 'deuda',
         deudaId: 'id1',
         desde: '2026-11',
@@ -464,10 +493,10 @@ describe('deudas ↔ fijos', () => {
   })
 
   it('eliminarFijo borra un fijo de deuda huérfano y deja sus pagos como gastos sueltos', () => {
-    const huerfano = fijo({ id: 'f9', origen: 'deuda', deudaId: 'no-existe', categoria: 'deuda' })
+    const huerfano = fijo({ id: 'f9', origen: 'deuda', deudaId: 'no-existe', categoriaId: 'deuda' })
     const a = almacenCon({
       fijos: [huerfano],
-      movimientos: [mov({ id: 'p1', fijoId: 'f9', deudaId: 'no-existe', categoria: 'deuda' })],
+      movimientos: [mov({ id: 'p1', fijoId: 'f9', deudaId: 'no-existe', categoriaId: 'deuda' })],
     })
     const r = inmutable(a, (x) => eliminarFijo(x, 'f9'))
     expect(r.fijos).toStrictEqual([])
@@ -523,7 +552,7 @@ describe('deudas ↔ fijos', () => {
       abonoCapital: 450000,
       deudaId: 'id1',
       fijoId: 'id2',
-      categoria: 'deuda',
+      categoriaId: 'deuda',
     })
     expect(saldoDeuda(r.deudas[0] as Deuda, r.movimientos)).toBe(10000000 - 450000)
   })
@@ -541,7 +570,7 @@ describe('deudas ↔ fijos', () => {
   })
 
   it('sincronizarFijosConDeudas quita fijos de deudas inexistentes y suelta sus movimientos', () => {
-    const huerfano = fijo({ id: 'f9', origen: 'deuda', deudaId: 'nope', categoria: 'deuda' })
+    const huerfano = fijo({ id: 'f9', origen: 'deuda', deudaId: 'nope', categoriaId: 'deuda' })
     const cuota = mov({ id: 'm1', fijoId: 'f9', deudaId: 'nope', abonoCapital: 1000 })
     const a = almacenCon({ fijos: [huerfano, fijo()], movimientos: [cuota] })
     const r = inmutable(a, (x) => sincronizarFijosConDeudas(x, crearCtx()))
@@ -581,7 +610,7 @@ describe('metas', () => {
     )
     expect(movimiento).toMatchObject({
       tipo: 'gasto',
-      categoria: 'ahorro',
+      categoriaId: 'ahorro',
       monto: 200000,
       metaId: 'meta1',
       descripcion: 'Aporte a Viaje',
@@ -654,7 +683,7 @@ describe('tarjetas', () => {
       id: 'p1',
       tipo: 'gasto',
       monto: 63000,
-      categoria: 'deuda',
+      categoriaId: 'deuda',
       descripcion: 'Pago tarjeta Visa Bancolombia — Noviembre 2026',
       fecha: '2026-11-27',
       mes: '2026-11',
@@ -709,9 +738,13 @@ describe('tarjetas', () => {
     expect(() => editarMovimiento(almacen, 'i1', { tarjetaId: null })).toThrow(ErrorAccion)
     expect(() => editarMovimiento(almacen, 'i1', { metodoPago: 'efectivo' })).toThrow(ErrorAccion)
     const r = inmutable(almacen, (x) =>
-      editarMovimiento(x, 'i1', { descripcion: 'x', categoria: 'casa' }),
+      editarMovimiento(x, 'i1', { descripcion: 'x', categoriaId: 'casa' }),
     )
-    expect(r.movimientos[0]).toMatchObject({ descripcion: 'x', categoria: 'casa', pagadoCon: 'p1' })
+    expect(r.movimientos[0]).toMatchObject({
+      descripcion: 'x',
+      categoriaId: 'casa',
+      pagadoCon: 'p1',
+    })
     expect(() => eliminarMovimiento(almacen, 'i1')).toThrow(
       'Ya está incluido en un pago de tarjeta',
     )
@@ -756,22 +789,202 @@ describe('tarjetas', () => {
   })
 })
 
-describe('presupuestos y config', () => {
-  it('fijarPresupuesto crea, actualiza en orden y 0 elimina', () => {
-    const a = almacenVacio()
-    const r1 = inmutable(a, (x) => fijarPresupuesto(x, 'varios', 500000))
-    expect(r1.presupuestos).toStrictEqual([{ categoria: 'varios', montoMensual: 500000 }])
-    const r2 = fijarPresupuesto(fijarPresupuesto(r1, 'deuda', 900000), 'casa', 100000)
-    expect(r2.presupuestos.map((p) => p.categoria)).toStrictEqual(['varios', 'casa', 'deuda'])
-    const r3 = inmutable(r2, (x) => fijarPresupuesto(x, 'varios', 0))
-    expect(r3.presupuestos.map((p) => p.categoria)).toStrictEqual(['casa', 'deuda'])
+describe('categorías', () => {
+  const datosComida: DatosCategoria = {
+    nombre: 'Comida',
+    icono: 'utensils',
+    color: 'durazno',
+    presupuesto: 700000,
+    avisos: [80, 100],
+  }
+
+  const comida: Categoria = {
+    id: 'comida',
+    ...datosComida,
+    sistema: null,
+    orden: 2,
+  }
+
+  // Varios 0, Casa 1, Comida 2, Ahorro 3, Deuda 4.
+  function conComida(p: Partial<Almacen> = {}): Almacen {
+    const base = almacenVacio().categorias.map((c) =>
+      c.sistema === 'ahorro' || c.sistema === 'deuda' ? { ...c, orden: c.orden + 1 } : c,
+    )
+    return almacenCon({ categorias: [...base, comida], ...p })
+  }
+
+  const datosDe = (c: Categoria): DatosCategoria => ({
+    nombre: c.nombre,
+    icono: c.icono,
+    color: c.color,
+    presupuesto: c.presupuesto,
+    avisos: c.avisos,
   })
 
-  it('fijarPresupuesto rechaza ahorro y montos negativos o con decimales', () => {
+  const ordenes = (a: Almacen): Record<string, number> =>
+    Object.fromEntries(a.categorias.map((c) => [c.id, c.orden]))
+
+  it('agregarCategoria la inserta antes de ahorro y deuda, que pasan a 3 y 4', () => {
     const a = almacenVacio()
-    expect(() => fijarPresupuesto(a, 'ahorro' as CategoriaPresupuesto, 1)).toThrow(ErrorAccion)
-    expect(() => fijarPresupuesto(a, 'varios', -1)).toThrow(ErrorAccion)
-    expect(() => fijarPresupuesto(a, 'varios', 1.5)).toThrow(ErrorAccion)
+    const r = inmutable(a, (x) => agregarCategoria(x, { ...datosComida, nombre: '  Comida ' }))
+    expect(r.categorias).toHaveLength(5)
+    const nueva = r.categorias.find((c) => c.nombre === 'Comida')
+    expect(nueva).toMatchObject({
+      icono: 'utensils',
+      color: 'durazno',
+      presupuesto: 700000,
+      avisos: [80, 100],
+      sistema: null,
+      orden: 2,
+    })
+    expect(typeof nueva?.id).toBe('string')
+    expect(['varios', 'casa', 'ahorro', 'deuda']).not.toContain(nueva?.id)
+    expect(ordenes(r)).toMatchObject({ varios: 0, casa: 1, ahorro: 3, deuda: 4 })
+  })
+
+  it('agregarCategoria normaliza los avisos y genera ids distintos', () => {
+    const r1 = agregarCategoria(almacenVacio(), { ...datosComida, avisos: [100, 80, 80] })
+    const r2 = agregarCategoria(r1, { ...datosComida, nombre: 'Salidas' })
+    const nuevas = r2.categorias.filter((c) => c.sistema === null && c.id !== 'casa')
+    expect(nuevas[0]?.avisos).toStrictEqual([80, 100])
+    expect(new Set(nuevas.map((c) => c.id)).size).toBe(2)
+    expect(ordenes(r2)).toMatchObject({ ahorro: 4, deuda: 5 })
+  })
+
+  it('agregarCategoria rechaza un nombre repetido sin distinguir mayúsculas y datos inválidos', () => {
+    const a = conComida()
+    expect(() => agregarCategoria(a, { ...datosComida, nombre: ' comida' })).toThrow(
+      new ErrorAccion('Ya hay una categoría con ese nombre'),
+    )
+    expect(() => agregarCategoria(a, { ...datosComida, nombre: 'Otra', icono: 'nope' })).toThrow(
+      ErrorAccion,
+    )
+    expect(() => agregarCategoria(a, { ...datosComida, nombre: 'Otra', presupuesto: 1.5 })).toThrow(
+      ErrorAccion,
+    )
+  })
+
+  it('editarCategoria cambia los datos sin tocar id, sistema ni orden', () => {
+    const a = conComida()
+    const r = inmutable(a, (x) =>
+      editarCategoria(x, 'comida', { ...datosComida, nombre: 'Mercado', avisos: [100, 50] }),
+    )
+    expect(r.categorias.find((c) => c.id === 'comida')).toStrictEqual({
+      ...comida,
+      nombre: 'Mercado',
+      avisos: [50, 100],
+    })
+    expect(() => editarCategoria(a, 'nope', datosComida)).toThrow(
+      new ErrorAccion('Esa categoría no existe'),
+    )
+    expect(() => editarCategoria(a, 'casa', datosComida)).toThrow(
+      'Ya hay una categoría con ese nombre',
+    )
+  })
+
+  it('editarCategoria rechaza presupuesto en ahorro', () => {
+    const a = almacenVacio()
+    const ahorro = a.categorias.find((c) => c.id === 'ahorro') as Categoria
+    expect(() => editarCategoria(a, 'ahorro', { ...datosDe(ahorro), presupuesto: 100 })).toThrow(
+      new ErrorAccion('El ahorro no lleva presupuesto'),
+    )
+    const r = editarCategoria(a, 'ahorro', { ...datosDe(ahorro), nombre: 'Guardado' })
+    expect(r.categorias.find((c) => c.id === 'ahorro')).toMatchObject({
+      nombre: 'Guardado',
+      sistema: 'ahorro',
+    })
+  })
+
+  it('editarCategoria con presupuesto null limpia sus avisosDisparados en todos los meses', () => {
+    const a = conComida({
+      avisosDisparados: {
+        '2026-10': { comida: [80] },
+        '2026-11': { comida: [80, 100], casa: [80] },
+      },
+    })
+    const r = inmutable(a, (x) =>
+      editarCategoria(x, 'comida', { ...datosComida, presupuesto: null }),
+    )
+    expect(r.categorias.find((c) => c.id === 'comida')?.presupuesto).toBeNull()
+    expect(r.avisosDisparados).toStrictEqual({ '2026-11': { casa: [80] } })
+  })
+
+  it('editarCategoria con presupuesto conserva sus avisosDisparados', () => {
+    const a = conComida({ avisosDisparados: { '2026-11': { comida: [80] } } })
+    const r = editarCategoria(a, 'comida', { ...datosComida, presupuesto: 800000 })
+    expect(r.avisosDisparados).toStrictEqual({ '2026-11': { comida: [80] } })
+  })
+
+  it('eliminarCategoria pasa sus movimientos y fijos a Varios y devuelve cuántos movió', () => {
+    const a = conComida({
+      movimientos: [
+        mov({ id: 'a', categoriaId: 'comida', mes: '2026-10', fecha: '2026-10-05' }),
+        mov({ id: 'b', categoriaId: 'comida', mes: '2026-11' }),
+        mov({ id: 'c', categoriaId: 'comida', mes: '2026-11' }),
+        mov({ id: 'd', categoriaId: 'casa' }),
+      ],
+      fijos: [fijo({ id: 'f1', categoriaId: 'comida' }), fijo({ id: 'f2', categoriaId: 'casa' })],
+      avisosDisparados: {
+        '2026-10': { comida: [80] },
+        '2026-11': { comida: [80, 100], casa: [80] },
+      },
+    })
+    expect(contarUsoCategoria(a, 'comida')).toStrictEqual({ movimientos: 3, fijos: 1 })
+    const { almacen, movidos } = inmutable(a, (x) => eliminarCategoria(x, 'comida'))
+    expect(movidos).toStrictEqual({ movimientos: 3, fijos: 1 })
+    expect(almacen.movimientos.map((m) => [m.id, m.categoriaId])).toStrictEqual([
+      ['a', 'varios'],
+      ['b', 'varios'],
+      ['c', 'varios'],
+      ['d', 'casa'],
+    ])
+    expect(almacen.fijos.map((f) => [f.id, f.categoriaId])).toStrictEqual([
+      ['f1', 'varios'],
+      ['f2', 'casa'],
+    ])
+    expect(almacen.categorias.some((c) => c.id === 'comida')).toBe(false)
+    expect(almacen.avisosDisparados).toStrictEqual({ '2026-11': { casa: [80] } })
+    expect(ordenes(almacen)).toStrictEqual({ varios: 0, casa: 1, ahorro: 2, deuda: 3 })
+  })
+
+  it('eliminarCategoria rechaza las de sistema, varios y las inexistentes', () => {
+    const a = conComida()
+    for (const id of ['deuda', 'ahorro', 'varios']) {
+      expect(() => eliminarCategoria(a, id)).toThrow(
+        new ErrorAccion('Esa categoría no se puede eliminar'),
+      )
+    }
+    expect(() => eliminarCategoria(a, 'nope')).toThrow(new ErrorAccion('Esa categoría no existe'))
+  })
+
+  it('contarUsoCategoria cuenta 0 si nada la usa', () => {
+    expect(contarUsoCategoria(conComida(), 'comida')).toStrictEqual({ movimientos: 0, fijos: 0 })
+  })
+
+  it('reordenarCategorias sigue los ids dados y deja ahorro y deuda al final', () => {
+    const a = conComida()
+    const r = inmutable(a, (x) => reordenarCategorias(x, ['comida', 'varios', 'casa']))
+    expect(ordenes(r)).toStrictEqual({ comida: 0, varios: 1, casa: 2, ahorro: 3, deuda: 4 })
+    const malos = [
+      ['comida', 'varios'],
+      ['comida', 'varios', 'casa', 'ahorro'],
+      ['comida', 'varios', 'varios'],
+      ['comida', 'varios', 'zzz'],
+    ]
+    for (const ids of malos) {
+      expect(() => reordenarCategorias(a, ids)).toThrow(
+        new ErrorAccion('Orden de categorías inválido'),
+      )
+    }
+  })
+})
+
+describe('config', () => {
+  it('fijarAvisosPorDefecto normaliza; un arreglo vacío quita los avisos por defecto', () => {
+    const a = almacenVacio()
+    const r = inmutable(a, (x) => fijarAvisosPorDefecto(x, [100, 50, 50]))
+    expect(r.config.avisosPorDefecto).toStrictEqual([50, 100])
+    expect(fijarAvisosPorDefecto(a, []).config.avisosPorDefecto).toStrictEqual([])
   })
 
   it('actualizarConfig fusiona superficialmente', () => {
