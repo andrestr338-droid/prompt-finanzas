@@ -9,12 +9,12 @@ import {
   Fila,
 } from '../../components/ui'
 import type { DatosMovimiento } from '../../lib/acciones'
-import { CATEGORIAS_ELEGIBLES, ETIQUETA_CATEGORIA } from '../../lib/categorias'
+import { categoriasElegibles } from '../../lib/categorias'
 import { formatCOP } from '../../lib/dinero'
 import { nombreMes, ultimosMeses } from '../../lib/fechas'
 import type { Mes } from '../../lib/fechas'
 import {
-  ICONO_CATEGORIA,
+  iconoCategoria,
   ArrowLeftRight,
   Banknote,
   ChevronDown,
@@ -24,6 +24,7 @@ import {
   Trash2,
 } from '../../lib/iconos'
 import type { Tarjeta } from '../../lib/tipos'
+import { useAlmacen } from '../../store/almacen'
 import { aDatos, esError, useFormularioMovimiento, type Form } from './useFormularioMovimiento'
 
 interface FormularioMovimientoProps {
@@ -59,7 +60,8 @@ export default function FormularioMovimiento({
   const { form, cambiar, alternarMes, cambiarFecha, elegirMes } = useFormularioMovimiento(inicial)
   const [detalles, setDetalles] = useState(modo === 'editar')
   const esGasto = form.tipo === 'gasto'
-  const resultado = aDatos(form, tarjetasValidas)
+  const categorias = useAlmacen((s) => s.categorias)
+  const resultado = aDatos(form, tarjetasValidas, categorias)
 
   // Últimos 24 meses, el más reciente primero; incluye el mes del movimiento si queda fuera.
   const meses = ultimosMeses(mesActual, 24).reverse()
@@ -125,14 +127,14 @@ export default function FormularioMovimiento({
 
       {esGasto ? (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Categoría">
-          {CATEGORIAS_ELEGIBLES.map((c) => (
+          {categoriasElegibles(categorias).map((c) => (
             <Chip
-              key={c}
-              icono={ICONO_CATEGORIA[c]}
-              seleccionado={form.categoria === c}
-              onClick={() => cambiar({ categoria: c })}
+              key={c.id}
+              icono={iconoCategoria(c.icono)}
+              seleccionado={form.categoriaId === c.id}
+              onClick={() => cambiar({ categoriaId: c.id })}
             >
-              {ETIQUETA_CATEGORIA[c]}
+              {c.nombre}
             </Chip>
           ))}
         </div>
