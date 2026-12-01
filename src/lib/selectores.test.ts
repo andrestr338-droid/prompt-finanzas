@@ -424,3 +424,27 @@ describe('datosGrafica', () => {
     expect(JSON.stringify(cs)).toBe(copia)
   })
 })
+
+describe('datosGrafica con presupuestadas que llenan el tope', () => {
+  const ocho = Array.from({ length: 8 }, (_, i) => cat(`p${i}`, i, 100000))
+  it('8 presupuestadas + 2 sin presupuesto: 9 columnas, Otras suma todo', () => {
+    const cs = [...ocho, cat('x', 8, null), cat('y', 9, null)]
+    const cols = datosGrafica(
+      cs,
+      { x: 50000, y: 30000 },
+      { incluirSinPresupuesto: true, maxColumnas: 8 },
+    )
+    expect(cols).toHaveLength(9)
+    expect(cols[8]).toMatchObject({
+      categoria: null,
+      etiqueta: 'Otras',
+      gastado: 80000,
+      tocable: false,
+      alturaAgua: 1,
+    })
+  })
+  it('8 presupuestadas sin gasto sin presupuesto: 8 columnas', () => {
+    const cols = datosGrafica(ocho, {}, { incluirSinPresupuesto: true, maxColumnas: 8 })
+    expect(cols).toHaveLength(8)
+  })
+})

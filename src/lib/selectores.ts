@@ -142,11 +142,11 @@ export function datosGrafica(
   if (columnasCon.length + sin.length <= maxColumnas) {
     return [...columnasCon, ...sin.map(columnaSin)]
   }
-  // Las presupuestadas nunca se agrupan: si ya llenan el tope, no hay lugar para "Otras".
-  if (columnasCon.length >= maxColumnas) return columnasCon
+  // Las presupuestadas nunca se agrupan; si ya llenan el tope, todo lo sin presupuesto va a "Otras" (+1 columna).
+  if (sin.length === 0) return columnasCon
 
   // Se conservan las de mayor gasto y el resto se junta en una columna "Otras" al final.
-  const caben = maxColumnas - columnasCon.length - 1
+  const caben = Math.max(0, maxColumnas - columnasCon.length - 1)
   const porGasto = [...sin].sort(
     (a, b) => (gastado[b.id] ?? 0) - (gastado[a.id] ?? 0) || a.orden - b.orden,
   )
