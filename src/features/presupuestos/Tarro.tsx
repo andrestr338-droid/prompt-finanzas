@@ -36,7 +36,7 @@ export default function Tarro({ alturaTarro, alturaAgua, excedido, sinPresupuest
         className={`absolute bottom-0 left-0 right-0 transition-[height] duration-[400ms] ${agua}`}
         style={{ height: `${alturaAgua * 100}%` }}
       >
-        {!sinPresupuesto && (
+        {!sinPresupuesto && alturaAgua > 0 && (
           <>
             <Ola
               className={`ola absolute left-0 top-[-9px] h-3 w-[200%] ${excedido ? 'text-agua-alert' : 'text-agua'}`}

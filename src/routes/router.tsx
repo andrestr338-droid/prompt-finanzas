@@ -10,7 +10,6 @@ import HojaDeuda from '../features/deudas/HojaDeuda'
 import HojaMeta from '../features/metas/HojaMeta'
 import HojaAportar from '../features/metas/HojaAportar'
 import HojaTarjetas from '../features/ajustes/HojaTarjetas'
-import MuestraGrafica from '../features/presupuestos/MuestraGrafica'
 
 const Inicio = lazy(() => import('../features/inicio/Inicio'))
 const Gastos = lazy(() => import('../features/gastos/Gastos'))
@@ -85,7 +84,14 @@ export const router = createBrowserRouter([
       },
       { path: 'mas', element: pagina(Mas), children: hojasComunes() },
       // Solo en desarrollo: banco visual de la gráfica de presupuestos.
-      ...(import.meta.env.DEV ? [{ path: '_grafica', element: <MuestraGrafica /> }] : []),
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: '_grafica',
+              element: pagina(lazy(() => import('../features/presupuestos/MuestraGrafica'))),
+            },
+          ]
+        : []),
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

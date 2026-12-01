@@ -10,25 +10,26 @@ export interface ColumnaPlanaProps {
   excedido: boolean
   alerta: boolean // pct >= 80: el porcentaje va en rojo (spec §5.6)
   sinPresupuesto: boolean
-  compacta?: boolean
+  compacta?: boolean // sin efecto propio: la gráfica ya no pasa `pct` en compacta
   icono: string
   monto: string
   pct?: string
 }
 
 // Tailwind no arma `bg-cat-${color}` en tiempo de ejecución: clases literales por color.
-const COLOR: Record<ColorCategoria, string> = {
-  gris: 'bg-cat-gris text-cat-gris-ink',
-  amarillo: 'bg-cat-amarillo text-cat-amarillo-ink',
-  durazno: 'bg-cat-durazno text-cat-durazno-ink',
-  rosa: 'bg-cat-rosa text-cat-rosa-ink',
-  menta: 'bg-cat-menta text-cat-menta-ink',
-  azul: 'bg-cat-azul text-cat-azul-ink',
-  cian: 'bg-cat-cian text-cat-cian-ink',
+const COLOR: Record<ColorCategoria, { fondo: string; tinta: string }> = {
+  gris: { fondo: 'bg-cat-gris', tinta: 'text-cat-gris-ink' },
+  amarillo: { fondo: 'bg-cat-amarillo', tinta: 'text-cat-amarillo-ink' },
+  durazno: { fondo: 'bg-cat-durazno', tinta: 'text-cat-durazno-ink' },
+  rosa: { fondo: 'bg-cat-rosa', tinta: 'text-cat-rosa-ink' },
+  menta: { fondo: 'bg-cat-menta', tinta: 'text-cat-menta-ink' },
+  azul: { fondo: 'bg-cat-azul', tinta: 'text-cat-azul-ink' },
+  cian: { fondo: 'bg-cat-cian', tinta: 'text-cat-cian-ink' },
 }
 
 // Columna plana (tema claro): relleno del color de la categoría sobre el contorno punteado
-// del presupuesto; si se pasa, sobresale del contorno (hasta 1,15×).
+// del presupuesto; si se pasa, sobresale del contorno (hasta 1,15×). Alturas proporcionales;
+// el caption va anclado abajo, encima del relleno (si el relleno es bajo, queda sobre el contorno).
 export default function ColumnaPlana({
   color,
   alturaTarro,
@@ -37,7 +38,6 @@ export default function ColumnaPlana({
   excedido,
   alerta,
   sinPresupuesto,
-  compacta = false,
   icono,
   monto,
   pct,
@@ -45,10 +45,7 @@ export default function ColumnaPlana({
   const proporcion = sinPresupuesto ? 1 : excedido ? Math.min(1.15, factorExceso) : alturaAgua
   // Nunca más alto que el área de la gráfica (la categoría con el mayor presupuesto puede pasarse).
   const altura = Math.min(1, proporcion * alturaTarro)
-  // Alto mínimo para que icono, monto y porcentaje quepan dentro del relleno; el contorno
-  // sube al mismo mínimo para que el relleno no lo supere salvo si se excede.
-  const minimo = compacta ? 60 : 84
-  const minimoClase = compacta ? 'min-h-[60px]' : 'min-h-[84px]'
+  const { fondo, tinta } = COLOR[color]
 
   return (
     <div className="relative flex h-full w-full items-end">
@@ -56,18 +53,20 @@ export default function ColumnaPlana({
         <div
           aria-hidden="true"
           className="absolute bottom-0 left-0 right-0 rounded-lg2 border-[1.5px] border-dashed border-text-3"
-          style={{ height: `max(${alturaTarro * 100}%, ${minimo}px)` }}
+          style={{ height: `${alturaTarro * 100}%` }}
         />
       )}
       <div
-        className={`relative flex w-full flex-col items-center justify-end rounded-lg2 pb-3.5 transition-[height] duration-[400ms] ${minimoClase} ${COLOR[color]}`}
-        style={{ height: `max(${altura * 100}%, ${minimo}px)` }}
-      >
+        aria-hidden="true"
+        className={`relative w-full rounded-lg2 transition-[height] duration-[400ms] ${fondo}`}
+        style={{ height: `${altura * 100}%` }}
+      />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center pb-3.5">
         {createElement(iconoCategoria(icono), {
           size: 20,
           strokeWidth: 1.75,
           'aria-hidden': true,
-          className: 'mb-1.5 shrink-0',
+          className: `mb-1.5 shrink-0 ${tinta}`,
         })}
         <span className="text-[13px] font-bold tabular-nums text-text">{monto}</span>
         {pct !== undefined && (
