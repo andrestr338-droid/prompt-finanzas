@@ -135,6 +135,7 @@ export {
   Settings,
   Check,
   TriangleAlert,
+  Tags,
   Download,
   Upload,
   Share,

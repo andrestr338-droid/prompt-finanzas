@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { esMontoValido, formatCOP, formatCOPCorto, formatCOPInput, formatCorto, parseCOP } from './dinero'
+import { esMontoValido, formatCOP, sinSigno, formatCOPCorto, formatCOPInput, formatCorto, parseCOP } from './dinero'
 
 describe('dinero', () => {
   it('formatea miles con punto y espacio tras el signo', () =>
@@ -37,5 +37,10 @@ describe('dinero', () => {
     expect(formatCorto(1_000_000)).toBe('1M')
     expect(formatCorto(950)).toBe('950')
     expect(formatCorto(0)).toBe('0')
+  })
+  it('sinSigno quita el símbolo y el signo', () => {
+    expect(sinSigno(1284500)).toBe('1.284.500')
+    expect(sinSigno(-5000)).toBe('5.000')
+    expect(sinSigno(0)).toBe('0')
   })
 })
