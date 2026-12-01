@@ -3,12 +3,17 @@ import { Link } from 'react-router'
 import { Confirmar } from '../../components/ui'
 import { formatCOP } from '../../lib/dinero'
 import { formatFechaCorta, type Mes } from '../../lib/fechas'
-import { Check, ICONO_CATEGORIA } from '../../lib/iconos'
+import { categoriaPorId, nombreCategoria } from '../../lib/categorias'
+import { Check } from '../../lib/iconos'
 import { pagoDe } from '../../lib/selectores'
 import type { Fijo } from '../../lib/tipos'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
+import IconoCategoria from '../categorias/IconoCategoria'
+
+// Si la categoría ya no existe, se muestra como Varios.
+const SIN_CATEGORIA = { icono: 'receipt', color: 'gris' } as const
 
 interface FilaFijoProps {
   fijo: Fijo
@@ -20,11 +25,13 @@ interface FilaFijoProps {
 function FilaFijo({ fijo, mes, pagado, deudaExiste }: FilaFijoProps) {
   const { conMes } = useMes()
   const [confirmando, setConfirmando] = useState(false)
-  const Icono = ICONO_CATEGORIA[fijo.categoria]
+  const categorias = useAlmacen((s) => s.categorias)
+  const categoria = categoriaPorId(categorias, fijo.categoriaId) ?? SIN_CATEGORIA
   const pago = pagoDe(fijo, mes)
 
   const partes: string[] = []
   if (fijo.origen === 'deuda') partes.push(deudaExiste ? 'Cuota de deuda' : 'Deuda eliminada')
+  else partes.push(nombreCategoria(categorias, fijo.categoriaId))
   if (pagado && pago) partes.push(`Pagado el ${formatFechaCorta(pago.fecha)}`)
 
   const destildar = () => {
@@ -68,9 +75,7 @@ function FilaFijo({ fijo, mes, pagado, deudaExiste }: FilaFijoProps) {
         to={conMes(`/fijos/${fijo.id}`)}
         className="flex min-h-[56px] min-w-0 flex-1 items-center gap-3 py-2 transition duration-150 active:scale-[0.97]"
       >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-card-2 text-text">
-          <Icono size={20} strokeWidth={1.75} />
-        </span>
+        <IconoCategoria categoria={categoria} />
         <span className="min-w-0 flex-1">
           <span
             className={`block truncate text-base font-medium ${

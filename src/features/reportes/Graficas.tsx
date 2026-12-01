@@ -12,11 +12,11 @@ import {
   YAxis,
 } from 'recharts'
 import { Tarjeta } from '../../components/ui'
-import { ETIQUETA_CATEGORIA } from '../../lib/categorias'
 import { formatCOP, formatCOPCorto } from '../../lib/dinero'
 import { nombreMes, ultimosMeses, type Mes } from '../../lib/fechas'
 import { gastadoPorCategoria, totalesMes } from '../../lib/selectores'
-import type { Almacen, CategoriaGasto } from '../../lib/tipos'
+import type { Almacen } from '../../lib/tipos'
+import { useTemaEfectivo } from '../../lib/useTema'
 import { useColoresGrafica } from './useColoresGrafica'
 
 interface GraficasProps {
@@ -71,14 +71,21 @@ export default function Graficas({ mes, almacen }: GraficasProps) {
   )
 
   const categorias = useMemo(() => {
-    const g = gastadoPorCategoria(almacen.movimientos, mes)
-    return (Object.keys(g) as CategoriaGasto[])
-      .filter((c) => g[c] > 0)
-      .map((c) => ({ nombre: ETIQUETA_CATEGORIA[c], valor: g[c] }))
+    const g = gastadoPorCategoria(almacen.movimientos, mes, almacen.categorias)
+    return almacen.categorias
+      .filter((c) => (g[c.id] ?? 0) > 0)
+      .map((c) => ({ id: c.id, nombre: c.nombre, color: c.color, valor: g[c.id] ?? 0 }))
       .sort((a, b) => b.valor - a.valor)
-  }, [almacen.movimientos, mes])
+  }, [almacen.movimientos, almacen.categorias, mes])
 
-  const tonos = [colores.neon, colores.texto2, colores.texto3, colores.linea]
+  // Claro: el color de cada categoría (referencia a su token). Oscuro: escala de 4 tonos por
+  // rango; el cuarto y siguientes son --text-3 a media opacidad (--line casi no se veía).
+  const claro = useTemaEfectivo() === 'claro'
+  const tonos = [colores.neon, colores.texto2, colores.texto3]
+  const relleno = (color: string, i: number): { fill: string; fillOpacity: number } =>
+    claro
+      ? { fill: `var(--cat-${color}-bg)`, fillOpacity: 1 }
+      : { fill: tonos[i] ?? colores.texto3, fillOpacity: i < tonos.length ? 1 : 0.5 }
 
   return (
     <div className="flex flex-col gap-3">
@@ -133,7 +140,7 @@ export default function Graficas({ mes, almacen }: GraficasProps) {
         {categorias.length === 0 ? (
           <p className="text-sm text-text-3">Sin gastos este mes</p>
         ) : (
-          <ResponsiveContainer width="100%" height={140}>
+          <ResponsiveContainer width="100%" height={Math.max(140, categorias.length * 24)}>
             <BarChart
               data={categorias}
               layout="vertical"
@@ -152,7 +159,7 @@ export default function Graficas({ mes, almacen }: GraficasProps) {
               <Tooltip content={<TooltipGrafica />} cursor={{ fill: colores.card2 }} />
               <Bar dataKey="valor" name="valor" radius={[0, 4, 4, 0]}>
                 {categorias.map((c, i) => (
-                  <Cell key={c.nombre} fill={tonos[i] ?? colores.texto3} />
+                  <Cell key={c.id} {...relleno(c.color, i)} />
                 ))}
               </Bar>
             </BarChart>

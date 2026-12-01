@@ -11,7 +11,7 @@ import FilaFijo from './FilaFijo'
 const micro = 'text-xs font-medium uppercase tracking-wide text-text-3'
 
 export default function Fijos() {
-  const { mes, mesActual, irA, conMes } = useMes()
+  const { mes, conMes } = useMes()
   const navigate = useNavigate()
   const fijos = useAlmacen((s) => s.fijos)
   const deudas = useAlmacen((s) => s.deudas)

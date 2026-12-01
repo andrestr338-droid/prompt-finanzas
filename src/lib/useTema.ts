@@ -9,7 +9,8 @@ function sistemaClaro(): boolean {
   return window.matchMedia(CONSULTA).matches
 }
 
-export function useTema(): TemaEfectivo {
+// Solo lectura: el tema efectivo (config + preferencia del sistema), sin tocar el documento.
+export function useTemaEfectivo(): TemaEfectivo {
   const tema = useAlmacen((s) => s.config.tema)
   const [prefiereClaro, setPrefiereClaro] = useState(sistemaClaro)
 
@@ -21,7 +22,12 @@ export function useTema(): TemaEfectivo {
     return () => mq.removeEventListener('change', alCambiar)
   }, [])
 
-  const efectivo = temaEfectivo(tema, prefiereClaro)
+  return temaEfectivo(tema, prefiereClaro)
+}
+
+// Lee y además aplica el tema al documento. Se usa una sola vez (AplicarTema).
+export function useTema(): TemaEfectivo {
+  const efectivo = useTemaEfectivo()
 
   useEffect(() => {
     if (typeof document === 'undefined') return
