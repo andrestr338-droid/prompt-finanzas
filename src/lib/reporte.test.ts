@@ -122,10 +122,10 @@ describe('generarReporte', () => {
     expect(r.servicioDeuda).toBe(420_000)
   })
 
-  it('comprasTarjeta: Σ gastosPorCategoria − comprasTarjeta === gastos', () => {
+  it('comprasTarjeta: Σ gastosPorCategoria − comprasTarjeta + pagosTarjeta === gastos', () => {
     expect(r.comprasTarjeta).toBe(120_000)
     const sumaCats = Object.values(r.gastosPorCategoria).reduce((s, v) => s + v, 0)
-    expect(sumaCats - r.comprasTarjeta).toBe(r.gastos)
+    expect(sumaCats - r.comprasTarjeta + r.pagosTarjeta).toBe(r.gastos)
   })
 
   it('cuota tildada de 450.000 con cuotasDeudaMes 482.000: pendiente 32.000, sin doble conteo', () => {
@@ -238,5 +238,42 @@ describe('generarTextoReporte', () => {
     const t = generarTextoReporte({ ...r, tarjetaPendiente: 0, presupuestoVsReal: [] })
     expect(t).not.toContain('TARJETAS PENDIENTES')
     expect(t).not.toContain('PRESUPUESTOS')
+  })
+})
+
+describe('pagos de tarjeta en el reporte (v2.1.1)', () => {
+  const a = almacenVacio()
+  a.tarjetas = [{ id: 't1', nombre: 'Visa' }]
+  a.movimientos = [
+    mov({ monto: 20_000 }),
+    mov({ monto: 100_000, metodoPago: 'tc', tarjetaId: 't1', pagadoCon: 'pago1' }),
+    mov({ monto: 50_000, metodoPago: 'tc', tarjetaId: 't1' }),
+    mov({
+      id: 'pago1',
+      monto: 100_000,
+      categoriaId: 'deuda',
+      tarjetaId: 't1',
+      liquidaTarjeta: '2026-11',
+    }),
+  ]
+  const r = generarReporte(a, '2026-11')
+
+  it('el pago no cuenta en Deuda y va aparte en pagosTarjeta', () => {
+    expect(r.gastosPorCategoria.varios).toBe(170_000)
+    expect(r.gastosPorCategoria.deuda).toBe(0)
+    expect(r.pagosTarjeta).toBe(100_000)
+    expect(r.gastos).toBe(120_000)
+  })
+
+  it('cuadra: Σ categorías − compras con tarjeta + pagos de tarjeta === gastos (caja)', () => {
+    const sumaCats = Object.values(r.gastosPorCategoria).reduce((s, v) => s + v, 0)
+    expect(r.comprasTarjeta).toBe(150_000)
+    expect(sumaCats - r.comprasTarjeta + r.pagosTarjeta).toBe(r.gastos)
+  })
+
+  it('el texto lleva la línea "Pagos de tarjeta" y el total pagado en deuda sin ambigüedad', () => {
+    const texto = generarTextoReporte(r)
+    expect(texto).toMatch(/Pagos de tarjeta\s+\$ 100\.000/)
+    expect(texto).toMatch(/TOTAL PAGADO EN DEUDA\s+\$ 100\.000\s+\(cuotas y pagos de tarjeta\)/)
   })
 })

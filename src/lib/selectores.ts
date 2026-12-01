@@ -25,7 +25,8 @@ export function totalesMes(
   return { ingresos, gastos, saldo: ingresos - gastos }
 }
 
-// Para presupuestos: SÍ incluye items de tarjeta. Una clave por categoría; ids desconocidos se ignoran.
+// Para presupuestos: SÍ incluye items de tarjeta (pendientes o pagados) y excluye los pagos de
+// tarjeta (`liquidaTarjeta`), que solo mueven la plata. Una clave por categoría; ids desconocidos se ignoran.
 export function gastadoPorCategoria(
   movs: Movimiento[],
   mes: Mes,
@@ -36,6 +37,28 @@ export function gastadoPorCategoria(
   for (const m of movimientosDelMes(movs, mes)) {
     if (
       m.tipo === 'gasto' &&
+      m.liquidaTarjeta === null &&
+      m.categoriaId !== null &&
+      Object.prototype.hasOwnProperty.call(total, m.categoriaId)
+    ) {
+      total[m.categoriaId] = (total[m.categoriaId] ?? 0) + m.monto
+    }
+  }
+  return total
+}
+
+// Compras con tarjeta aún sin pagar (`pagadoCon === null`) del mes, por categoría.
+export function pendienteTarjetaPorCategoria(
+  movs: Movimiento[],
+  mes: Mes,
+  categorias: Categoria[],
+): Record<string, number> {
+  const total: Record<string, number> = {}
+  for (const c of categorias) total[c.id] = 0
+  for (const m of movimientosDelMes(movs, mes)) {
+    if (
+      esItemTarjeta(m) &&
+      m.pagadoCon === null &&
       m.categoriaId !== null &&
       Object.prototype.hasOwnProperty.call(total, m.categoriaId)
     ) {
@@ -81,6 +104,9 @@ export interface ColumnaGrafica {
   etiqueta: string
   icono: string
   gastado: number
+  // Parte de `gastado` en compras con tarjeta sin pagar; `alturaPendiente` es su fracción del agua.
+  pendiente: number
+  alturaPendiente: number
   presupuesto: number | null
   pct: number
   alturaTarro: number
@@ -92,13 +118,21 @@ export interface ColumnaGrafica {
 
 const redondear2 = (n: number): number => Math.round(n * 100) / 100
 
+const fraccionPendiente = (pendiente: number, gastado: number): number =>
+  gastado > 0 ? redondear2(Math.min(1, pendiente / gastado)) : 0
+
 // Columnas de la gráfica de tarros: presupuestadas primero, luego (opcional) las que solo gastaron.
 export function datosGrafica(
   categorias: Categoria[],
   gastado: Record<string, number>,
-  opciones: { incluirSinPresupuesto: boolean; maxColumnas?: number },
+  opciones: {
+    incluirSinPresupuesto: boolean
+    maxColumnas?: number
+    pendiente?: Record<string, number>
+  },
 ): ColumnaGrafica[] {
   const maxColumnas = opciones.maxColumnas ?? 8
+  const pendienteDe = opciones.pendiente ?? {}
   const ordenadas = [...categorias].sort((a, b) => a.orden - b.orden)
   const tienePresupuesto = (c: Categoria): boolean => c.presupuesto !== null && c.presupuesto > 0
   const con = ordenadas.filter(tienePresupuesto)
@@ -112,6 +146,7 @@ export function datosGrafica(
 
   const columnasCon: ColumnaGrafica[] = con.map((c) => {
     const g = gastado[c.id] ?? 0
+    const p = pendienteDe[c.id] ?? 0
     const presupuesto = c.presupuesto ?? 0
     const e = estadoCategoria(c, g)
     return {
@@ -119,6 +154,8 @@ export function datosGrafica(
       etiqueta: c.nombre,
       icono: c.icono,
       gastado: g,
+      pendiente: p,
+      alturaPendiente: fraccionPendiente(p, g),
       presupuesto,
       pct: e.pct,
       alturaTarro: redondear2(Math.max(0.4, presupuesto / maxValor)),
@@ -130,11 +167,14 @@ export function datosGrafica(
   })
   const columnaSin = (c: Categoria): ColumnaGrafica => {
     const g = gastado[c.id] ?? 0
+    const p = pendienteDe[c.id] ?? 0
     return {
       categoria: c,
       etiqueta: c.nombre,
       icono: c.icono,
       gastado: g,
+      pendiente: p,
+      alturaPendiente: fraccionPendiente(p, g),
       presupuesto: null,
       pct: 0,
       alturaTarro: redondear2(Math.max(0.25, g / maxValor)),
@@ -157,12 +197,16 @@ export function datosGrafica(
     (a, b) => (gastado[b.id] ?? 0) - (gastado[a.id] ?? 0) || a.orden - b.orden,
   )
   const quedan = new Set(porGasto.slice(0, caben).map((c) => c.id))
-  const suma = porGasto.slice(caben).reduce((s, c) => s + (gastado[c.id] ?? 0), 0)
+  const agrupadas = porGasto.slice(caben)
+  const suma = agrupadas.reduce((s, c) => s + (gastado[c.id] ?? 0), 0)
+  const pendienteOtras = agrupadas.reduce((s, c) => s + (pendienteDe[c.id] ?? 0), 0)
   const otras: ColumnaGrafica = {
     categoria: null,
     etiqueta: 'Otras',
     icono: 'receipt',
     gastado: suma,
+    pendiente: pendienteOtras,
+    alturaPendiente: fraccionPendiente(pendienteOtras, suma),
     presupuesto: null,
     pct: 0,
     alturaTarro: redondear2(Math.min(1, Math.max(0.25, suma / maxValor))),
@@ -172,6 +216,11 @@ export function datosGrafica(
     tocable: false,
   }
   return [...columnasCon, ...sin.filter((c) => quedan.has(c.id)).map(columnaSin), otras]
+}
+
+// Total de compras con tarjeta sin pagar en las columnas visibles de la gráfica.
+export function resumenPendienteTarjeta(columnas: ColumnaGrafica[]): number {
+  return columnas.reduce((s, c) => s + c.pendiente, 0)
 }
 
 export interface GrupoTarjeta {

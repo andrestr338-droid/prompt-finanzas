@@ -31,6 +31,9 @@ export interface Reporte {
   gastosPorCategoria: Record<string, number> // por id de categoría
   servicioDeuda: number // Σ gastos de la categoría deuda del mes (cuotas + pagos de tarjeta)
   comprasTarjeta: number // Σ items tc del mes, pagados o no (no salen de caja)
+  // Σ "Pago tarjeta" del mes (liquidaTarjeta !== null): sale de caja pero no cuenta en categorías.
+  // Cuadre: Σ gastosPorCategoria − comprasTarjeta + pagosTarjeta === gastos.
+  pagosTarjeta: number
   tarjetaPendiente: number // Σ items tc del mes con pagadoCon === null
   cuotasDeudaMes: number // Σ monto de los fijos de deuda vigentes en `mes`
   cuotasPagadasMes: number // Σ movimientos del mes con deudaId !== null
@@ -56,6 +59,9 @@ export function generarReporte(a: Almacen, mes: Mes): Reporte {
     .filter((m) => m.tipo === 'gasto' && m.categoriaId === CATEGORIA_DEUDA)
     .reduce((s, m) => s + m.monto, 0)
   const comprasTarjeta = delMes.filter(esItemTarjeta).reduce((s, m) => s + m.monto, 0)
+  const pagosTarjeta = delMes
+    .filter((m) => m.tipo === 'gasto' && m.liquidaTarjeta !== null)
+    .reduce((s, m) => s + m.monto, 0)
   const tarjetaPendiente = delMes
     .filter((m) => esItemTarjeta(m) && m.pagadoCon === null)
     .reduce((s, m) => s + m.monto, 0)
@@ -99,6 +105,7 @@ export function generarReporte(a: Almacen, mes: Mes): Reporte {
     gastosPorCategoria,
     servicioDeuda,
     comprasTarjeta,
+    pagosTarjeta,
     tarjetaPendiente,
     cuotasDeudaMes,
     cuotasPagadasMes,
@@ -127,15 +134,21 @@ export function generarTextoReporte(r: Reporte): string {
     texto += linea(c.nombre, r.gastosPorCategoria[c.id] ?? 0) + '\n'
   }
   texto += `  ${sep}\n`
-  if (r.comprasTarjeta > 0) {
-    texto += `${linea('Compras con tarjeta', -r.comprasTarjeta)}   (no salen de caja)\n  ${sep}\n`
+  if (r.comprasTarjeta > 0 || r.pagosTarjeta > 0) {
+    if (r.comprasTarjeta > 0) {
+      texto += `${linea('Compras con tarjeta', -r.comprasTarjeta)}   (no salen de caja)\n`
+    }
+    if (r.pagosTarjeta > 0) {
+      texto += `${linea('Pagos de tarjeta', r.pagosTarjeta)}   (salen de caja)\n`
+    }
+    texto += `  ${sep}\n`
   }
   texto += `${linea('TOTAL GASTOS (caja)', r.gastos)}\n\n`
 
   texto += 'SERVICIO DE DEUDA\n'
   for (const d of r.deudas) texto += linea(d.nombre, d.cuotaMes) + '\n'
   texto += `  ${sep}\n${linea('TOTAL DEUDA MES', r.cuotasDeudaMes)}\n`
-  texto += `${linea('TOTAL PAGADO EN DEUDA', r.servicioDeuda)}\n\n`
+  texto += `${linea('TOTAL PAGADO EN DEUDA', r.servicioDeuda)}   (cuotas y pagos de tarjeta)\n\n`
 
   if (r.tarjetaPendiente > 0) {
     texto += 'TARJETAS PENDIENTES\n'

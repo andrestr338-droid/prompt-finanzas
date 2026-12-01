@@ -219,7 +219,8 @@ igual, con pruebas sintéticas.
 **Selectores** (`src/lib/selectores.ts`):
 - `gastadoPorCategoria(movs, mes, categorias): Record<string, number>` con una clave por
   categoría existente (0 si nada), misma regla que hoy (incluye compras con tarjeta
-  pendientes; cuenta por `mes` del movimiento).
+  pendientes; cuenta por `mes` del movimiento); excluye los pagos de tarjeta (`liquidaTarjeta`)
+  desde v2.1.1.
 - `estadoCategoria(cat, gastado): { pct: number; alerta: boolean; excedido: boolean; sobre:
   number }` donde `pct` es entero redondeado (puede pasar de 100), `alerta = pct >= 80`
   (**fijo**: el rojo visual significa "cerca del tope"; los porcentajes de aviso son otra

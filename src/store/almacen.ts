@@ -3,7 +3,6 @@ import { create } from 'zustand'
 import * as acc from '../lib/acciones'
 import { ErrorAccion } from '../lib/acciones'
 import {
-  CATEGORIA_DEUDA,
   CATEGORIA_VARIOS,
   categoriaPorId,
   categoriasElegibles,
@@ -286,8 +285,7 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       const r = intentar(() => acc.pagarTarjeta(antes, tarjetaId, mes, ctx))
       if (!r) return undefined
       set(r.almacen)
-      // El "Pago tarjeta" es un gasto en Deuda.
-      evaluarAvisos(antes, r.almacen, r.movimiento.mes, CATEGORIA_DEUDA)
+      // El "Pago tarjeta" no cuenta en ningún presupuesto (v2.1.1): no mueve tarros ni dispara avisos.
       return r.movimiento
     },
     actualizarConfig: (...args) => ejecutar(acc.actualizarConfig, args),

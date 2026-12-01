@@ -396,7 +396,7 @@ describe('avisos de presupuesto', () => {
     expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80])
   })
 
-  it('pagarTarjeta con Deuda presupuestada → aviso de Deuda', () => {
+  it('pagarTarjeta con Deuda presupuestada → sin aviso (v2.1.1: el pago no cuenta en presupuestos)', () => {
     iniciarConComida()
     const e = useAlmacen.getState()
     useAlmacen.setState({
@@ -407,8 +407,8 @@ describe('avisos de presupuesto', () => {
     useAlmacen.getState().agregarMovimiento(gasto(450000, { metodoPago: 'tc', tarjetaId }))
     expect(useAvisos.getState().actual).toBeNull()
     useAlmacen.getState().pagarTarjeta(tarjetaId, MES)
-    expect(useAvisos.getState().actual).toMatchObject({ titulo: 'Deuda al 80 %', categoriaId: 'deuda', mes: MES })
-    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['deuda']).toEqual([80])
+    expect(useAvisos.getState().actual).toBeNull()
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['deuda']).toBeUndefined()
   })
 
   it('con el interruptor apagado el aviso flotante sale igual y onAviso no se llama', () => {
