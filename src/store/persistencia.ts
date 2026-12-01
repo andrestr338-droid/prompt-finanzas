@@ -1,0 +1,272 @@
+// Persistencia del almacén v3 (clave fc_v2) en localStorage (spec §5.1). Sin React ni zustand.
+// Las claves v1 (fc_*) nunca se escriben ni se borran desde aquí.
+import { esAlmacenV2, hayDatosV1, leerDatosV1, migrarCompleto, migrarV2aV3 } from '../lib/migracion'
+import { VERSION_ALMACEN, almacenVacio } from '../lib/tipos'
+import type { Almacen } from '../lib/tipos'
+
+export const CLAVE_V2 = 'fc_v2'
+export const CLAVE_MIGRADO = 'fc_v1_migrado'
+export const CLAVE_RESPALDO_IMPORT = 'fc_v2_respaldo_importacion'
+// Copia del fc_v2 vigente justo antes de Borrar todo o Rehacer migración.
+export const CLAVE_RESPALDO_BORRADO = 'fc_v2_respaldo_borrado'
+// Copia del texto crudo de un fc_v2 ilegible (JSON inválido u otra versión), antes de reemplazarlo.
+export const CLAVE_V2_CORRUPTO = 'fc_v2_corrupto'
+// Copia íntegra de un fc_v2 en versión 2 antes de migrarlo a v3 (nunca se sobreescribe).
+export const CLAVE_RESPALDO_V3 = 'fc_v2_respaldo_v3'
+
+export const AVISO_CORRUPTO =
+  'El almacén guardado no se pudo leer; se guardó una copia en fc_v2_corrupto y se empieza vacío'
+export const AVISO_CORRUPTO_SIN_COPIA =
+  'El almacén guardado no se pudo leer ni copiar; no se escribió nada. Exporta un respaldo.'
+export const MENSAJE_SIN_COPIA_MIGRACION =
+  'No se pudo guardar la copia de seguridad. Exporta un respaldo.'
+export const AVISO_MIGRACION_SIN_GUARDAR =
+  'No se pudo guardar la migración; se volverá a intentar al abrir la app'
+
+export type ResultadoCarga = {
+  almacen: Almacen
+  origen: 'v2' | 'migrado' | 'vacio'
+  avisos: string[]
+  // Solo rehacerMigracion: no se pudo guardar la copia previa y no se tocó nada.
+  copiaFallida?: true
+}
+
+// Escritura segura de cualquier clave: false si lanza (QuotaExceeded en Safari privado).
+export function escribirSeguro(storage: Storage, clave: string, a: Almacen): boolean {
+  try {
+    storage.setItem(clave, JSON.stringify(a))
+    return true
+  } catch {
+    return false
+  }
+}
+
+const COLECCIONES = [
+  'movimientos',
+  'fijos',
+  'deudas',
+  'metas',
+  'tarjetas',
+  'categorias',
+] as const satisfies readonly (keyof Almacen)[]
+
+// Categoría que se aparta de las iniciales: con presupuesto o creada por el usuario.
+function categoriaPropia(c: unknown): boolean {
+  if (typeof c !== 'object' || c === null) return false
+  const { id, presupuesto, sistema } = c as {
+    id?: unknown
+    presupuesto?: unknown
+    sistema?: unknown
+  }
+  return (presupuesto !== null && presupuesto !== undefined) || (sistema == null && id !== 'casa')
+}
+
+// true si el almacén tiene al menos un registro en alguna colección o categorías propias. Una
+// copia de un almacén vacío no protege nada y pisaría la copia anterior (p. ej. dos "Borrar
+// todo" seguidos).
+export function tieneDatos(a: Partial<Record<(typeof COLECCIONES)[number], unknown>>): boolean {
+  return COLECCIONES.some((k) => {
+    const v = a[k]
+    if (!Array.isArray(v)) return false
+    return k === 'categorias' ? v.some(categoriaPropia) : v.length > 0
+  })
+}
+
+// Un fc_v2 ilegible cuenta como "con datos": no se sabe qué contiene.
+function crudoTieneDatos(crudo: string): boolean {
+  try {
+    const v: unknown = JSON.parse(crudo)
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return true
+    return tieneDatos(v)
+  } catch {
+    return true
+  }
+}
+
+// Copia el texto crudo de fc_v2 a CLAVE_RESPALDO_BORRADO si tiene datos (si está vacío o no
+// existe no se copia y se sigue). false solo si se intentó copiar y falló.
+function respaldarV2(storage: Storage): boolean {
+  try {
+    const crudo = storage.getItem(CLAVE_V2)
+    if (crudo !== null && crudoTieneDatos(crudo)) storage.setItem(CLAVE_RESPALDO_BORRADO, crudo)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function guardar(storage: Storage, a: Almacen): boolean {
+  return escribirSeguro(storage, CLAVE_V2, a)
+}
+
+type Lectura =
+  { tipo: 'ausente' } | { tipo: 'corrupto'; crudo: string } | { tipo: 'ok'; almacen: Almacen }
+
+// Un fc_v2 en versión 2 se copia a CLAVE_RESPALDO_V3 (si no hay copia), se migra a v3 y se
+// reescribe de inmediato; si algo no se puede escribir, sigue el v3 en memoria con un aviso.
+function leerV2(storage: Storage, avisos: string[]): Lectura {
+  const crudo = storage.getItem(CLAVE_V2)
+  if (crudo === null) return { tipo: 'ausente' }
+  let valor: unknown
+  try {
+    valor = JSON.parse(crudo)
+  } catch {
+    return { tipo: 'corrupto', crudo }
+  }
+  if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) {
+    return { tipo: 'corrupto', crudo }
+  }
+  if (esAlmacenV2(valor)) {
+    let escrito = true
+    try {
+      if (storage.getItem(CLAVE_RESPALDO_V3) === null) storage.setItem(CLAVE_RESPALDO_V3, crudo)
+    } catch {
+      escrito = false
+    }
+    const almacen = migrarV2aV3(valor, avisos)
+    if (!escribirSeguro(storage, CLAVE_V2, almacen)) escrito = false
+    if (!escrito) avisos.push(MENSAJE_SIN_COPIA_MIGRACION)
+    return { tipo: 'ok', almacen }
+  }
+  if ((valor as { version?: unknown }).version !== VERSION_ALMACEN)
+    return { tipo: 'corrupto', crudo }
+  return { tipo: 'ok', almacen: valor as Almacen }
+}
+
+export function cargarInicial(storage: Storage, ahora: Date = new Date()): ResultadoCarga {
+  const avisos: string[] = []
+  const lectura = leerV2(storage, avisos)
+  if (lectura.tipo === 'ok') return { almacen: lectura.almacen, origen: 'v2', avisos }
+  // Si fc_v2 es ilegible y no se pudo copiar, fc_v2 sigue siendo la única copia: en este
+  // arranque no se escribe nada (ni fc_v2 ni fc_v1_migrado). El persistor escribirá en el
+  // próximo cambio y avisará si falla.
+  let soloMemoria = false
+  if (lectura.tipo === 'corrupto') {
+    // Antes de cualquier escritura: fc_v2 puede ser la única copia (p. ej. un almacén v3).
+    try {
+      storage.setItem(CLAVE_V2_CORRUPTO, lectura.crudo)
+      avisos.push(AVISO_CORRUPTO)
+    } catch {
+      soloMemoria = true
+      avisos.push(AVISO_CORRUPTO_SIN_COPIA)
+    }
+  }
+
+  const datosV1 = storage.getItem(CLAVE_MIGRADO) === null ? leerDatosV1(storage) : null
+  if (datosV1 !== null && hayDatosV1(storage)) {
+    const almacen = migrarCompleto(datosV1, ahora, avisos)
+    if (soloMemoria) return { almacen, origen: 'migrado', avisos }
+    // Sin fc_v2 guardado no se marca la migración: en el próximo arranque se vuelve a migrar.
+    if (!guardar(storage, almacen)) {
+      avisos.push(AVISO_MIGRACION_SIN_GUARDAR)
+      return { almacen, origen: 'migrado', avisos }
+    }
+    try {
+      storage.setItem(CLAVE_MIGRADO, ahora.toISOString())
+    } catch {
+      // Sin espacio: en el próximo arranque fc_v2 ya existe (se lee y no se re-migra).
+    }
+    return { almacen, origen: 'migrado', avisos }
+  }
+
+  const almacen = almacenVacio()
+  if (!soloMemoria) guardar(storage, almacen)
+  return { almacen, origen: 'vacio', avisos }
+}
+
+// Sin claves v1 no hay nada que re-migrar: no se borra nada y se devuelve la carga actual.
+export function rehacerMigracion(storage: Storage, ahora: Date = new Date()): ResultadoCarga {
+  if (!hayDatosV1(storage)) return cargarInicial(storage, ahora)
+  if (!respaldarV2(storage)) return { ...cargarInicial(storage, ahora), copiaFallida: true }
+  storage.removeItem(CLAVE_V2)
+  storage.removeItem(CLAVE_MIGRADO)
+  return cargarInicial(storage, ahora)
+}
+
+// null: no se pudo guardar la copia previa y no se borró nada.
+export function borrarTodo(storage: Storage): Almacen | null {
+  if (!respaldarV2(storage)) return null
+  const almacen = almacenVacio()
+  guardar(storage, almacen)
+  return almacen
+}
+
+// ---------- persistor con debounce ----------
+
+type IdTemporizador = ReturnType<typeof globalThis.setTimeout>
+
+export interface VentanaEventos {
+  addEventListener(tipo: string, fn: () => void): void
+  removeEventListener(tipo: string, fn: () => void): void
+}
+
+export interface OpcionesPersistor {
+  debounceMs?: number
+  ventana?: VentanaEventos | null
+  setTimeout?: (fn: () => void, ms: number) => IdTemporizador
+  clearTimeout?: (id: IdTemporizador) => void
+  // Se llama cada vez que una escritura falla (incluidas las del temporizador y los eventos).
+  alFallar?: () => void
+}
+
+export interface Persistor {
+  programar(a: Almacen): void
+  vaciar(): boolean
+  destruir(): void
+}
+
+export function crearPersistor(storage: Storage, opciones: OpcionesPersistor = {}): Persistor {
+  const {
+    debounceMs = 150,
+    ventana = typeof window === 'undefined' ? null : window,
+    setTimeout: programarTimer = (fn, ms) => globalThis.setTimeout(fn, ms),
+    clearTimeout: cancelarTimer = (id) => globalThis.clearTimeout(id),
+    alFallar,
+  } = opciones
+
+  let pendiente: Almacen | null = null
+  let timer: IdTemporizador | null = null
+
+  function cancelar(): void {
+    if (timer !== null) cancelarTimer(timer)
+    timer = null
+  }
+
+  function vaciar(): boolean {
+    cancelar()
+    if (pendiente === null) return true
+    const a = pendiente
+    pendiente = null
+    const ok = guardar(storage, a)
+    if (!ok) alFallar?.()
+    return ok
+  }
+
+  function alOcultar(): void {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') vaciar()
+  }
+
+  function alSalir(): void {
+    vaciar()
+  }
+
+  ventana?.addEventListener('pagehide', alSalir)
+  ventana?.addEventListener('visibilitychange', alOcultar)
+
+  return {
+    programar(a) {
+      pendiente = a
+      cancelar()
+      timer = programarTimer(() => {
+        timer = null
+        vaciar()
+      }, debounceMs)
+    },
+    vaciar,
+    destruir() {
+      cancelar()
+      ventana?.removeEventListener('pagehide', alSalir)
+      ventana?.removeEventListener('visibilitychange', alOcultar)
+    },
+  }
+}

@@ -1,0 +1,89 @@
+:root {
+  --bg: #0e0f13;
+  --card: #171920;
+  --card-2: #1e2129;
+  --line: #242830;
+  --text: #f3f3f6;
+  --text-2: #9a9da8;
+  --text-3: #5f6370;
+  --neon: #c6ff3d;
+  --neon-ink: #0e0f13;
+  --alert: #ff6b6b;
+  --ok: var(--neon);
+  --pill: var(--card-2);
+  --aurora-1: #c6ff3d;
+  --aurora-2: #3dd6ff;
+  --aurora-3: #b05cff;
+  --glass: rgba(255, 255, 255, 0.05);
+  --glass-line: rgba(255, 255, 255, 0.1);
+
+  --agua: #c6ff3d;
+  --agua-2: #9ed61c;
+  --agua-alert: #ff6b6b;
+  --agua-alert-2: #d94f4f;
+  --glow-agua: 0 0 28px rgba(198, 255, 61, 0.28);
+  --glow-agua-alert: 0 0 28px rgba(255, 107, 107, 0.3);
+  --vidrio-reflejo: rgba(255, 255, 255, 0.1);
+  --agua-brillo: rgba(255, 255, 255, 0.35);
+
+  /* Categorías: en oscuro no hay color por categoría (lo da el agua del tarro). */
+  --cat-gris-bg: var(--card-2);
+  --cat-gris-ink: var(--text);
+  --cat-amarillo-bg: var(--card-2);
+  --cat-amarillo-ink: var(--text);
+  --cat-durazno-bg: var(--card-2);
+  --cat-durazno-ink: var(--text);
+  --cat-rosa-bg: var(--card-2);
+  --cat-rosa-ink: var(--text);
+  --cat-menta-bg: var(--card-2);
+  --cat-menta-ink: var(--text);
+  --cat-azul-bg: var(--card-2);
+  --cat-azul-ink: var(--text);
+  --cat-cian-bg: var(--card-2);
+  --cat-cian-ink: var(--text);
+
+  --r-xl: 28px;
+  --r-lg: 24px;
+  --r-md: 16px;
+  --r-sm: 12px;
+  --r-pill: 999px;
+
+  --sombra-hoja: rgba(0, 0, 0, 0.5);
+  --glow-neon: 0 0 24px rgba(198, 255, 61, 0.25);
+  --glow-texto: 0 0 18px rgba(198, 255, 61, 0.35);
+}
+
+:root[data-tema='claro'] {
+  --bg: #fafafc;
+  --card: #ffffff;
+  --card-2: #f1f2f6;
+  --line: #e6e7ec;
+  --text: #1f2033;
+  --text-2: #7a7d8a;
+  --text-3: #b0b3be;
+  --neon: #1f2033;
+  --neon-ink: #ffffff;
+  --alert: #e5484d;
+  --ok: #2fa66a;
+  --pill: #f1f2f6;
+  --glass: rgba(255, 255, 255, 0.75);
+  --glass-line: rgba(0, 0, 0, 0.06);
+  --glow-neon: none;
+  --glow-texto: none;
+  --sombra-hoja: rgba(0, 0, 0, 0.12);
+
+  --cat-durazno-bg: #ffe0c2;
+  --cat-durazno-ink: #b55a12;
+  --cat-amarillo-bg: #fff1bf;
+  --cat-amarillo-ink: #9a7400;
+  --cat-rosa-bg: #ffd3e4;
+  --cat-rosa-ink: #b9306c;
+  --cat-menta-bg: #d4f3e2;
+  --cat-menta-ink: #1e7a4e;
+  --cat-azul-bg: #dce6ff;
+  --cat-azul-ink: #2b4fb8;
+  --cat-cian-bg: #d9f2f5;
+  --cat-cian-ink: #1b7a88;
+  --cat-gris-bg: #ecedf2;
+  --cat-gris-ink: #5f6370;
+}

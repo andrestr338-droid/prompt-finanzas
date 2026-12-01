@@ -1,0 +1,40 @@
+{
+  "fc_transacciones": "{no es json",
+  "fc_deudas": [
+    {
+      "id": "ad5e6f70-8091-4ca3-becf-4a5b6c7d8e01",
+      "nombre": "Visa Bancolombia",
+      "tipo": "tarjeta",
+      "saldoTotal": 3000000,
+      "saldoActual": 2550000,
+      "tasaInteres": 2.4,
+      "cuotaMensual": 450000,
+      "cuotaManejo": 32000,
+      "fechaInicio": "2026-06-10",
+      "notas": ""
+    }
+  ],
+  "fc_metas": [],
+  "fc_config": {
+    "estrategiaDeuda": "avalancha",
+    "nombreUsuario": "Andrés",
+    "ingresoMensualRef": 0,
+    "onboardingCompleto": true
+  },
+  "fc_gastos_fijos": [
+    {
+      "id": "9c4d5e60-7f80-4b92-adbe-3f4a5b6c7d01",
+      "nombre": "Arriendo",
+      "monto": 1200000,
+      "categoria": "vivienda",
+      "tipo": "manual",
+      "pagos": ["2026-10", "2026-11"]
+    }
+  ],
+  "fc_tarjetas": [
+    {
+      "id": "t1",
+      "nombre": "Visa Bancolombia"
+    }
+  ]
+}

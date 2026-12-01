@@ -11,18 +11,27 @@
     <link rel="apple-touch-icon" href="/icon-apple-touch.png" />
 
     <!-- Theme -->
-    <meta name="theme-color" content="#10B981" />
+    <meta name="theme-color" content="#0E0F13" />
     <meta name="description" content="Tu app de finanzas personales en pesos colombianos" />
-
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet" />
+    <script>
+      // Tema antes del primer pintado (AplicarTema lo mantiene después). Va tras la meta theme-color.
+      try {
+        var t = (JSON.parse(localStorage.getItem('fc_v2') || '{}').config || {}).tema
+        var sistemaClaro =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-color-scheme: light)').matches
+        if (t === 'claro' || (t === 'auto' && sistemaClaro)) {
+          document.documentElement.dataset.tema = 'claro'
+          var m = document.querySelector('meta[name="theme-color"]')
+          if (m) m.content = '#FAFAFC'
+        }
+      } catch (e) {}
+    </script>
 
     <title>FinanzasCOP</title>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

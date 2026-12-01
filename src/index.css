@@ -1,3 +1,4 @@
+@import './styles/tokens.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -9,9 +10,9 @@
   }
 
   html {
-    font-family: 'DM Sans', system-ui, sans-serif;
-    background-color: #0A0A0F;
-    color: #F8F8FC;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif;
   }
 
   body {
@@ -27,21 +28,37 @@
     --safe-area-bottom: env(safe-area-inset-bottom, 0px);
   }
 
-  /* Custom scrollbar — minimal in dark mode */
+  /* Scrollbar oculta */
   ::-webkit-scrollbar { width: 0px; }
 }
 
 @layer utilities {
-  .safe-top { padding-top: env(safe-area-inset-top, 0px); }
-  .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
-  .pb-safe { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); }
-
-  .font-serif { font-family: 'DM Serif Display', Georgia, serif; }
-
-  .glassmorphism {
-    background: linear-gradient(135deg, rgba(16,185,129,0.15), rgba(16,185,129,0.05));
-    border: 1px solid rgba(16,185,129,0.2);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+  .vidrio {
+    background: var(--glass);
+    border: 1px solid var(--glass-line);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
   }
+  .glow-texto { text-shadow: var(--glow-texto); }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .aurora { opacity: var(--o); }
+}
+
+/* --o llega inline desde FondoAurora; un selector de hoja no la pisa, así que se oculta. */
+:root[data-tema='claro'] .aurora { display: none; }
+
+@media (prefers-reduced-transparency: reduce) {
+  .aurora { opacity: calc(var(--o) * 0.5); }
+}
+
+@layer utilities {
+  .fondo-hoja { background: var(--sombra-hoja); }
+}
+
+/* Scroll horizontal sin barra visible (fila de chips) */
+.sin-barra {
+  scrollbar-width: none;
+}
+.sin-barra::-webkit-scrollbar {
+  display: none;
 }

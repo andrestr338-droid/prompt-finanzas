@@ -4,3 +4,6 @@ dist/
 .env.local
 .DS_Store
 .superpowers/
+coverage/
+test/fixtures/v1-real.json
+.gstack/

@@ -1,0 +1,72 @@
+/* Gráfica de presupuestos: solo lo que Tailwind no expresa. Sin hex ni rgb: todo por token. */
+
+/* Tarro de vidrio (oscuro) */
+.tarro {
+  box-shadow: inset 0 1px 0 var(--vidrio-reflejo);
+}
+
+.tarro.tarro-excedido {
+  border-color: color-mix(in srgb, var(--alert) 45%, transparent);
+}
+
+.tarro-reflejo {
+  background: var(--vidrio-reflejo);
+}
+
+.agua-lima {
+  background: linear-gradient(180deg, var(--agua), var(--agua-2));
+}
+
+.agua-roja {
+  background: linear-gradient(180deg, var(--agua-alert), var(--agua-alert-2));
+}
+
+.agua-brillo {
+  background: var(--agua-brillo);
+}
+
+.derrame {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--alert) 50%, transparent),
+    transparent
+  );
+}
+
+/* Olas: única animación en bucle de la app (DESIGN.md §8). Solo transform. */
+@keyframes ola {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.ola {
+  animation: ola 7s linear infinite;
+  will-change: transform;
+}
+
+.ola.ola-b {
+  opacity: 0.55;
+  animation-duration: 11s;
+  animation-direction: reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ola,
+  .ola.ola-b {
+    animation: none;
+  }
+}
+
+/* Scroll horizontal sin barra visible (más de 5 columnas) */
+.grafica-scroll {
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.grafica-scroll::-webkit-scrollbar {
+  display: none;
+}
