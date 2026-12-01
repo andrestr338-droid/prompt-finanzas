@@ -113,7 +113,7 @@ export default function Inicio() {
 
         {totalPendiente > 0 ? (
           <p
-            className={`${excedidas.length > 0 ? 'mt-1.5' : 'mt-3'} flex items-center justify-center gap-1.5 text-[13px] text-text-2`}
+            className={`flex items-center justify-center gap-1.5 text-[13px] text-text-2 ${excedidas.length > 0 ? 'mt-1.5' : 'mt-3'}`}
           >
             <CreditCard size={16} strokeWidth={1.75} aria-hidden="true" />
             {`De esto, ${formatCOP(totalPendiente)} en tarjeta sin pagar`}
