@@ -106,12 +106,15 @@ function categoriaValida(e: Record<string, unknown>, i: number): Categoria | nul
   ) {
     return null
   }
-  const sistema = e.sistema
+  const sistema = e.sistema === undefined ? null : e.sistema
   if (sistema !== 'varios' && sistema !== 'ahorro' && sistema !== 'deuda' && sistema !== null) return null
   return {
     id: e.id,
     nombre: e.nombre,
-    presupuesto: e.presupuesto,
+    presupuesto:
+      e.presupuesto !== null && Number.isInteger(e.presupuesto) && e.presupuesto > 0
+        ? e.presupuesto
+        : null,
     avisos: normalizarAvisos(e.avisos),
     icono: typeof e.icono === 'string' ? e.icono : 'receipt',
     color: esColorCategoria(e.color) ? e.color : 'gris',
@@ -120,10 +123,10 @@ function categoriaValida(e: Record<string, unknown>, i: number): Categoria | nul
   }
 }
 
-function textoReasignados(n: number, singular: string, plural: string, pluralVerbo: string): string {
+function textoReasignados(n: number, singular: string, plural: string): string {
   return n === 1
     ? `1 ${singular} sin categoría pasó a Varios`
-    : `${n} ${plural} sin categoría ${pluralVerbo} a Varios`
+    : `${n} ${plural} sin categoría pasaron a Varios`
 }
 
 // Forma mínima: arrays presentes, config objeto, elementos con id. Normaliza categorías y reasigna a Varios
@@ -168,8 +171,8 @@ function validarAlmacenV3(
     return { ...f, categoriaId: CATEGORIA_VARIOS }
   })
   const avisos: string[] = []
-  if (movs > 0) avisos.push(textoReasignados(movs, 'movimiento', 'movimientos', 'pasaron'))
-  if (fijos > 0) avisos.push(textoReasignados(fijos, 'fijo', 'fijos', 'pasaron'))
+  if (movs > 0) avisos.push(textoReasignados(movs, 'movimiento', 'movimientos'))
+  if (fijos > 0) avisos.push(textoReasignados(fijos, 'fijo', 'fijos'))
   return { almacen, avisos }
 }
 

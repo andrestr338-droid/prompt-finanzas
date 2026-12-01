@@ -200,6 +200,7 @@ describe('importar v2 y categorías desconocidas', () => {
       expect(r.origen).toBe('v2')
       expect(r.almacen.version).toBe(3)
       expect(r.almacen.categorias.length).toBeGreaterThan(0)
+      expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
     }
   })
 
@@ -224,6 +225,72 @@ describe('importar v2 y categorías desconocidas', () => {
     a.movimientos = [mov({ categoriaId: 'c1' })]
     const linea = exportarCSV(a).contenido.split('\r\n')[1]
     expect(linea).toBe('2026-11-27;2026-11;gasto;Comida;Almuerzo;28000;efectivo;;')
+  })
+})
+
+describe('validador v3: defaults y normalización', () => {
+  function importar(cambios: Record<string, unknown>) {
+    const base = JSON.parse(JSON.stringify(almacenVacio())) as Record<string, unknown>
+    const r = interpretarImportacion(JSON.stringify({ ...base, ...cambios }), AHORA)
+    if (!r.ok) throw new Error(r.error)
+    return r
+  }
+  const cat = (extra: Record<string, unknown>) => ({
+    id: 'x',
+    nombre: 'X',
+    presupuesto: null,
+    avisos: [],
+    ...extra,
+  })
+
+  it('defaults de categoría', () => {
+    const r = importar({ categorias: [cat({ color: 'fucsia' }), cat({ id: 'y' })] })
+    const [a, b] = r.almacen.categorias
+    expect(a?.icono).toBe('receipt')
+    expect(a?.color).toBe('gris')
+    expect(a?.sistema).toBeNull()
+    expect(a?.orden).toBe(0)
+    expect(b?.orden).toBe(1)
+  })
+
+  it('presupuesto inválido pasa a null', () => {
+    const r = importar({
+      categorias: [
+        cat({ id: 'a', presupuesto: -5 }),
+        cat({ id: 'b', presupuesto: 0.5 }),
+        cat({ id: 'c', presupuesto: 1000 }),
+      ],
+    })
+    expect(r.almacen.categorias.map((c) => c.presupuesto)).toStrictEqual([null, null, 1000])
+  })
+
+  it('avisos se normalizan', () => {
+    const r = importar({ categorias: [cat({ avisos: [80, 80, 99] })] })
+    expect(r.almacen.categorias[0]?.avisos).toStrictEqual([80])
+  })
+
+  it('categorias vacías usan las iniciales', () => {
+    const r = importar({ categorias: [] })
+    expect(r.almacen.categorias.map((c) => c.id)).toStrictEqual(['varios', 'casa', 'ahorro', 'deuda'])
+  })
+
+  it('avisosDisparados y config con defaults', () => {
+    const base = JSON.parse(JSON.stringify(almacenVacio())) as Record<string, unknown>
+    delete base.avisosDisparados
+    base.config = {}
+    const r = interpretarImportacion(JSON.stringify(base), AHORA)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.almacen.avisosDisparados).toStrictEqual({})
+      expect(r.almacen.config.tema).toBe('oscuro')
+      expect(r.almacen.config.avisosPorDefecto).toStrictEqual([80, 100])
+    }
+  })
+
+  it('fijo con categoriaId desconocido pasa a varios con aviso', () => {
+    const r = importar({ fijos: [{ id: 'f1', categoriaId: 'zzz' }] })
+    expect(r.almacen.fijos[0]?.categoriaId).toBe('varios')
+    expect(r.avisos).toContain('1 fijo sin categoría pasó a Varios')
   })
 })
 
