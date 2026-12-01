@@ -1,13 +1,23 @@
-// Store zustand del almacén v2: solo cableado. Las reglas viven en lib/acciones.ts.
+// Store zustand del almacén v3: solo cableado. Las reglas viven en lib/acciones.ts.
 import { create } from 'zustand'
 import * as acc from '../lib/acciones'
 import { ErrorAccion } from '../lib/acciones'
-import { esCategoriaPresupuesto } from '../lib/categorias'
-import { cruceUmbral, estadoPresupuesto, mensajeUmbral } from '../lib/presupuestos'
+import {
+  CATEGORIA_DEUDA,
+  CATEGORIA_VARIOS,
+  categoriaPorId,
+  categoriasElegibles,
+  categoriasIniciales,
+  normalizarAvisos,
+} from '../lib/categorias'
+import type { DatosCategoria } from '../lib/categorias'
+import { mesActual } from '../lib/fechas'
+import type { Mes } from '../lib/fechas'
+import { mensajeAviso, podarAvisosDisparados, porcentajesCruzados } from '../lib/presupuestos'
 import { notificarPresupuesto } from '../lib/notificaciones'
 import { gastadoPorCategoria } from '../lib/selectores'
 import { almacenVacio } from '../lib/tipos'
-import type { Almacen, Movimiento } from '../lib/tipos'
+import type { Almacen, Categoria, Movimiento, PorcentajeAviso } from '../lib/tipos'
 import {
   CLAVE_RESPALDO_IMPORT,
   borrarTodo as borrarTodoStorage,
@@ -18,6 +28,7 @@ import {
   tieneDatos,
 } from './persistencia'
 import type { OpcionesPersistor, Persistor, ResultadoCarga } from './persistencia'
+import { useAvisos } from './avisos'
 import { useToasts } from './toasts'
 
 export const MENSAJE_NO_GUARDADO = 'No se pudo guardar. Exporta un respaldo.'
@@ -31,7 +42,8 @@ const CAMPOS_DATOS = [
   'deudas',
   'metas',
   'tarjetas',
-  'presupuestos',
+  'categorias',
+  'avisosDisparados',
   'config',
 ] as const satisfies readonly (keyof Almacen)[]
 
@@ -64,14 +76,27 @@ type NombreAccion =
   | 'editarTarjeta'
   | 'eliminarTarjeta'
   | 'pagarTarjeta'
-  | 'fijarPresupuesto'
   | 'actualizarConfig'
+
+export interface OpcionesAviso {
+  tag: string
+  silent: boolean
+}
 
 export type AccionesAlmacen = {
   [K in Exclude<NombreAccion, 'corregirSaldoDeuda'>]: SinAlmacen<(typeof acc)[K]>
 } & {
   // true si se aplicó; false si la acción falló (el toast ya avisó).
   corregirSaldoDeuda(...args: Parameters<SinAlmacen<typeof acc.corregirSaldoDeuda>>): boolean
+  agregarCategoria(datos: DatosCategoria): boolean
+  editarCategoria(id: string, datos: DatosCategoria): boolean
+  // Cuántos movimientos y fijos pasaron a Varios; undefined si falló (el toast ya avisó).
+  eliminarCategoria(id: string): { movimientos: number; fijos: number } | undefined
+  contarUsoCategoria(id: string): { movimientos: number; fijos: number }
+  reordenarCategorias(ids: string[]): boolean
+  fijarAvisosPorDefecto(avisos: PorcentajeAviso[]): boolean
+  // "Probar un aviso" (Ajustes): mismo camino que un aviso real, sin marcar avisosDisparados.
+  probarAviso(): void
 }
 
 export interface EstadoAlmacen extends Almacen, AccionesAlmacen {
@@ -91,21 +116,24 @@ export function almacenActual(estado: Almacen): Almacen {
     deudas: estado.deudas,
     metas: estado.metas,
     tarjetas: estado.tarjetas,
-    presupuestos: estado.presupuestos,
+    categorias: estado.categorias,
+    avisosDisparados: estado.avisosDisparados,
     config: estado.config,
   }
 }
 
-// ---------- estado del módulo (storage, persistor, hook de umbral) ----------
+// ---------- estado del módulo (storage, persistor, hook de avisos) ----------
 
 let storageActual: Storage | null = null
 let persistor: Persistor | null = null
 let desuscribir: (() => void) | null = null
-let onUmbral: ((mensaje: string) => void) | undefined
+let onAviso: ((titulo: string, cuerpo: string, opciones: OpcionesAviso) => void) | undefined
 
 // iniciarAlmacen registra aquí notificarPresupuesto (lib/notificaciones).
-export function registrarOnUmbral(fn: (mensaje: string) => void): void {
-  onUmbral = fn
+export function registrarOnAviso(
+  fn: (titulo: string, cuerpo: string, opciones: OpcionesAviso) => void,
+): void {
+  onAviso = fn
 }
 
 function exigirStorage(): Storage {
@@ -126,17 +154,61 @@ function intentar<T>(fn: () => T): T | undefined {
   }
 }
 
-function avisarUmbral(antes: Almacen, despues: Almacen, m: Movimiento): void {
-  const cat = m.categoria
-  if (m.tipo !== 'gasto' || !esCategoriaPresupuesto(cat)) return
-  const p = despues.presupuestos.find((x) => x.categoria === cat)
-  if (!p) return
-  const gastadoAntes = gastadoPorCategoria(antes.movimientos, m.mes)[cat]
-  const gastadoDespues = gastadoPorCategoria(despues.movimientos, m.mes)[cat]
-  if (cruceUmbral(gastadoAntes, gastadoDespues, p.montoMensual) === null) return
-  const mensaje = mensajeUmbral(cat, estadoPresupuesto(p, gastadoDespues).pct, m.mes)
-  useToasts.getState().mostrar(mensaje, 'alerta')
-  onUmbral?.(mensaje)
+// Aviso flotante siempre; notificación del sistema solo con el interruptor encendido
+// (notificarPresupuesto vuelve a revisarlo y decide por el permiso).
+function dispararAviso(
+  cat: Categoria,
+  p: PorcentajeAviso,
+  gastado: number,
+  mes: Mes,
+  config: Almacen['config'],
+): void {
+  const { titulo, cuerpo } = mensajeAviso(cat, p, gastado, mes)
+  useAvisos.getState().mostrar({ titulo, cuerpo, categoriaId: cat.id, icono: cat.icono })
+  if (!config.notificacionesPresupuesto) return
+  onAviso?.(titulo, cuerpo, {
+    tag: `presupuesto-${cat.id}-${mes}-${p}`,
+    silent: !config.sonidoAvisos,
+  })
+}
+
+// Tras una acción que añade o sube un gasto: porcentajes cruzados de esa categoría y mes.
+// Marca todos (y poda los meses viejos); muestra solo el mayor.
+function evaluarAvisos(antes: Almacen, despues: Almacen, mes: Mes, categoriaId: string | null): void {
+  if (categoriaId === null) return
+  const cat = categoriaPorId(despues.categorias, categoriaId)
+  if (!cat || cat.presupuesto === null || cat.presupuesto <= 0) return
+  const gastadoAntes =
+    gastadoPorCategoria(antes.movimientos, mes, despues.categorias)[categoriaId] ?? 0
+  const gastadoDespues =
+    gastadoPorCategoria(despues.movimientos, mes, despues.categorias)[categoriaId] ?? 0
+  const ya = despues.avisosDisparados[mes]?.[categoriaId] ?? []
+  const cruzados = porcentajesCruzados(
+    gastadoAntes,
+    gastadoDespues,
+    cat.presupuesto,
+    cat.avisos,
+    ya,
+  )
+  if (cruzados.length === 0) return
+  const nuevo = podarAvisosDisparados(
+    {
+      ...despues.avisosDisparados,
+      [mes]: {
+        ...(despues.avisosDisparados[mes] ?? {}),
+        [categoriaId]: normalizarAvisos([...ya, ...cruzados]),
+      },
+    },
+    mesActual(),
+  )
+  useAlmacen.setState({ avisosDisparados: nuevo })
+  const p = cruzados.reduce((max, x) => (x > max ? x : max))
+  dispararAviso(cat, p, gastadoDespues, mes, despues.config)
+}
+
+// Solo los gastos avisan; se evalúa la categoría y el mes del movimiento (el de destino al editar).
+function evaluarMovimiento(antes: Almacen, despues: Almacen, m: Movimiento | undefined): void {
+  if (m !== undefined && m.tipo === 'gasto') evaluarAvisos(antes, despues, m.mes, m.categoriaId)
 }
 
 export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
@@ -172,7 +244,7 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       const r = intentar(() => acc.agregarMovimiento(antes, datos, ctx))
       if (!r) return undefined
       set(r.almacen)
-      avisarUmbral(antes, r.almacen, r.movimiento)
+      evaluarMovimiento(antes, r.almacen, r.movimiento)
       return r.movimiento
     },
     editarMovimiento: (id, cambios) => {
@@ -180,15 +252,22 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       const despues = intentar(() => acc.editarMovimiento(antes, id, cambios))
       if (!despues) return
       set(despues)
-      const m = despues.movimientos.find((x) => x.id === id)
-      if (m) avisarUmbral(antes, despues, m)
+      evaluarMovimiento(antes, despues, despues.movimientos.find((x) => x.id === id))
     },
     eliminarMovimiento: (...args) => ejecutar(acc.eliminarMovimiento, args),
     agregarFijo: (...args) => ejecutar(acc.agregarFijo, args),
     editarFijo: (...args) => ejecutar(acc.editarFijo, args),
     terminarFijo: (...args) => ejecutar(acc.terminarFijo, args),
     eliminarFijo: (...args) => ejecutar(acc.eliminarFijo, args),
-    tildarFijo: (...args) => ejecutar(acc.tildarFijo, args),
+    tildarFijo: (id, mes, ctx) => {
+      const antes = actual()
+      const despues = intentar(() => acc.tildarFijo(antes, id, mes, ctx))
+      if (!despues) return
+      set(despues)
+      // El movimiento creado es el único de ese fijo en ese mes.
+      const creado = despues.movimientos.find((m) => m.fijoId === id && m.mes === mes)
+      evaluarMovimiento(antes, despues, creado)
+    },
     destildarFijo: (...args) => ejecutar(acc.destildarFijo, args),
     sincronizarFijosConDeudas: (...args) => ejecutar(acc.sincronizarFijosConDeudas, args),
     agregarDeuda: (...args) => ejecutar(acc.agregarDeuda, args),
@@ -202,9 +281,44 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
     agregarTarjeta: (...args) => ejecutar(acc.agregarTarjeta, args),
     editarTarjeta: (...args) => ejecutar(acc.editarTarjeta, args),
     eliminarTarjeta: (...args) => ejecutar(acc.eliminarTarjeta, args),
-    pagarTarjeta: (...args) => ejecutarConMov(acc.pagarTarjeta, args),
-    fijarPresupuesto: (...args) => ejecutar(acc.fijarPresupuesto, args),
+    pagarTarjeta: (tarjetaId, mes, ctx) => {
+      const antes = actual()
+      const r = intentar(() => acc.pagarTarjeta(antes, tarjetaId, mes, ctx))
+      if (!r) return undefined
+      set(r.almacen)
+      // El "Pago tarjeta" es un gasto en Deuda.
+      evaluarAvisos(antes, r.almacen, r.movimiento.mes, CATEGORIA_DEUDA)
+      return r.movimiento
+    },
     actualizarConfig: (...args) => ejecutar(acc.actualizarConfig, args),
+
+    agregarCategoria: (...args) => ejecutar(acc.agregarCategoria, args),
+    editarCategoria: (...args) => ejecutar(acc.editarCategoria, args),
+    eliminarCategoria: (id) => {
+      const r = intentar(() => acc.eliminarCategoria(actual(), id))
+      if (!r) return undefined
+      set(r.almacen)
+      return r.movidos
+    },
+    contarUsoCategoria: (id) => acc.contarUsoCategoria(actual(), id),
+    reordenarCategorias: (...args) => ejecutar(acc.reordenarCategorias, args),
+    fijarAvisosPorDefecto: (...args) => ejecutar(acc.fijarAvisosPorDefecto, args),
+    probarAviso: () => {
+      const a = actual()
+      const mes = mesActual()
+      const real = categoriasElegibles(a.categorias).find(
+        (c) => c.presupuesto !== null && c.presupuesto > 0,
+      )
+      if (real) {
+        dispararAviso(real, 80, Math.round((real.presupuesto ?? 0) * 0.8), mes, a.config)
+        return
+      }
+      const varios =
+        categoriaPorId(a.categorias, CATEGORIA_VARIOS) ??
+        categoriasIniciales().find((c) => c.id === CATEGORIA_VARIOS)
+      if (!varios) return
+      dispararAviso({ ...varios, presupuesto: 700000 }, 80, 560000, mes, a.config)
+    },
 
     reemplazarAlmacen: (a) => {
       // Sin datos no hay nada que respaldar: no se pisa la copia de una importación anterior.
@@ -237,7 +351,7 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
   }
 })
 
-// Arranque: carga (v2 / migración / vacío), setea el estado y suscribe el persistor a los
+// Arranque: carga (v3 / migración / vacío), setea el estado y suscribe el persistor a los
 // campos de datos. Se puede llamar varias veces (pruebas): destruye el persistor anterior.
 export function iniciarAlmacen(
   storage: Storage = localStorage,
@@ -248,7 +362,9 @@ export function iniciarAlmacen(
   persistor?.destruir()
 
   storageActual = storage
-  registrarOnUmbral((mensaje) => void notificarPresupuesto(mensaje))
+  registrarOnAviso((titulo, cuerpo, opciones) => {
+    void notificarPresupuesto(titulo, cuerpo, opciones)
+  })
   const r = cargarInicial(storage, ahora)
   useAlmacen.setState({ ...r.almacen, cargado: true, origenCarga: r.origen })
 

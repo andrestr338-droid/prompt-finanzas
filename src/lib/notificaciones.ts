@@ -1,6 +1,6 @@
 // Aviso de presupuesto como notificación del sistema (vía service worker).
 // Solo si el usuario activó el toggle en Ajustes y dio permiso. Los errores se silencian:
-// el toast coral ya se mostró dentro de la app.
+// el aviso flotante ya se mostró dentro de la app.
 import { useAlmacen } from '../store/almacen'
 
 export function soportaNotificaciones(): boolean {
@@ -16,13 +16,21 @@ export async function pedirPermiso(): Promise<NotificationPermission> {
   }
 }
 
-export async function notificarPresupuesto(mensaje: string): Promise<void> {
+export async function notificarPresupuesto(
+  titulo: string,
+  cuerpo: string,
+  opciones: { tag: string; silent: boolean },
+): Promise<void> {
   try {
     if (!soportaNotificaciones()) return
     if (!useAlmacen.getState().config.notificacionesPresupuesto) return
     if (Notification.permission !== 'granted') return
     const registro = await navigator.serviceWorker.ready
-    await registro.showNotification('FinanzasCOP', { body: mensaje, tag: 'presupuesto' })
+    await registro.showNotification(titulo, {
+      body: cuerpo,
+      tag: opciones.tag,
+      silent: opciones.silent,
+    })
   } catch {
     // silenciado
   }
