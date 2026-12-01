@@ -9,10 +9,10 @@ export function useCerrarHoja(rutaPadre: string): () => void {
   const navigate = useNavigate()
   const { conMes } = useMes()
   const [params] = useSearchParams()
-  const filtros = parsearFiltros(params)
+  const { filtro, cat } = parsearFiltros(params)
   return useCallback(() => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
     if (idx > 0) void navigate(-1)
-    else void navigate(conFiltros(conMes(rutaPadre), filtros), { replace: true })
-  }, [navigate, conMes, rutaPadre, filtros])
+    else void navigate(conFiltros(conMes(rutaPadre), { filtro, cat }), { replace: true })
+  }, [navigate, conMes, rutaPadre, filtro, cat])
 }

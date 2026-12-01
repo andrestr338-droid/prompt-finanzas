@@ -264,6 +264,20 @@ describe('validador v3: defaults y normalización', () => {
     expect(r.almacen.categorias.map((c) => c.presupuesto)).toStrictEqual([null, null, 1000])
   })
 
+  it('presupuesto 0 pasa a null', () => {
+    const r = importar({ categorias: [cat({ presupuesto: 0 })] })
+    expect(r.almacen.categorias[0]?.presupuesto).toBeNull()
+  })
+
+  it('un sistema presente pero inválido rechaza la importación', () => {
+    const base = JSON.parse(JSON.stringify(almacenVacio())) as Record<string, unknown>
+    const r = interpretarImportacion(
+      JSON.stringify({ ...base, categorias: [cat({ sistema: 'otro' })] }),
+      AHORA,
+    )
+    expect(r.ok).toBe(false)
+  })
+
   it('avisos se normalizan', () => {
     const r = importar({ categorias: [cat({ avisos: [80, 80, 99] })] })
     expect(r.almacen.categorias[0]?.avisos).toStrictEqual([80])

@@ -1,7 +1,7 @@
 import { createElement } from 'react'
-import { ICONOS_CATEGORIA } from '../../lib/iconos'
+import { ICONOS_CATEGORIA, NOMBRE_ICONO } from '../../lib/iconos'
 import type { ColorCategoria } from '../../lib/tipos'
-import { useTema } from '../../lib/useTema'
+import { useTemaEfectivo } from '../../lib/useTema'
 import { CLASES_COLOR } from './clasesColor'
 
 interface SelectorIconoProps {
@@ -12,7 +12,7 @@ interface SelectorIconoProps {
 
 // Cuadrícula de 6 por fila; el elegido lleva borde neón y, en claro, el fondo del color elegido.
 export default function SelectorIcono({ valor, onCambiar, color }: SelectorIconoProps) {
-  const tema = useTema()
+  const tema = useTemaEfectivo()
   const { fondo, tinta } = CLASES_COLOR[color]
   return (
     <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Icono">
@@ -25,7 +25,7 @@ export default function SelectorIcono({ valor, onCambiar, color }: SelectorIcono
             type="button"
             role="radio"
             aria-checked={elegido}
-            aria-label={clave}
+            aria-label={NOMBRE_ICONO[clave] ?? clave}
             onClick={() => onCambiar(clave)}
             className={`flex h-11 w-full items-center justify-center rounded-md2 transition duration-150 active:scale-[0.97] ${colores} ${
               elegido ? 'ring-2 ring-neon' : ''

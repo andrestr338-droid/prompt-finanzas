@@ -72,4 +72,13 @@ describe('conFiltros', () => {
       '/gastos?mes=2026-10',
     )
   })
+  it('reemplaza un filtro o cat viejo que ya traía la ruta', () => {
+    expect(conFiltros('/gastos?filtro=ingresos&mes=2026-10', { filtro: 'todo', cat: 'casa' })).toBe(
+      '/gastos?mes=2026-10&cat=casa',
+    )
+    expect(conFiltros('/gastos?cat=casa', { filtro: 'tarjetas', cat: null })).toBe(
+      '/gastos?filtro=tarjetas',
+    )
+    expect(conFiltros('/gastos?cat=casa&filtro=gastos', { filtro: 'todo', cat: null })).toBe('/gastos')
+  })
 })

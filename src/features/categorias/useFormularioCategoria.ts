@@ -64,29 +64,29 @@ export function calcularPuedeGuardar(error: string | null, form: FormCategoria):
   return error === null && (!form.conPresupuesto || form.presupuesto > 0)
 }
 
+// 'su gasto' (uno) o 'sus 3 gastos' (varios).
 const parte = (n: number, singular: string, plural: string): string =>
-  n === 1 ? `1 ${singular}` : `${n} ${plural}`
+  n === 1 ? `su ${singular}` : `sus ${n} ${plural}`
 
 // Frase de la confirmación de borrado: qué pasa con sus gastos y fijos.
 export function fraseUso(uso: UsoCategoria): string {
   const { movimientos, fijos } = uso
   const total = movimientos + fijos
   if (total === 0) return 'No tiene gastos.'
-  if (total === 1) return movimientos === 1 ? 'Su gasto pasará a Varios.' : 'Su fijo pasará a Varios.'
   const partes: string[] = []
   if (movimientos > 0) partes.push(parte(movimientos, 'gasto', 'gastos'))
   if (fijos > 0) partes.push(parte(fijos, 'fijo', 'fijos'))
-  return `Sus ${partes.join(' y ')} pasarán a Varios.`
+  const sujeto = partes.join(' y ')
+  const verbo = total === 1 ? 'pasará' : 'pasarán'
+  return `${sujeto.charAt(0).toUpperCase()}${sujeto.slice(1)} ${verbo} a Varios.`
 }
 
 export function useFormularioCategoria(modo: ModoCategoria, id?: string) {
   const categorias = useAlmacen((s) => s.categorias)
   const avisosPorDefecto = useAlmacen((s) => s.config.avisosPorDefecto)
   const categoria = modo === 'editar' && id !== undefined ? categoriaPorId(categorias, id) : undefined
-  const movimientos = useAlmacen((s) =>
-    id === undefined ? 0 : s.movimientos.filter((m) => m.categoriaId === id).length,
-  )
-  const fijos = useAlmacen((s) => (id === undefined ? 0 : s.fijos.filter((f) => f.categoriaId === id).length))
+  const movimientos = useAlmacen((s) => (id === undefined ? 0 : s.contarUsoCategoria(id).movimientos))
+  const fijos = useAlmacen((s) => (id === undefined ? 0 : s.contarUsoCategoria(id).fijos))
   const [form, setForm] = useState<FormCategoria>(() => formInicial(modo, categoria, avisosPorDefecto))
 
   const esSistema = categoria?.sistema != null

@@ -1,6 +1,6 @@
 import { PildoraResumen } from '../../components/ui'
 import { sinSigno } from '../../lib/dinero'
-import { useTema } from '../../lib/useTema'
+import { useTemaEfectivo } from '../../lib/useTema'
 import { useContador } from './useContador'
 
 interface BloqueSaldoProps {
@@ -10,7 +10,7 @@ interface BloqueSaldoProps {
 }
 
 export default function BloqueSaldo({ saldo, gastos, ingresos }: BloqueSaldoProps) {
-  const tema = useTema()
+  const tema = useTemaEfectivo()
   const ref = useContador(Math.abs(saldo))
   const positivo = saldo >= 0
   const color = !positivo ? 'text-alert' : tema === 'oscuro' ? 'text-neon glow-texto' : 'text-text'

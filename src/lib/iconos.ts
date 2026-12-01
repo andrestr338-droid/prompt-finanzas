@@ -83,6 +83,30 @@ export const ICONOS_CATEGORIA: Record<string, LucideIcon> = {
   'credit-card': CreditCard,
 }
 
+// Nombre en español de cada icono de categoría (para aria-label); mismas claves y orden.
+export const NOMBRE_ICONO: Record<string, string> = {
+  receipt: 'Recibo',
+  home: 'Casa',
+  utensils: 'Comida',
+  coffee: 'Café',
+  'shopping-bag': 'Compras',
+  'shopping-cart': 'Mercado',
+  car: 'Carro',
+  bus: 'Transporte',
+  fuel: 'Gasolina',
+  wine: 'Salidas',
+  gift: 'Regalos',
+  dumbbell: 'Gimnasio',
+  'heart-pulse': 'Salud',
+  smartphone: 'Celular',
+  shirt: 'Ropa',
+  lightbulb: 'Servicios',
+  plane: 'Viajes',
+  'graduation-cap': 'Estudio',
+  'piggy-bank': 'Ahorro',
+  'credit-card': 'Tarjeta',
+}
+
 // Clave desconocida -> Receipt.
 export function iconoCategoria(clave: string): LucideIcon {
   const propio = Object.prototype.hasOwnProperty.call(ICONOS_CATEGORIA, clave)
@@ -122,8 +146,6 @@ export const ICONO_PESTANA = {
   fijos: CalendarCheck,
   mas: LayoutGrid,
 } as const satisfies Record<string, LucideIcon>
-
-export const ICONO_CATEGORIAS_PESTANA: LucideIcon = Tags
 
 export {
   Pencil,

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { formatCOP, formatCorto } from '../../lib/dinero'
 import { iconoCategoria } from '../../lib/iconos'
 import type { ColumnaGrafica } from '../../lib/selectores'
-import { useTema } from '../../lib/useTema'
+import { useTemaEfectivo } from '../../lib/useTema'
 import ColumnaPlana from './ColumnaPlana'
 import Tarro from './Tarro'
 import './grafica.css'
@@ -29,7 +29,7 @@ export default function GraficaPresupuestos({
   onTocar,
   className = '',
 }: GraficaPresupuestosProps) {
-  const tema = useTema()
+  const tema = useTemaEfectivo()
   const conScroll = columnas.length > MAX_COLUMNAS_SIN_SCROLL
   const alto = compacta ? 'h-[190px]' : 'h-[300px]'
   const rejilla = conScroll
@@ -68,7 +68,6 @@ export default function GraficaPresupuestos({
                 excedido={c.excedido}
                 alerta={c.alerta}
                 sinPresupuesto={sinPresupuesto}
-                compacta={compacta}
                 icono={c.icono}
                 monto={formatCorto(c.gastado)}
                 pct={pct}

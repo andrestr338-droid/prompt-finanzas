@@ -29,9 +29,12 @@ describe('fraseUso', () => {
     expect(fraseUso({ movimientos: 3, fijos: 0 })).toBe('Sus 3 gastos pasarán a Varios.'))
   it('un fijo', () => expect(fraseUso({ movimientos: 0, fijos: 1 })).toBe('Su fijo pasará a Varios.'))
   it('gastos y un fijo', () =>
-    expect(fraseUso({ movimientos: 48, fijos: 1 })).toBe('Sus 48 gastos y 1 fijo pasarán a Varios.'))
+    expect(fraseUso({ movimientos: 48, fijos: 1 })).toBe('Sus 48 gastos y su fijo pasarán a Varios.'))
+  it('solo fijos', () => expect(fraseUso({ movimientos: 0, fijos: 3 })).toBe('Sus 3 fijos pasarán a Varios.'))
+  it('un gasto y un fijo', () =>
+    expect(fraseUso({ movimientos: 1, fijos: 1 })).toBe('Su gasto y su fijo pasarán a Varios.'))
   it('gastos y fijos', () =>
-    expect(fraseUso({ movimientos: 2, fijos: 2 })).toBe('Sus 2 gastos y 2 fijos pasarán a Varios.'))
+    expect(fraseUso({ movimientos: 2, fijos: 2 })).toBe('Sus 2 gastos y sus 2 fijos pasarán a Varios.'))
 })
 
 describe('formInicial', () => {

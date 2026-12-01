@@ -1,7 +1,7 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Outlet, useNavigate, useSearchParams } from 'react-router'
 import { BotonRedondo, CabeceraMes, ChipFecha, EstadoVacio, Pantalla } from '../../components/ui'
-import { nombreMes } from '../../lib/fechas'
+import { nombreMes, type Mes } from '../../lib/fechas'
 import { CreditCard, Receipt } from '../../lib/iconos'
 import {
   agruparPorFecha,
@@ -18,8 +18,27 @@ import GraficaPresupuestos from '../presupuestos/GraficaPresupuestos'
 import BloqueTotal from './BloqueTotal'
 import FilaMovimiento from './FilaMovimiento'
 import FiltrosCategoria from './FiltrosCategoria'
+import type { Movimiento } from '../../lib/tipos'
 import { conFiltros, parsearFiltros, type FiltroGastos } from './filtro'
 import PanelTarjetas from './PanelTarjetas'
+
+// Movimientos visibles del mes (sin items de tarjeta), filtrados y agrupados por fecha.
+function gruposDelMes(
+  movimientos: Movimiento[],
+  mes: Mes,
+  cat: string | null,
+  filtro: FiltroGastos['filtro'],
+) {
+  return agruparPorFecha(
+    movimientosDelMes(movimientos, mes).filter((m) => {
+      if (esItemTarjeta(m)) return false
+      if (cat !== null) return m.tipo === 'gasto' && m.categoriaId === cat
+      if (filtro === 'gastos') return m.tipo === 'gasto'
+      if (filtro === 'ingresos') return m.tipo === 'ingreso'
+      return true
+    }),
+  )
+}
 
 export default function Gastos() {
   const { mes, conMes } = useMes()
@@ -33,7 +52,6 @@ export default function Gastos() {
   // Una categoría desconocida en la URL se trata como ausente.
   const cat = crudo.cat !== null && categoriaPorId(categorias, crudo.cat) ? crudo.cat : null
   const filtro = crudo.cat !== null && cat === null ? 'todo' : crudo.filtro
-  const filtros: FiltroGastos = { filtro, cat }
 
   const elegir = useCallback(
     (f: FiltroGastos) => {
@@ -52,26 +70,26 @@ export default function Gastos() {
     [setParams],
   )
 
-  const delMes = movimientosDelMes(movimientos, mes)
-  const gastado = gastadoPorCategoria(movimientos, mes, categorias)
-  const columnas = datosGrafica(categorias, gastado, { incluirSinPresupuesto: true })
+  const gastado = useMemo(
+    () => gastadoPorCategoria(movimientos, mes, categorias),
+    [movimientos, mes, categorias],
+  )
+  const columnas = useMemo(
+    () => datosGrafica(categorias, gastado, { incluirSinPresupuesto: true }),
+    [categorias, gastado],
+  )
   const totales = totalesMes(movimientos, mes)
 
-  const grupos = agruparPorFecha(
-    delMes.filter((m) => {
-      if (esItemTarjeta(m)) return false
-      if (cat !== null) return m.tipo === 'gasto' && m.categoriaId === cat
-      if (filtro === 'gastos') return m.tipo === 'gasto'
-      if (filtro === 'ingresos') return m.tipo === 'ingreso'
-      return true
-    }),
+  const grupos = useMemo(
+    () => gruposDelMes(movimientos, mes, cat, filtro),
+    [movimientos, mes, cat, filtro],
   )
 
   const nombreDelMes = nombreMes(mes, { conAño: false }).toLowerCase()
   const esTarjetas = filtro === 'tarjetas'
   const esIngresos = filtro === 'ingresos'
   const nuevo = (tipo: 'gasto' | 'ingreso') =>
-    conFiltros(conMes(`/gastos/nuevo?tipo=${tipo}`), filtros)
+    conFiltros(conMes(`/gastos/nuevo?tipo=${tipo}`), { filtro, cat })
 
   return (
     <>
@@ -141,7 +159,7 @@ export default function Gastos() {
                         key={m.id}
                         movimiento={m}
                         tarjetas={tarjetas}
-                        to={conFiltros(conMes(`/gastos/movimientos/${m.id}`), filtros)}
+                        to={conFiltros(conMes(`/gastos/movimientos/${m.id}`), { filtro, cat })}
                       />
                     ))}
                   </div>

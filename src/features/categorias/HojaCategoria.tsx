@@ -9,8 +9,8 @@ import {
   Hoja,
   Toggle,
 } from '../../components/ui'
-import { categoriaPorId } from '../../lib/categorias'
-import { useTema } from '../../lib/useTema'
+import { MENSAJES_CATEGORIA, categoriaPorId } from '../../lib/categorias'
+import { useTemaEfectivo } from '../../lib/useTema'
 import { useCerrarHoja } from '../../routes/useCerrarHoja'
 import { useAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
@@ -19,7 +19,7 @@ import SelectorColor from './SelectorColor'
 import SelectorIcono from './SelectorIcono'
 import { fraseUso, useFormularioCategoria, type ModoCategoria } from './useFormularioCategoria'
 
-const ERRORES_NOMBRE = ['El nombre debe tener entre 1 y 24 caracteres', 'Ya hay una categoría con ese nombre']
+const ERRORES_NOMBRE: string[] = [MENSAJES_CATEGORIA.nombre, MENSAJES_CATEGORIA.repetido]
 
 interface FormularioProps {
   modo: ModoCategoria
@@ -28,7 +28,7 @@ interface FormularioProps {
 }
 
 function FormularioCategoria({ modo, id, onCerrar }: FormularioProps) {
-  const tema = useTema()
+  const tema = useTemaEfectivo()
   const { form, set, error, puedeGuardar, guardar, eliminar, uso, esAhorro, puedeEliminar } =
     useFormularioCategoria(modo, id)
   const [tocado, setTocado] = useState(false)
@@ -87,7 +87,8 @@ function FormularioCategoria({ modo, id, onCerrar }: FormularioProps) {
           {form.conPresupuesto ? (
             <>
               <CampoMonto
-                etiqueta=""
+                etiqueta="Presupuesto mensual"
+                etiquetaOculta
                 grande
                 valor={form.presupuesto}
                 onCambiar={(presupuesto) => set({ presupuesto })}

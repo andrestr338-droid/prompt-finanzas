@@ -12,6 +12,7 @@ interface FilaProps {
   onClick?: () => void
   chevron?: boolean
   peligro?: boolean
+  plana?: boolean // sin fondo, radio ni relleno lateral (filas dentro de una lista)
   className?: string
 }
 
@@ -25,10 +26,13 @@ export default function Fila({
   onClick,
   chevron,
   peligro,
+  plana = false,
   className = '',
 }: FilaProps) {
   const tocable = Boolean(to || onClick)
-  const clases = `flex min-h-[56px] w-full items-center gap-3 rounded-md2 bg-card px-4 py-2 text-left ${
+  const clases = `flex min-h-[56px] w-full items-center gap-3 py-2 text-left ${
+    plana ? '' : 'rounded-md2 bg-card px-4'
+  } ${
     tocable ? 'transition duration-150 active:scale-[0.97]' : ''
   } ${className}`
 

@@ -1,7 +1,7 @@
 import { categoriasIniciales } from '../../lib/categorias'
 import { datosGrafica } from '../../lib/selectores'
 import type { Categoria } from '../../lib/tipos'
-import { useTema } from '../../lib/useTema'
+import { useTemaEfectivo } from '../../lib/useTema'
 import { useAlmacen } from '../../store/almacen'
 import GraficaPresupuestos from './GraficaPresupuestos'
 
@@ -46,7 +46,7 @@ const GASTADO: Record<string, number> = {
 }
 
 export default function MuestraGrafica() {
-  const tema = useTema()
+  const tema = useTemaEfectivo()
   const actualizarConfig = useAlmacen((s) => s.actualizarConfig)
   const categorias = categoriasEjemplo()
   const normal = datosGrafica(categorias, GASTADO, { incluirSinPresupuesto: false })

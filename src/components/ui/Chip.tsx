@@ -22,12 +22,12 @@ export default function Chip({
       type="button"
       aria-pressed={seleccionado}
       onClick={onClick}
-      className={`flex min-h-[44px] max-w-full shrink-0 items-center gap-2 rounded-md2 border bg-card-2 px-4 text-base font-medium transition duration-150 active:scale-[0.97] ${
+      className={`flex min-h-[44px] max-w-full shrink-0 items-center gap-2 rounded-md2 border px-4 text-base font-medium transition duration-150 active:scale-[0.97] ${
         !seleccionado
-          ? 'border-card-2 text-text'
+          ? 'border-card-2 bg-card-2 text-text'
           : variante === 'lleno'
             ? 'border-neon bg-neon text-neon-ink'
-            : 'border-neon text-neon'
+            : 'border-neon bg-card-2 text-neon'
       }`}
     >
       {Icono ? <Icono size={20} strokeWidth={1.75} /> : null}

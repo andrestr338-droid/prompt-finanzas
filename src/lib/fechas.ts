@@ -104,13 +104,6 @@ export function ultimosMeses(desde: Mes, n: number): Mes[] {
   return Array.from({ length: Math.max(0, n) }, (_, i) => sumarMeses(desde, i - n + 1))
 }
 
-export function etiquetaDia(fecha: Fecha, hoyFecha: Fecha): string {
-  if (fecha === hoyFecha) return 'Hoy'
-  const { y, m, d } = partesFecha(hoyFecha)
-  if (fecha === aFecha(new Date(y, m - 1, d - 1))) return 'Ayer'
-  return formatFechaCorta(fecha)
-}
-
 export function rangoMesesSelector(mesHoy: Mes, meses: Mes[]): { desde: Mes; hasta: Mes } {
   let desde = sumarMeses(mesHoy, -12)
   let hasta = sumarMeses(mesHoy, 2)

@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { iconoCategoria } from '../../lib/iconos'
 import type { Categoria } from '../../lib/tipos'
-import { useTema } from '../../lib/useTema'
+import { useTemaEfectivo } from '../../lib/useTema'
 import { CLASES_COLOR } from './clasesColor'
 
 interface IconoCategoriaProps {
@@ -11,7 +11,7 @@ interface IconoCategoriaProps {
 
 // Círculo con el icono: en claro, teñido con el color de la categoría; en oscuro, --card-2.
 export default function IconoCategoria({ categoria, tamano = 40 }: IconoCategoriaProps) {
-  const tema = useTema()
+  const tema = useTemaEfectivo()
   const { fondo, tinta } = CLASES_COLOR[categoria.color]
   const clases = tema === 'claro' ? `${fondo} ${tinta}` : 'bg-card-2 text-text'
   return (

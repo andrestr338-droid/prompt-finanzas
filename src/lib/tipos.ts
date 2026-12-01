@@ -1,4 +1,5 @@
 // Tipos del almacén v3 (spec v2.1 §5.1). Dinero en pesos enteros; ids con crypto.randomUUID().
+// Ciclo con categorias.ts: seguro, categoriasIniciales solo se llama dentro de almacenVacio().
 import { categoriasIniciales } from './categorias'
 import type { Fecha, Mes } from './fechas'
 

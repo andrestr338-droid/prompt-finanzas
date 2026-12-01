@@ -714,15 +714,22 @@ function sinAvisosDe(avisos: Almacen['avisosDisparados'], id: string): Almacen['
   return r
 }
 
-export function agregarCategoria(a: Almacen, datos: DatosCategoria): Almacen {
-  exigirDatosCategoria(a, datos)
-  const nueva: Categoria = {
-    id: crypto.randomUUID(),
+// Campos editables de una categoría, ya limpios (nombre sin espacios, avisos normalizados).
+function camposDe(datos: DatosCategoria): Pick<Categoria, 'nombre' | 'icono' | 'color' | 'presupuesto' | 'avisos'> {
+  return {
     nombre: datos.nombre.trim(),
     icono: datos.icono,
     color: datos.color,
     presupuesto: datos.presupuesto,
     avisos: normalizarAvisos(datos.avisos),
+  }
+}
+
+export function agregarCategoria(a: Almacen, datos: DatosCategoria): Almacen {
+  exigirDatosCategoria(a, datos)
+  const nueva: Categoria = {
+    id: crypto.randomUUID(),
+    ...camposDe(datos),
     sistema: null,
     orden: Math.max(-1, ...a.categorias.map((c) => c.orden)) + 1,
   }
@@ -735,14 +742,7 @@ export function editarCategoria(a: Almacen, id: string, datos: DatosCategoria): 
   if (actual.sistema === 'ahorro' && datos.presupuesto !== null) {
     falla('El ahorro no lleva presupuesto')
   }
-  const editada: Categoria = {
-    ...actual,
-    nombre: datos.nombre.trim(),
-    icono: datos.icono,
-    color: datos.color,
-    presupuesto: datos.presupuesto,
-    avisos: normalizarAvisos(datos.avisos),
-  }
+  const editada: Categoria = { ...actual, ...camposDe(datos) }
   return {
     ...a,
     categorias: reemplazar(a.categorias, id, () => editada),

@@ -334,6 +334,18 @@ describe('cargarInicial: fc_v2 en versión 2', () => {
     expect(s.getItem(CLAVE_V2)).toBe(crudo)
   })
 
+  it('falla la copia pero fc_v2 se reescribe → almacén guardado en v3 y el aviso', () => {
+    const s = storageQueFallaEn(CLAVE_RESPALDO_V3)
+    s.setItem(CLAVE_V2, crudoV2())
+    const r = cargarInicial(s, AHORA)
+    expect(r.almacen.version).toBe(3)
+    expect(s.getItem(CLAVE_RESPALDO_V3)).toBeNull()
+    const escrito = JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as Almacen
+    expect(escrito.version).toBe(3)
+    expect(escrito).toEqual(r.almacen)
+    expect(r.avisos).toEqual([MENSAJE_SIN_COPIA_MIGRACION])
+  })
+
   it('solo falla reescribir fc_v2 → copia guardada, v3 en memoria y el aviso', () => {
     const s = storageQueFallaEn(CLAVE_V2)
     const crudo = crudoV2()

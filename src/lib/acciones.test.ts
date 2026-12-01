@@ -577,6 +577,15 @@ describe('deudas ↔ fijos', () => {
     expect(r.fijos).toStrictEqual([fijo()])
     expect(r.movimientos[0]).toMatchObject({ fijoId: null, deudaId: null })
   })
+
+  it('sincronizarFijosConDeudas devuelve a Deuda un fijo de deuda con otra categoría', () => {
+    const a = agregarDeuda(almacenVacio(), datosDeuda(), crearCtx())
+    const f = a.fijos[0]
+    if (f === undefined) throw new Error('sin fijo de deuda')
+    const movido = { ...a, fijos: [{ ...f, categoriaId: 'varios' }] }
+    const r = inmutable(movido, (x) => sincronizarFijosConDeudas(x, crearCtx()))
+    expect(r.fijos[0]).toStrictEqual({ ...f, categoriaId: 'deuda' })
+  })
 })
 
 describe('metas', () => {

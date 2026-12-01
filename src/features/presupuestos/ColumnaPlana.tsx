@@ -10,7 +10,6 @@ export interface ColumnaPlanaProps {
   excedido: boolean
   alerta: boolean // pct >= 80: el porcentaje va en rojo (spec §5.6)
   sinPresupuesto: boolean
-  compacta?: boolean // sin efecto propio: la gráfica ya no pasa `pct` en compacta
   icono: string
   monto: string
   pct?: string

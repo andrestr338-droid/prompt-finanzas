@@ -3,7 +3,6 @@ import {
   compararMes,
   esFechaValida,
   esMesValido,
-  etiquetaDia,
   formatFechaChip,
   formatFechaCorta,
   formatFechaLarga,
@@ -86,12 +85,6 @@ describe('fechas', () => {
     ])
     expect(ultimosMeses('2026-02', 3)).toEqual(['2025-12', '2026-01', '2026-02'])
     expect(ultimosMeses('2026-02', 0)).toEqual([])
-  })
-  it('etiquetaDia', () => {
-    expect(etiquetaDia('2026-11-27', '2026-11-27')).toBe('Hoy')
-    expect(etiquetaDia('2026-11-26', '2026-11-27')).toBe('Ayer')
-    expect(etiquetaDia('2026-11-20', '2026-11-27')).toBe('Vie 20 nov')
-    expect(etiquetaDia('2026-02-28', '2026-03-01')).toBe('Ayer')
   })
   it('rangoMesesSelector', () => {
     expect(rangoMesesSelector('2026-11', [])).toEqual({ desde: '2025-11', hasta: '2027-01' })

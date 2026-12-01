@@ -42,7 +42,7 @@ function FilaMovimiento({ movimiento: m, tarjetas, to }: FilaMovimientoProps) {
       subtitulo={partes.join(' · ')}
       valor={esGasto ? formatCOP(-m.monto) : `+ ${formatCOP(m.monto)}`}
       to={to}
-      className="!rounded-none !bg-transparent !px-0"
+      plana
     />
   )
 }
