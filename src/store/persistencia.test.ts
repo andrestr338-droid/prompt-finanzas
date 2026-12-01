@@ -1,17 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLAVES_V1 } from '../lib/migracion'
+import { categoriasIniciales } from '../lib/categorias'
+import { CLAVES_V1, migrarDesdeV1 } from '../lib/migracion'
 import { almacenVacio } from '../lib/tipos'
 import type { Almacen } from '../lib/tipos'
 import {
   CLAVE_MIGRADO,
   CLAVE_RESPALDO_BORRADO,
+  CLAVE_RESPALDO_V3,
   CLAVE_V2,
   CLAVE_V2_CORRUPTO,
+  MENSAJE_SIN_COPIA_MIGRACION,
   borrarTodo,
   cargarInicial,
   crearPersistor,
   guardar,
   rehacerMigracion,
+  tieneDatos,
 } from './persistencia'
 
 const AHORA = new Date(2026, 10, 27, 10, 0)
@@ -176,7 +180,7 @@ describe('cargarInicial', () => {
 
   it('fc_v2 de otra versión → se copia íntegro en fc_v2_corrupto', () => {
     const s = new StorageFalso()
-    const crudo = JSON.stringify({ ...almacenVacio(), version: 3 })
+    const crudo = JSON.stringify({ ...almacenVacio(), version: 4 })
     s.setItem(CLAVE_V2, crudo)
     conV1(s)
     cargarInicial(s, AHORA)
@@ -235,7 +239,7 @@ describe('cargarInicial', () => {
     expect(s.getItem(CLAVE_V2_CORRUPTO)).toBeNull()
   })
 
-  it('fc_v2 con version distinta de 2 se trata como corrupto', () => {
+  it('fc_v2 con version desconocida (ni 2 ni 3) se trata como corrupto', () => {
     const s = new StorageFalso()
     s.setItem(CLAVE_V2, JSON.stringify({ ...almacenVacio(), version: 7 }))
     const r = cargarInicial(s, AHORA)
@@ -264,6 +268,119 @@ describe('cargarInicial', () => {
     const r = cargarInicial(s, AHORA)
     expect(r.origen).toBe('vacio')
     expect(r.almacen.movimientos).toEqual([])
+  })
+
+  it('solo claves v1 → el almacén migrado y escrito ya es v3', () => {
+    const s = new StorageFalso()
+    conV1(s)
+    const r = cargarInicial(s, AHORA)
+    expect(r.almacen.version).toBe(3)
+    expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toMatchObject({ version: 3 })
+  })
+})
+
+describe('cargarInicial: fc_v2 en versión 2', () => {
+  const crudoV2 = (): string => JSON.stringify(migrarDesdeV1({ fc_transacciones: TX_V1 }, AHORA))
+
+  it('migra a v3, guarda copia íntegra en fc_v2_respaldo_v3 y reescribe fc_v2 en v3', () => {
+    const s = new StorageFalso()
+    const crudo = crudoV2()
+    s.setItem(CLAVE_V2, crudo)
+    const r = cargarInicial(s, AHORA)
+    expect(CLAVE_RESPALDO_V3).toBe('fc_v2_respaldo_v3')
+    expect(r.origen).toBe('v2')
+    expect(r.almacen.version).toBe(3)
+    expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
+    expect(r.avisos).toEqual([])
+    expect(s.getItem(CLAVE_RESPALDO_V3)).toBe(crudo)
+    const escrito = JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as Almacen
+    expect(escrito.version).toBe(3)
+    expect(escrito).toEqual(r.almacen)
+    expect(s.getItem(CLAVE_V2_CORRUPTO)).toBeNull()
+  })
+
+  it('no pisa una copia fc_v2_respaldo_v3 que ya existe', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_RESPALDO_V3, 'copia anterior')
+    s.setItem(CLAVE_V2, crudoV2())
+    cargarInicial(s, AHORA)
+    expect(s.getItem(CLAVE_RESPALDO_V3)).toBe('copia anterior')
+  })
+
+  it('segunda carga: lee el v3 ya escrito y no vuelve a escribir', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_V2, crudoV2())
+    const primera = cargarInicial(s, AHORA)
+    s.escrituras = []
+    const segunda = cargarInicial(s, AHORA)
+    expect(segunda.origen).toBe('v2')
+    expect(segunda.almacen).toEqual(primera.almacen)
+    expect(s.escrituras).toEqual([])
+  })
+
+  it('sin espacio (QuotaExceededError) → sigue con el v3 en memoria y avisa una sola vez', () => {
+    const s = storageQueFallaEn(CLAVE_RESPALDO_V3, CLAVE_V2)
+    const crudo = crudoV2()
+    // Siembra fc_v2 saltándose el fallo simulado.
+    StorageFalso.prototype.setItem.call(s, CLAVE_V2, crudo)
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('v2')
+    expect(r.almacen.version).toBe(3)
+    expect(r.avisos).toEqual([MENSAJE_SIN_COPIA_MIGRACION])
+    expect(MENSAJE_SIN_COPIA_MIGRACION).toBe(
+      'No se pudo guardar la copia de seguridad. Exporta un respaldo.',
+    )
+    expect(s.getItem(CLAVE_V2)).toBe(crudo)
+  })
+
+  it('solo falla reescribir fc_v2 → copia guardada, v3 en memoria y el aviso', () => {
+    const s = storageQueFallaEn(CLAVE_V2)
+    const crudo = crudoV2()
+    StorageFalso.prototype.setItem.call(s, CLAVE_V2, crudo)
+    const r = cargarInicial(s, AHORA)
+    expect(r.almacen.version).toBe(3)
+    expect(s.getItem(CLAVE_RESPALDO_V3)).toBe(crudo)
+    expect(r.avisos).toEqual([MENSAJE_SIN_COPIA_MIGRACION])
+  })
+
+  it('version 4 → sigue el camino corrupto', () => {
+    const s = new StorageFalso()
+    const crudo = JSON.stringify({ ...almacenVacio(), version: 4 })
+    s.setItem(CLAVE_V2, crudo)
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('vacio')
+    expect(s.getItem(CLAVE_V2_CORRUPTO)).toBe(crudo)
+    expect(s.getItem(CLAVE_RESPALDO_V3)).toBeNull()
+  })
+
+  it('version 2 sin forma de almacén → corrupto', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_V2, JSON.stringify({ version: 2 }))
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('vacio')
+    expect(s.getItem(CLAVE_V2_CORRUPTO)).toBe(JSON.stringify({ version: 2 }))
+  })
+})
+
+describe('tieneDatos', () => {
+  it('categorías iniciales y colecciones vacías → false', () => {
+    expect(tieneDatos(almacenVacio())).toBe(false)
+    expect(tieneDatos({ categorias: categoriasIniciales() })).toBe(false)
+  })
+
+  it('solo una categoría con presupuesto → true', () => {
+    const cs = categoriasIniciales().map((c) => (c.id === 'casa' ? { ...c, presupuesto: 1 } : c))
+    expect(tieneDatos({ categorias: cs })).toBe(true)
+  })
+
+  it('una categoría creada por el usuario → true', () => {
+    const nueva = { ...categoriasIniciales()[1]!, id: 'u1', nombre: 'Mascotas' }
+    expect(tieneDatos({ categorias: [...categoriasIniciales(), nueva] })).toBe(true)
+  })
+
+  it('alguna colección con registros → true', () => {
+    expect(tieneDatos({ tarjetas: [{ id: 't1', nombre: 'Visa' }] })).toBe(true)
   })
 })
 

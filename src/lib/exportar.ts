@@ -81,7 +81,7 @@ const MIEMBROS_ARRAY = [
   'deudas',
   'metas',
   'tarjetas',
-  'presupuestos',
+  'categorias',
 ] as const
 
 // Forma mínima: arrays presentes, config objeto, elementos con id (o categoría+monto en presupuestos).

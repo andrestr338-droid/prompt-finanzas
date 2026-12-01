@@ -1,7 +1,7 @@
-// Migración v1 (claves fc_* en localStorage) → almacén v2 (spec §5.2).
-// Pura y determinista: no genera ids ni lee el reloj; todos los ids vienen de la v1.
+// Migraciones: v1 (claves fc_* en localStorage) → almacén v2 (spec v2 §5.2) → almacén v3
+// (spec v2.1 §5.2). Puras y deterministas: no generan ids ni leen el reloj.
 // No importa código v1: los literales de la demo están copiados en SEMILLA_V1.
-import { CATEGORIAS_PRESUPUESTO, esCategoriaPresupuesto, mapearCategoriaV1 } from './categorias'
+import { categoriasIniciales, mapearCategoriaV1 } from './categorias'
 import {
   compararMes,
   esFechaValida,
@@ -12,22 +12,128 @@ import {
   sumarMeses,
 } from './fechas'
 import type { Fecha, Mes } from './fechas'
-import { almacenVacio } from './tipos'
-import type {
-  Almacen,
-  CategoriaGasto,
-  CategoriaPresupuesto,
-  Config,
-  Deuda,
-  EstrategiaDeuda,
-  FrecuenciaAhorro,
-  Fijo,
-  Meta,
-  Movimiento,
-  Pago,
-  Tarjeta,
-  TipoDeuda,
-} from './tipos'
+import type { Almacen, Fijo, Movimiento } from './tipos'
+
+// ---------- Almacén v2 congelado (copia literal de los tipos de la v2; no cambiar) ----------
+
+export type CategoriaGastoV2 = 'varios' | 'casa' | 'ahorro' | 'deuda'
+export type CategoriaPresupuestoV2 = 'varios' | 'casa' | 'deuda'
+type TipoDeuda = 'tarjeta' | 'bancario' | 'personal' | 'hipotecario' | 'vehiculo' | 'otro'
+type EstrategiaDeuda = 'nieve' | 'avalancha'
+type FrecuenciaAhorro = 'mensual' | 'quincenal' | 'semanal'
+
+export interface MovimientoV2 {
+  id: string
+  tipo: 'gasto' | 'ingreso'
+  monto: number
+  categoria: CategoriaGastoV2 | null
+  descripcion: string
+  fecha: Fecha
+  mes: Mes
+  metodoPago: 'efectivo' | 'tc'
+  tarjetaId: string | null
+  pagadoCon: string | null
+  liquidaTarjeta: Mes | null
+  abonoCapital: number | null
+  tipoIngreso: 'fijo' | 'variable' | null
+  fuente: string | null
+  fijoId: string | null
+  deudaId: string | null
+  metaId: string | null
+  creadoEn: string
+}
+
+export interface PagoV2 {
+  mes: Mes
+  movimientoId: string | null
+  fecha: Fecha
+}
+
+export interface FijoV2 {
+  id: string
+  nombre: string
+  monto: number
+  categoria: CategoriaGastoV2
+  origen: 'manual' | 'deuda'
+  deudaId: string | null
+  desde: Mes
+  hasta: Mes | null
+  pagos: PagoV2[]
+}
+
+export interface DeudaV2 {
+  id: string
+  nombre: string
+  tipo: TipoDeuda
+  saldoTotal: number
+  saldoRegistrado: number
+  saldoRegistradoEn: string
+  tasaInteres: number
+  cuotaMensual: number
+  cuotaManejo: number
+  fechaInicio: Fecha
+  notas: string
+}
+
+export interface MetaV2 {
+  id: string
+  nombre: string
+  icono: string
+  montoObjetivo: number
+  montoInicial: number
+  frecuenciaAhorro: FrecuenciaAhorro
+  aporteMensual: number
+  fechaLimite: Fecha | null
+  prioridad: number
+}
+
+export interface TarjetaV2 {
+  id: string
+  nombre: string
+}
+
+export interface PresupuestoV2 {
+  categoria: CategoriaPresupuestoV2
+  montoMensual: number
+}
+
+export interface ConfigV2 {
+  nombreUsuario: string
+  ingresoMensualRef: number
+  estrategiaDeuda: EstrategiaDeuda
+  onboardingCompleto: boolean
+  bannerInstalarCerrado: boolean
+  notificacionesPresupuesto: boolean
+}
+
+export interface AlmacenV2 {
+  version: 2
+  movimientos: MovimientoV2[]
+  fijos: FijoV2[]
+  deudas: DeudaV2[]
+  metas: MetaV2[]
+  tarjetas: TarjetaV2[]
+  presupuestos: PresupuestoV2[]
+  config: ConfigV2
+}
+
+const CATEGORIAS_V2: readonly string[] = ['varios', 'casa', 'ahorro', 'deuda']
+const CATEGORIAS_PRESUPUESTO_V2: readonly CategoriaPresupuestoV2[] = ['varios', 'casa', 'deuda']
+const CONFIG_V2_VACIA: ConfigV2 = {
+  nombreUsuario: '',
+  ingresoMensualRef: 0,
+  estrategiaDeuda: 'nieve',
+  onboardingCompleto: false,
+  bannerInstalarCerrado: false,
+  notificacionesPresupuesto: false,
+}
+
+// Forma mínima de un almacén v2 (no valida cada registro).
+export function esAlmacenV2(x: unknown): x is AlmacenV2 {
+  if (!esRegistro(x) || x.version !== 2 || !esRegistro(x.config)) return false
+  const colecciones = ['movimientos', 'fijos', 'deudas', 'metas', 'tarjetas', 'presupuestos']
+  return colecciones.every((k) => Array.isArray(x[k]))
+}
 
 export type ClaveV1 =
   | 'fc_transacciones'
@@ -227,7 +333,7 @@ function esFijoDemo(f: Registro, deudasDemoQuitadas: ReadonlySet<string>): boole
 
 // ---------- Paso 3: mapear colecciones ----------
 
-function mapearMovimiento(t: Registro, ahora: Date): Movimiento {
+function mapearMovimiento(t: Registro, ahora: Date): MovimientoV2 {
   const fecha = fechaDe(t.fecha, hoy(ahora))
   const esIngreso = t.tipo === 'ingreso'
   const tipoIngreso =
@@ -254,7 +360,7 @@ function mapearMovimiento(t: Registro, ahora: Date): Movimiento {
   }
 }
 
-function mapearDeuda(d: Registro, ahora: Date): Deuda {
+function mapearDeuda(d: Registro, ahora: Date): DeudaV2 {
   const tipo = TIPOS_DEUDA.find((t) => t === d.tipo) ?? 'otro'
   const saldoTotal = num(d.saldoTotal)
   return {
@@ -272,7 +378,7 @@ function mapearDeuda(d: Registro, ahora: Date): Deuda {
   }
 }
 
-function mapearMeta(m: Registro, movimientos: Movimiento[], indice: number): Meta {
+function mapearMeta(m: Registro, movimientos: MovimientoV2[], indice: number): MetaV2 {
   const id = idDe(m.id) ?? ''
   const aportes = movimientos.filter((t) => t.metaId === id).reduce((s, t) => s + t.monto, 0)
   return {
@@ -289,12 +395,12 @@ function mapearMeta(m: Registro, movimientos: Movimiento[], indice: number): Met
   }
 }
 
-function mapearTarjeta(t: Registro): Tarjeta {
+function mapearTarjeta(t: Registro): TarjetaV2 {
   return { id: idDe(t.id) ?? '', nombre: texto(t.nombre) }
 }
 
-function mapearConfig(c: Registro | null, datos: DatosV1): Config {
-  const base = almacenVacio().config
+function mapearConfig(c: Registro | null, datos: DatosV1): ConfigV2 {
+  const base = CONFIG_V2_VACIA
   const estrategia: EstrategiaDeuda = c?.estrategiaDeuda === 'avalancha' ? 'avalancha' : 'nieve'
   return {
     nombreUsuario: texto(c?.nombreUsuario, base.nombreUsuario),
@@ -309,7 +415,7 @@ function mapearConfig(c: Registro | null, datos: DatosV1): Config {
 // ---------- Paso 4: enlace pagos ↔ movimientos ----------
 
 interface FijoV1 {
-  fijo: Fijo
+  fijo: FijoV2
   meses: Mes[]
   demo: boolean
 }
@@ -318,7 +424,7 @@ interface FijoV1 {
 // monto y categoría mapeada, y fecha en M o M+1. Fija mes = M, fijoId, deudaId.
 function enlazarPagosFijos(
   fijos: FijoV1[],
-  movimientos: Movimiento[],
+  movimientos: MovimientoV2[],
   montoV1: Map<string, number>,
 ) {
   const enlazados = new Set<string>()
@@ -330,7 +436,7 @@ function enlazarPagosFijos(
 
   for (const f of fijos) {
     const monto = montoV1.get(f.fijo.id) ?? f.fijo.monto
-    const pagos: Pago[] = []
+    const pagos: PagoV2[] = []
     for (const mes of f.meses) {
       const siguiente = sumarMeses(mes, 1)
       const mov = candidatos.find(
@@ -369,9 +475,9 @@ function parsearPagoTarjeta(t: Registro): { nombre: string; mes: Mes } | null {
 
 function enlazarPagosTarjeta(
   transacciones: Registro[],
-  movimientos: Movimiento[],
-  itemsTarjeta: { item: Registro; mov: Movimiento }[],
-  tarjetas: Tarjeta[],
+  movimientos: MovimientoV2[],
+  itemsTarjeta: { item: Registro; mov: MovimientoV2 }[],
+  tarjetas: TarjetaV2[],
 ) {
   const porId = new Map(movimientos.map((m) => [m.id, m]))
   for (const t of transacciones) {
@@ -397,20 +503,20 @@ function enlazarPagosTarjeta(
   }
 }
 
-function mapearItemTarjeta(g: Registro, ahora: Date): Movimiento {
+function mapearItemTarjeta(g: Registro, ahora: Date): MovimientoV2 {
   const mov = mapearMovimiento({ ...g, tipo: 'gasto' }, ahora)
   return { ...mov, metodoPago: 'tc', tarjetaId: idDe(g.tcId) }
 }
 
-function migrarPresupuesto(p: Registro | null): Almacen['presupuestos'] {
+function migrarPresupuesto(p: Registro | null): PresupuestoV2[] {
   if (!p) return []
-  const sumas = new Map<CategoriaPresupuesto, number>()
+  const sumas = new Map<CategoriaPresupuestoV2, number>()
   for (const [catV1, monto] of Object.entries(p)) {
-    const cat: CategoriaGasto = mapearCategoriaV1(catV1)
-    if (!esCategoriaPresupuesto(cat)) continue // ahorro no tiene presupuesto
+    const cat: CategoriaGastoV2 = mapearCategoriaV1(catV1)
+    if (cat === 'ahorro') continue // ahorro no tiene presupuesto
     sumas.set(cat, (sumas.get(cat) ?? 0) + num(monto))
   }
-  return CATEGORIAS_PRESUPUESTO.filter((c) => (sumas.get(c) ?? 0) > 0).map((c) => ({
+  return CATEGORIAS_PRESUPUESTO_V2.filter((c) => (sumas.get(c) ?? 0) > 0).map((c) => ({
     categoria: c,
     montoMensual: sumas.get(c) ?? 0,
   }))
@@ -418,7 +524,7 @@ function migrarPresupuesto(p: Registro | null): Almacen['presupuestos'] {
 
 // ---------- Orquestación ----------
 
-export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []): Almacen {
+export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []): AlmacenV2 {
   // (1) quitar demo
   const transacciones = coleccion(datos, 'fc_transacciones', avisos).filter(
     (t) => !esTransaccionDemo(t),
@@ -514,7 +620,7 @@ export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []
   const metas = metasV1.map((m, i) => mapearMeta(m, movimientosReales, i))
 
   return {
-    ...almacenVacio(),
+    version: 2,
     movimientos: [...movimientosReales, ...itemsTarjeta.map((x) => x.mov)],
     fijos: fijosReales,
     deudas,
@@ -523,4 +629,58 @@ export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []
     presupuestos: migrarPresupuesto(presupuestoV1), // (9)
     config: mapearConfig(configV1, datos), // (8)
   }
+}
+
+// ---------- v2 → v3 (spec v2.1 §5.2) ----------
+
+// Id v2 → id de categoría inicial; un valor fuera de las cuatro (no debería) va a 'varios'.
+function categoriaIdV3(cat: string): { id: string; desconocida: boolean } {
+  return CATEGORIAS_V2.includes(cat)
+    ? { id: cat, desconocida: false }
+    : { id: 'varios', desconocida: true }
+}
+
+export function migrarV2aV3(a: AlmacenV2, avisos: string[]): Almacen {
+  const presupuestoDe = (c: string): number | null => {
+    const p = a.presupuestos.find((x) => x.categoria === c)
+    return p && p.montoMensual > 0 ? p.montoMensual : null
+  }
+  const categorias = categoriasIniciales().map((c) =>
+    c.id === 'ahorro' ? c : { ...c, presupuesto: presupuestoDe(c.id) },
+  )
+
+  let desconocidas = 0
+  const movimientos: Movimiento[] = a.movimientos.map(({ categoria, ...resto }) => {
+    if (categoria === null) return { ...resto, categoriaId: null }
+    const { id, desconocida } = categoriaIdV3(categoria)
+    if (desconocida) desconocidas++
+    return { ...resto, categoriaId: id }
+  })
+  if (desconocidas === 1) avisos.push('1 movimiento con categoría desconocida pasó a Varios')
+  if (desconocidas > 1) {
+    avisos.push(`${desconocidas} movimientos con categoría desconocida pasaron a Varios`)
+  }
+
+  const fijos: Fijo[] = a.fijos.map(({ categoria, pagos, ...resto }) => ({
+    ...resto,
+    categoriaId: categoriaIdV3(categoria).id,
+    pagos: pagos.map((p) => ({ ...p })),
+  }))
+
+  return {
+    version: 3,
+    movimientos,
+    fijos,
+    deudas: a.deudas.map((d) => ({ ...d })),
+    metas: a.metas.map((m) => ({ ...m })),
+    tarjetas: a.tarjetas.map((t) => ({ ...t })),
+    categorias,
+    avisosDisparados: {},
+    config: { ...a.config, avisosPorDefecto: [80, 100], sonidoAvisos: true, tema: 'oscuro' },
+  }
+}
+
+// Cadena completa v1 → v2 → v3 (la que usan la carga inicial y "Rehacer migración").
+export function migrarCompleto(datos: DatosV1, ahora: Date, avisos: string[] = []): Almacen {
+  return migrarV2aV3(migrarDesdeV1(datos, ahora, avisos), avisos)
 }
