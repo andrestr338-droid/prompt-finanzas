@@ -15,7 +15,6 @@ import RedireccionAtajo from '../../routes/RedireccionAtajo'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
 import FilaMovimiento from '../gastos/FilaMovimiento'
-import PanelPresupuestos from '../gastos/PanelPresupuestos'
 import BannerInstalar from './BannerInstalar'
 import TarjetaSaldo from './TarjetaSaldo'
 
@@ -81,7 +80,6 @@ export default function Inicio() {
                 Ver todo
               </Link>
             </div>
-            <PanelPresupuestos mes={mes} base="/" />
           </section>
         ) : (
           <div className="mb-4">

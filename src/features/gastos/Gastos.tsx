@@ -8,7 +8,6 @@ import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
 import FilaMovimiento from './FilaMovimiento'
 import { conFiltro, parsearFiltro, type Filtro } from './filtro'
-import PanelPresupuestos from './PanelPresupuestos'
 import PanelTarjetas from './PanelTarjetas'
 
 const FILTROS: { valor: Filtro; etiqueta: string }[] = [
@@ -68,7 +67,6 @@ export default function Gastos() {
           <PanelTarjetas mes={mes} />
         ) : (
           <>
-            <PanelPresupuestos mes={mes} plegable />
             {grupos.length === 0 ? (
               <EstadoVacio
                 icono={Receipt}

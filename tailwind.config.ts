@@ -22,6 +22,8 @@ const config: Config = {
         'aurora-3': 'var(--aurora-3)',
         ok: 'var(--ok)',
         pill: 'var(--pill)',
+        glass: 'var(--glass)',
+        'glass-line': 'var(--glass-line)',
         agua: 'var(--agua)',
         'agua-2': 'var(--agua-2)',
         'agua-alert': 'var(--agua-alert)',
