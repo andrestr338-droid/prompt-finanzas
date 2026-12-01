@@ -15,7 +15,7 @@ function mov(parcial: Partial<Movimiento>): Movimiento {
     id: 'm1',
     tipo: 'gasto',
     monto: 28000,
-    categoria: 'varios',
+    categoriaId: 'varios',
     descripcion: 'Almuerzo',
     fecha: '2026-11-27',
     mes: '2026-11',
@@ -59,14 +59,14 @@ function almacenConDatos(): Almacen {
       id: 'm4',
       descripcion: 'Pago tarjeta',
       monto: 20000,
-      categoria: 'deuda',
+      categoriaId: 'deuda',
       tarjetaId: 't1',
       liquidaTarjeta: '2026-10',
     }),
     mov({
       id: 'm5',
       tipo: 'ingreso',
-      categoria: null,
+      categoriaId: null,
       descripcion: 'Salario',
       monto: 5000000,
       tipoIngreso: 'fijo',
@@ -83,7 +83,7 @@ describe('exportarJSON', () => {
     expect(r.nombre).toBe('finanzas-cop-2026-11-27.json')
     const parsed = JSON.parse(r.contenido) as Record<string, unknown>
     expect(parsed.exportadoEn).toBe(AHORA.toISOString())
-    expect(parsed.version).toBe(2)
+    expect(parsed.version).toBe(3)
   })
 })
 
@@ -103,7 +103,7 @@ describe('exportarCSV', () => {
   })
 
   it('línea de un gasto en efectivo', () => {
-    expect(lineas[1]).toBe('2026-11-27;2026-11;gasto;varios;Almuerzo;28000;efectivo;;')
+    expect(lineas[1]).toBe('2026-11-27;2026-11;gasto;Varios;Almuerzo;28000;efectivo;;')
   })
 
   it('item tc pendiente y pagado', () => {
@@ -120,7 +120,7 @@ describe('exportarCSV', () => {
   })
 
   it('descripción con ; o comillas va entre comillas', () => {
-    expect(lineas[6]).toBe('2026-11-27;2026-11;gasto;varios;"Pan; leche y ""queso""";28000;efectivo;;')
+    expect(lineas[6]).toBe('2026-11-27;2026-11;gasto;Varios;"Pan; leche y ""queso""";28000;efectivo;;')
   })
 })
 
@@ -131,17 +131,17 @@ describe('interpretarImportacion', () => {
     expect(r.ok).toBe(true)
     if (r.ok) {
       expect(r.origen).toBe('v1')
-      expect(r.almacen.version).toBe(2)
+      expect(r.almacen.version).toBe(3)
       expect(r.resumen.movimientos).toBe(r.almacen.movimientos.length)
     }
   })
 
-  it('JSON v2 exportado vuelve igual, sin exportadoEn', () => {
+  it('JSON v3 exportado vuelve igual, sin exportadoEn', () => {
     const a = almacenConDatos()
     const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
     expect(r.ok).toBe(true)
     if (r.ok) {
-      expect(r.origen).toBe('v2')
+      expect(r.origen).toBe('v3')
       expect(r.almacen).toStrictEqual(a)
       expect('exportadoEn' in r.almacen).toBe(false)
       expect(r.resumen).toStrictEqual({ movimientos: 6, fijos: 0, deudas: 0, metas: 0 })
@@ -149,7 +149,7 @@ describe('interpretarImportacion', () => {
   })
 
   it('versión más nueva', () => {
-    expect(interpretarImportacion('{"version":3}', AHORA)).toStrictEqual({
+    expect(interpretarImportacion('{"version":4}', AHORA)).toStrictEqual({
       ok: false,
       error: 'Este archivo es de una versión más nueva de la app',
     })
@@ -174,10 +174,56 @@ describe('interpretarImportacion', () => {
     const a = { ...almacenVacio(), movimientos: [{ monto: 5 }] }
     const r = interpretarImportacion(JSON.stringify(a), AHORA)
     expect(r.ok).toBe(false)
-    const b = { ...almacenVacio(), presupuestos: [{ categoria: 'casa', montoMensual: 'x' }] }
+    const b = { ...almacenVacio(), categorias: [{ nombre: 'sin id' }] }
     expect(interpretarImportacion(JSON.stringify(b), AHORA).ok).toBe(false)
     const c = { ...almacenVacio(), config: [] }
     expect(interpretarImportacion(JSON.stringify(c), AHORA).ok).toBe(false)
+  })
+})
+
+describe('importar v2 y categorías desconocidas', () => {
+  it('JSON v2 válido se migra a v3', () => {
+    const v2 = {
+      version: 2,
+      movimientos: [{ ...mov({}), categoria: 'comida', categoriaId: undefined }],
+      fijos: [],
+      deudas: [],
+      metas: [],
+      tarjetas: [],
+      presupuestos: [],
+      avisosDisparados: {},
+      config: { ...almacenVacio().config },
+    }
+    const r = interpretarImportacion(JSON.stringify(v2), AHORA)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.origen).toBe('v2')
+      expect(r.almacen.version).toBe(3)
+      expect(r.almacen.categorias.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('categoriaId desconocido pasa a varios con aviso (singular y plural)', () => {
+    const a = almacenConDatos()
+    a.movimientos = [mov({ id: 'a', categoriaId: 'zzz' })]
+    const r = interpretarImportacion(JSON.stringify(a), AHORA)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
+      expect(r.avisos).toContain('1 movimiento sin categoría pasó a Varios')
+    }
+    a.movimientos = [mov({ id: 'a', categoriaId: 'zzz' }), mov({ id: 'b', categoriaId: 'yyy' })]
+    const r2 = interpretarImportacion(JSON.stringify(a), AHORA)
+    if (r2.ok) expect(r2.avisos).toContain('2 movimientos sin categoría pasaron a Varios')
+    else throw new Error('debía importar')
+  })
+
+  it('CSV escribe el nombre de la categoría', () => {
+    const a = almacenConDatos()
+    a.categorias = [...a.categorias, { id: 'c1', nombre: 'Comida', icono: 'receipt', color: 'gris', presupuesto: null, avisos: [], sistema: null, orden: 9 }]
+    a.movimientos = [mov({ categoriaId: 'c1' })]
+    const linea = exportarCSV(a).contenido.split('\r\n')[1]
+    expect(linea).toBe('2026-11-27;2026-11;gasto;Comida;Almuerzo;28000;efectivo;;')
   })
 })
 

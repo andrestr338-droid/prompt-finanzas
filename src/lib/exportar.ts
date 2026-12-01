@@ -1,8 +1,15 @@
-// Exportar (JSON y CSV) e importar (v2 y respaldo v1). Funciones puras salvo compartirODescargar.
+// Exportar (JSON y CSV) e importar (v3, v2 y respaldo v1). Funciones puras salvo compartirODescargar.
 import { hoy } from './fechas'
-import { esRespaldoV1, migrarDesdeV1 } from './migracion'
+import {
+  CATEGORIA_VARIOS,
+  categoriasIniciales,
+  esColorCategoria,
+  nombreCategoria,
+  normalizarAvisos,
+} from './categorias'
+import { esAlmacenV2, esRespaldoV1, migrarCompleto, migrarV2aV3 } from './migracion'
 import { esItemTarjeta } from './selectores'
-import { type Almacen, VERSION_ALMACEN } from './tipos'
+import { type Almacen, almacenVacio, type Categoria, VERSION_ALMACEN } from './tipos'
 
 export interface Archivo {
   nombre: string
@@ -17,7 +24,13 @@ export interface ResumenImportacion {
 }
 
 export type Importacion =
-  | { ok: true; almacen: Almacen; origen: 'v2' | 'v1'; resumen: ResumenImportacion }
+  | {
+      ok: true
+      almacen: Almacen
+      origen: 'v1' | 'v2' | 'v3'
+      avisos: string[]
+      resumen: ResumenImportacion
+    }
   | { ok: false; error: string }
 
 export function exportarJSON(a: Almacen, ahora: Date): Archivo {
@@ -45,7 +58,7 @@ export function exportarCSV(a: Almacen): Archivo {
       m.fecha,
       m.mes,
       m.tipo,
-      m.categoria ?? '',
+      nombreCategoria(a.categorias, m.categoriaId),
       m.descripcion,
       String(m.monto),
       m.metodoPago,
@@ -84,22 +97,80 @@ const MIEMBROS_ARRAY = [
   'categorias',
 ] as const
 
-// Forma mínima: arrays presentes, config objeto, elementos con id (o categoría+monto en presupuestos).
-function validarAlmacenV2(x: Record<string, unknown>): Almacen | null {
+function categoriaValida(e: Record<string, unknown>, i: number): Categoria | null {
+  if (
+    typeof e.id !== 'string' ||
+    typeof e.nombre !== 'string' ||
+    !(e.presupuesto === null || typeof e.presupuesto === 'number') ||
+    !Array.isArray(e.avisos)
+  ) {
+    return null
+  }
+  const sistema = e.sistema
+  if (sistema !== 'varios' && sistema !== 'ahorro' && sistema !== 'deuda' && sistema !== null) return null
+  return {
+    id: e.id,
+    nombre: e.nombre,
+    presupuesto: e.presupuesto,
+    avisos: normalizarAvisos(e.avisos),
+    icono: typeof e.icono === 'string' ? e.icono : 'receipt',
+    color: esColorCategoria(e.color) ? e.color : 'gris',
+    sistema,
+    orden: typeof e.orden === 'number' ? e.orden : i,
+  }
+}
+
+function textoReasignados(n: number, singular: string, plural: string, pluralVerbo: string): string {
+  return n === 1
+    ? `1 ${singular} sin categoría pasó a Varios`
+    : `${n} ${plural} sin categoría ${pluralVerbo} a Varios`
+}
+
+// Forma mínima: arrays presentes, config objeto, elementos con id. Normaliza categorías y reasigna a Varios
+// los movimientos/fijos con categoriaId desconocido (nunca falla por eso).
+function validarAlmacenV3(
+  x: Record<string, unknown>,
+): { almacen: Almacen; avisos: string[] } | null {
   if (x.version !== VERSION_ALMACEN || !esObjeto(x.config)) return null
   for (const clave of MIEMBROS_ARRAY) {
     const lista = x[clave]
     if (!Array.isArray(lista)) return null
-    const valido = lista.every((e) =>
-      clave === 'presupuestos'
-        ? esObjeto(e) && typeof e.categoria === 'string' && typeof e.montoMensual === 'number'
-        : esObjeto(e) && typeof e.id === 'string',
-    )
+    const valido = lista.every((e) => esObjeto(e) && typeof e.id === 'string')
     if (!valido) return null
+  }
+  const crudas = x.categorias as Record<string, unknown>[]
+  const categorias: Categoria[] = []
+  for (let i = 0; i < crudas.length; i++) {
+    const c = categoriaValida(crudas[i] as Record<string, unknown>, i)
+    if (!c) return null
+    categorias.push(c)
   }
   const resto = { ...x }
   delete resto.exportadoEn
-  return resto as unknown as Almacen
+  const almacen = {
+    ...(resto as unknown as Almacen),
+    categorias: categorias.length > 0 ? categorias : categoriasIniciales(),
+    avisosDisparados: esObjeto(x.avisosDisparados) ? x.avisosDisparados : {},
+    config: { ...almacenVacio().config, ...x.config },
+  } as Almacen
+  const ids = new Set(almacen.categorias.map((c) => c.id))
+  const desconocida = (id: string | null) => id !== null && !ids.has(id)
+  let movs = 0
+  let fijos = 0
+  almacen.movimientos = almacen.movimientos.map((m) => {
+    if (!desconocida(m.categoriaId)) return m
+    movs++
+    return { ...m, categoriaId: CATEGORIA_VARIOS }
+  })
+  almacen.fijos = almacen.fijos.map((f) => {
+    if (!desconocida(f.categoriaId)) return f
+    fijos++
+    return { ...f, categoriaId: CATEGORIA_VARIOS }
+  })
+  const avisos: string[] = []
+  if (movs > 0) avisos.push(textoReasignados(movs, 'movimiento', 'movimientos', 'pasaron'))
+  if (fijos > 0) avisos.push(textoReasignados(fijos, 'fijo', 'fijos', 'pasaron'))
+  return { almacen, avisos }
 }
 
 function resumenDe(a: Almacen): ResumenImportacion {
@@ -119,15 +190,23 @@ export function interpretarImportacion(texto: string, ahora: Date): Importacion 
     return { ok: false, error: 'El archivo no es un JSON válido' }
   }
   if (esRespaldoV1(x)) {
-    const almacen = migrarDesdeV1(x.datos, ahora)
-    return { ok: true, origen: 'v1', almacen, resumen: resumenDe(almacen) }
+    const avisos: string[] = []
+    const almacen = migrarCompleto(x.datos, ahora, avisos)
+    return { ok: true, origen: 'v1', almacen, avisos, resumen: resumenDe(almacen) }
+  }
+  if (esAlmacenV2(x)) {
+    const avisos: string[] = []
+    const almacen = migrarV2aV3(x, avisos)
+    return { ok: true, origen: 'v2', almacen, avisos, resumen: resumenDe(almacen) }
   }
   if (esObjeto(x)) {
     if (typeof x.version === 'number' && x.version > VERSION_ALMACEN) {
       return { ok: false, error: 'Este archivo es de una versión más nueva de la app' }
     }
-    const almacen = validarAlmacenV2(x)
-    if (almacen) return { ok: true, origen: 'v2', almacen, resumen: resumenDe(almacen) }
+    const r = validarAlmacenV3(x)
+    if (r) {
+      return { ok: true, origen: 'v3', almacen: r.almacen, avisos: r.avisos, resumen: resumenDe(r.almacen) }
+    }
   }
   return { ok: false, error: 'El archivo no tiene el formato de FinanzasCOP' }
 }
