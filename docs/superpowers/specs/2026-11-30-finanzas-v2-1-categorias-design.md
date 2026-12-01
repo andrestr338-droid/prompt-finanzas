@@ -235,7 +235,8 @@ igual, con pruebas sintéticas.
   Sin presupuesto: `alturaTarro = max(0.25, gastado / maxValor)`, `alturaAgua = 1`. Orden:
   primero las que tienen presupuesto (en `orden`), luego las que no (solo con gastado > 0).
   En Gastos (`incluirSinPresupuesto`): máximo 8 columnas; si hay más, las de menor gasto **sin
-  presupuesto** se agrupan en una columna "Otras" (icono `receipt`, no tocable). Las que tienen
+  presupuesto** se agrupan en una columna "Otras" (icono `receipt`, no tocable); "Otras" se
+  agrega aunque las columnas con presupuesto ya llenen `maxColumnas`. Las que tienen
   presupuesto nunca se agrupan: si pasan de 5, la rejilla de la gráfica hace **scroll
   horizontal** (columnas de 68 px de ancho fijo, `scroll-snap-type: x proximity`, sin barra
   visible) tanto en Inicio como en Gastos.
@@ -336,7 +337,7 @@ están en la cabecera y Deudas / Metas en Más; la pantalla gana aire.
 **HojaCategoria** (nueva / editar): título = nombre (o "Nueva categoría"); `CampoTexto`
 Nombre (autofocus en nueva, máximo 24); cuadrícula de iconos 6 por fila (`ICONOS_CATEGORIA`,
 seleccionado con borde `--neon`; en claro, fondo del color elegido); fila de 7 círculos de
-color (solo visible en tema claro o auto; en oscuro se guarda el valor actual sin mostrarlo);
+color (solo visible cuando el tema efectivo es claro; en oscuro se guarda el valor actual sin mostrarlo);
 `Toggle` "Presupuesto mensual" + `CampoMonto` (visible con el toggle; oculto todo en Ahorro);
 "Avisarme cuando llegue al" con chips `50 / 70 / 80 / 90 / 100 %` multi-selección (visible solo
 con presupuesto; nueva categoría arranca con `avisosPorDefecto`); nota de 12 px "El aviso sale
@@ -363,12 +364,14 @@ categoría con nombre; colores: en claro los de cada categoría, en oscuro la es
 
 - **`GraficaPresupuestos`** (`src/features/presupuestos/GraficaPresupuestos.tsx`): props
   `{ columnas: ColumnaGrafica[]; compacta?: boolean; onTocar?: (id) => void }`. Lee el tema
-  efectivo (`useTema`) y renderiza `Tarro` (oscuro) o `ColumnaPlana` (claro) por columna, en
+  efectivo (`useTemaEfectivo`) y renderiza `Tarro` (oscuro) o `ColumnaPlana` (claro) por columna, en
   una rejilla `grid-auto-columns: 1fr`, separación 12 px, alineadas abajo. Caption bajo cada
   columna: círculo de 30 px con el icono, monto corto (`812k`, `1,16M`, regla en
   `formatCorto` nueva en `dinero.ts`: < 1.000 → tal cual; < 1.000.000 → `k` sin decimales;
-  ≥ 1.000.000 → `M` con una decimal con coma), porcentaje (no en compacta). Porcentaje en
-  `--alert` si `alerta`. Cada columna es un `<button>` con `aria-label` "{nombre}: {pct} % de
+  ≥ 1.000.000 → `M` con hasta dos decimales sin ceros finales (`1,16M`, `1M`)), porcentaje (no en compacta). Porcentaje en
+  `--alert` si `alerta`. La columna/el agua nunca supera el 100 % del área de la gráfica; el
+  exceso se muestra con el porcentaje en rojo y, en claro, sobresaliendo del contorno hasta
+  1,15×. Cada columna es un `<button>` con `aria-label` "{nombre}: {pct} % de
   {presupuesto}" (o "{nombre}: {gastado}, sin presupuesto").
 - **`Tarro`**: contenedor con fondo `--glass` y borde `--glass-line` 1,5 px (**sin
   `backdrop-filter`**: el tarro va dentro de contenido con scroll), radio 22 px, `overflow:
