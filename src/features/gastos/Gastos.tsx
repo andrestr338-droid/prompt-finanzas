@@ -6,7 +6,6 @@ import { CreditCard, Receipt } from '../../lib/iconos'
 import {
   agruparPorFecha,
   datosGrafica,
-  esItemTarjeta,
   gastadoPorCategoria,
   movimientosDelMes,
   totalesMes,
@@ -19,25 +18,12 @@ import BloqueTotal from './BloqueTotal'
 import FilaMovimiento from './FilaMovimiento'
 import FiltrosCategoria from './FiltrosCategoria'
 import type { Movimiento } from '../../lib/tipos'
-import { conFiltros, parsearFiltros, type FiltroGastos } from './filtro'
+import { conFiltros, filtrarMovimientos, parsearFiltros, type FiltroGastos } from './filtro'
 import PanelTarjetas from './PanelTarjetas'
 
-// Movimientos visibles del mes (sin items de tarjeta), filtrados y agrupados por fecha.
-function gruposDelMes(
-  movimientos: Movimiento[],
-  mes: Mes,
-  cat: string | null,
-  filtro: FiltroGastos['filtro'],
-) {
-  return agruparPorFecha(
-    movimientosDelMes(movimientos, mes).filter((m) => {
-      if (esItemTarjeta(m)) return false
-      if (cat !== null) return m.tipo === 'gasto' && m.categoriaId === cat
-      if (filtro === 'gastos') return m.tipo === 'gasto'
-      if (filtro === 'ingresos') return m.tipo === 'ingreso'
-      return true
-    }),
-  )
+// Movimientos visibles del mes, filtrados (ver filtrarMovimientos) y agrupados por fecha.
+function gruposDelMes(movimientos: Movimiento[], mes: Mes, f: FiltroGastos) {
+  return agruparPorFecha(filtrarMovimientos(movimientosDelMes(movimientos, mes), f))
 }
 
 export default function Gastos() {
@@ -81,7 +67,7 @@ export default function Gastos() {
   const totales = totalesMes(movimientos, mes)
 
   const grupos = useMemo(
-    () => gruposDelMes(movimientos, mes, cat, filtro),
+    () => gruposDelMes(movimientos, mes, { filtro, cat }),
     [movimientos, mes, cat, filtro],
   )
 

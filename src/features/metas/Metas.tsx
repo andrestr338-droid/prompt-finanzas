@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Link, Outlet, useNavigate } from 'react-router'
-import { Chip, EstadoVacio, Pantalla, Tarjeta } from '../../components/ui'
+import { Outlet, useNavigate } from 'react-router'
+import { BotonRedondo, Chip, EstadoVacio, Pantalla, Tarjeta } from '../../components/ui'
 import { formatCOP } from '../../lib/dinero'
 import { Plus, Target } from '../../lib/iconos'
 import type { MetaConActual } from '../../lib/planMetas'
@@ -35,13 +35,7 @@ export default function Metas() {
       <Pantalla
         titulo="Metas"
         accion={
-          <Link
-            to={hrefNueva}
-            aria-label="Agregar meta"
-            className="vidrio flex h-11 w-11 items-center justify-center rounded-pill text-text transition duration-150 active:scale-[0.97]"
-          >
-            <Plus size={20} strokeWidth={1.75} />
-          </Link>
+          <BotonRedondo icono={Plus} etiqueta="Agregar meta" to={hrefNueva} />
         }
       >
         <div className="flex flex-col gap-5">

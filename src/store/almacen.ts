@@ -164,7 +164,7 @@ function dispararAviso(
   config: Almacen['config'],
 ): void {
   const { titulo, cuerpo } = mensajeAviso(cat, p, gastado, mes)
-  useAvisos.getState().mostrar({ titulo, cuerpo, categoriaId: cat.id, icono: cat.icono })
+  useAvisos.getState().mostrar({ titulo, cuerpo, categoriaId: cat.id, icono: cat.icono, mes })
   if (!config.notificacionesPresupuesto) return
   onAviso?.(titulo, cuerpo, {
     tag: `presupuesto-${cat.id}-${mes}-${p}`,

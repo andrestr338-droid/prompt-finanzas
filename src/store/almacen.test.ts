@@ -311,6 +311,7 @@ describe('avisos de presupuesto', () => {
       cuerpo: 'Llevas $ 720.000 de $ 700.000 en noviembre',
       categoriaId: 'comida',
       icono: 'utensils',
+      mes: '2026-11',
     })
     expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80, 100])
     expect(onAviso).toHaveBeenCalledTimes(1)
@@ -342,6 +343,14 @@ describe('avisos de presupuesto', () => {
     useAlmacen.getState().editarMovimiento(mov?.id ?? '', { categoriaId: 'comida' })
     expect(useAvisos.getState().actual?.titulo).toBe('Comida al 80 %')
     expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80])
+  })
+
+  it('el aviso lleva el mes del gasto, no el mes actual', () => {
+    iniciarConComida()
+    useAlmacen
+      .getState()
+      .agregarMovimiento(gasto(600000, { categoriaId: 'comida', mes: '2026-10', fecha: '2026-10-20' }))
+    expect(useAvisos.getState().actual).toMatchObject({ categoriaId: 'comida', mes: '2026-10' })
   })
 
   it('editarMovimiento se evalúa contra el mes de destino', () => {
@@ -398,7 +407,7 @@ describe('avisos de presupuesto', () => {
     useAlmacen.getState().agregarMovimiento(gasto(450000, { metodoPago: 'tc', tarjetaId }))
     expect(useAvisos.getState().actual).toBeNull()
     useAlmacen.getState().pagarTarjeta(tarjetaId, MES)
-    expect(useAvisos.getState().actual).toMatchObject({ titulo: 'Deuda al 80 %', categoriaId: 'deuda' })
+    expect(useAvisos.getState().actual).toMatchObject({ titulo: 'Deuda al 80 %', categoriaId: 'deuda', mes: MES })
     expect(useAlmacen.getState().avisosDisparados['2026-11']?.['deuda']).toEqual([80])
   })
 
@@ -448,6 +457,7 @@ describe('avisos de presupuesto', () => {
       titulo: 'Comida al 80 %',
       cuerpo: 'Llevas $ 560.000 de $ 700.000 en noviembre',
       categoriaId: 'comida',
+      mes: '2026-11',
     })
     expect(onAviso).toHaveBeenCalledTimes(1)
     expect(useAlmacen.getState().avisosDisparados).toEqual({})
@@ -463,6 +473,7 @@ describe('avisos de presupuesto', () => {
       cuerpo: 'Llevas $ 560.000 de $ 700.000 en noviembre',
       categoriaId: 'varios',
       icono: 'receipt',
+      mes: '2026-11',
     })
     expect(onAviso).not.toHaveBeenCalled() // interruptor apagado por defecto
     expect(useAlmacen.getState().avisosDisparados).toEqual({})

@@ -129,6 +129,22 @@ function textoReasignados(n: number, singular: string, plural: string): string {
     : `${n} ${plural} sin categoría pasaron a Varios`
 }
 
+export const AVISO_CATEGORIAS_REPUESTAS = 'Se repusieron las categorías de la app que faltaban'
+
+// Un v3 hecho a mano puede traer categorías sin Varios, Ahorro o Deuda: la app las necesita
+// (reasignación, pago de tarjeta, aportes). Agrega las que falten al final; las existentes no se tocan.
+function reponerCategoriasSistema(categorias: Categoria[]): {
+  categorias: Categoria[]
+  repuso: boolean
+} {
+  const ids = new Set(categorias.map((c) => c.id))
+  const faltan = categoriasIniciales().filter((c) => c.sistema !== null && !ids.has(c.id))
+  if (faltan.length === 0) return { categorias, repuso: false }
+  let orden = categorias.reduce((max, c) => Math.max(max, c.orden), -1)
+  const nuevas = faltan.map((c) => ({ ...c, orden: ++orden }))
+  return { categorias: [...categorias, ...nuevas], repuso: true }
+}
+
 // Forma mínima: arrays presentes, config objeto, elementos con id. Normaliza categorías y reasigna a Varios
 // los movimientos/fijos con categoriaId desconocido (nunca falla por eso).
 function validarAlmacenV3(
@@ -148,11 +164,12 @@ function validarAlmacenV3(
     if (!c) return null
     categorias.push(c)
   }
+  const repuestas = reponerCategoriasSistema(categorias)
   const resto = { ...x }
   delete resto.exportadoEn
   const almacen = {
     ...(resto as unknown as Almacen),
-    categorias: categorias.length > 0 ? categorias : categoriasIniciales(),
+    categorias: categorias.length > 0 ? repuestas.categorias : categoriasIniciales(),
     avisosDisparados: esObjeto(x.avisosDisparados) ? x.avisosDisparados : {},
     config: { ...almacenVacio().config, ...x.config },
   } as Almacen
@@ -171,6 +188,7 @@ function validarAlmacenV3(
     return { ...f, categoriaId: CATEGORIA_VARIOS }
   })
   const avisos: string[] = []
+  if (categorias.length > 0 && repuestas.repuso) avisos.push(AVISO_CATEGORIAS_REPUESTAS)
   if (movs > 0) avisos.push(textoReasignados(movs, 'movimiento', 'movimientos'))
   if (fijos > 0) avisos.push(textoReasignados(fijos, 'fijo', 'fijos'))
   return { almacen, avisos }

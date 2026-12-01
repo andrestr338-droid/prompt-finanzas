@@ -12,7 +12,8 @@ interface FiltrosCategoriaProps {
   onElegir: (f: FiltroGastos) => void
 }
 
-// Fila con scroll: Todos, Ingresos y una chip por categoría con gasto en el mes.
+// Fila con scroll: Todos, Ingresos y una chip por categoría con gasto en el mes. La chip de la
+// categoría activa va siempre (aunque no tenga gasto), para que el filtro se vea y se pueda quitar.
 export default function FiltrosCategoria({
   categorias,
   gastado,
@@ -38,7 +39,7 @@ export default function FiltrosCategoria({
         Ingresos
       </Chip>
       {categoriasElegibles(categorias)
-        .filter((c) => (gastado[c.id] ?? 0) > 0)
+        .filter((c) => c.id === cat || (gastado[c.id] ?? 0) > 0)
         .map((c) => (
           <Chip
             key={c.id}

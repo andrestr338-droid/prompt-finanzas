@@ -2,22 +2,21 @@ import { createElement } from 'react'
 import { useNavigate } from 'react-router'
 import { iconoCategoria } from '../../lib/iconos'
 import { useAvisos } from '../../store/avisos'
-import { useMes } from '../../routes/useMes'
+import { mesActual } from '../../lib/fechas'
+import { urlConMes } from '../../routes/useMes'
 
 export default function AvisoFlotante() {
   const aviso = useAvisos((s) => s.actual)
   const navigate = useNavigate()
-  const { conMes } = useMes()
 
   if (!aviso) return null
-  const categoriaId = aviso.categoriaId
+  const { categoriaId, mes } = aviso
 
+  // Abre Gastos en el mes del aviso (no el visible), filtrado por su categoría.
   function abrir() {
-    const [ruta = '/gastos', consulta = ''] = conMes('/gastos').split('?')
-    const params = new URLSearchParams(consulta)
-    params.set('cat', categoriaId)
+    const params = new URLSearchParams({ cat: categoriaId })
     useAvisos.getState().cerrar()
-    void navigate(`${ruta}?${params.toString()}`)
+    void navigate(urlConMes('/gastos', params.toString(), mes, mesActual()))
   }
 
   return (

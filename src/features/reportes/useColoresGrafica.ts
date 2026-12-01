@@ -5,7 +5,6 @@ export interface ColoresGrafica {
   texto2: string
   texto3: string
   linea: string
-  card2: string
 }
 
 function leer(estilo: CSSStyleDeclaration | null, token: string): string {
@@ -23,7 +22,6 @@ export function useColoresGrafica(): ColoresGrafica {
       texto2: leer(estilo, '--text-2'),
       texto3: leer(estilo, '--text-3'),
       linea: leer(estilo, '--line'),
-      card2: leer(estilo, '--card-2'),
     }
   })
   return colores

@@ -78,13 +78,14 @@ export default function Graficas({ mes, almacen }: GraficasProps) {
       .sort((a, b) => b.valor - a.valor)
   }, [almacen.movimientos, almacen.categorias, mes])
 
-  // Claro: el color de cada categoría (referencia a su token). Oscuro: escala de 4 tonos por
+  // Claro: la tinta de cada categoría a 55 % (el fondo -bg, sobre todo el gris de Varios, casi no
+  // se veía en la tarjeta blanca). Oscuro: escala de 4 tonos por
   // rango; el cuarto y siguientes son --text-3 a media opacidad (--line casi no se veía).
   const claro = useTemaEfectivo() === 'claro'
   const tonos = [colores.neon, colores.texto2, colores.texto3]
   const relleno = (color: string, i: number): { fill: string; fillOpacity: number } =>
     claro
-      ? { fill: `var(--cat-${color}-bg)`, fillOpacity: 1 }
+      ? { fill: `var(--cat-${color}-ink)`, fillOpacity: 0.55 }
       : { fill: tonos[i] ?? colores.texto3, fillOpacity: i < tonos.length ? 1 : 0.5 }
 
   return (
@@ -102,7 +103,7 @@ export default function Graficas({ mes, almacen }: GraficasProps) {
               width={60}
               tickFormatter={formatCOPCorto}
             />
-            <Tooltip content={<TooltipGrafica />} cursor={{ fill: colores.card2 }} />
+            <Tooltip content={<TooltipGrafica />} cursor={{ fill: 'var(--line)' }} />
             <Bar dataKey="ingresos" name="Ingresos" fill={colores.texto2} radius={[4, 4, 0, 0]} />
             <Bar dataKey="gastos" name="Gastos" fill={colores.neon} radius={[4, 4, 0, 0]} />
           </BarChart>
@@ -156,7 +157,7 @@ export default function Graficas({ mes, almacen }: GraficasProps) {
                 tickLine={false}
                 width={56}
               />
-              <Tooltip content={<TooltipGrafica />} cursor={{ fill: colores.card2 }} />
+              <Tooltip content={<TooltipGrafica />} cursor={{ fill: 'var(--line)' }} />
               <Bar dataKey="valor" name="valor" radius={[0, 4, 4, 0]}>
                 {categorias.map((c, i) => (
                   <Cell key={c.id} {...relleno(c.color, i)} />

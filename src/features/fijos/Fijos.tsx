@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { Link, Outlet, useNavigate } from 'react-router'
-import { BarraProgreso, EstadoVacio, Pantalla, CabeceraMes, Tarjeta } from '../../components/ui'
+import { Outlet, useNavigate } from 'react-router'
+import { BotonRedondo, BarraProgreso, EstadoVacio, Pantalla, CabeceraMes, Tarjeta } from '../../components/ui'
 import { formatCOP } from '../../lib/dinero'
 import { ICONO_PESTANA, Plus } from '../../lib/iconos'
 import { fijosDelMes } from '../../lib/selectores'
@@ -29,13 +29,7 @@ export default function Fijos() {
       <Pantalla
         cabecera={<CabeceraMes />}
         accion={
-          <Link
-            to={hrefNuevo}
-            aria-label="Agregar fijo"
-            className="vidrio flex h-11 w-11 items-center justify-center rounded-pill text-text transition duration-150 active:scale-[0.97]"
-          >
-            <Plus size={20} strokeWidth={1.75} />
-          </Link>
+          <BotonRedondo icono={Plus} etiqueta="Agregar fijo" to={hrefNuevo} />
         }
       >
         {total === 0 ? (

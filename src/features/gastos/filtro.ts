@@ -1,3 +1,6 @@
+import { esItemTarjeta } from '../../lib/selectores'
+import type { Movimiento } from '../../lib/tipos'
+
 export type Filtro = 'todo' | 'gastos' | 'ingresos' | 'tarjetas'
 
 // ?filtro=gastos|ingresos|tarjetas; ausente o inválido = todo.
@@ -39,4 +42,16 @@ export function conFiltros(to: string, f: FiltroGastos): string {
   else if (f.filtro !== 'todo') consulta.set('filtro', f.filtro)
   const texto = consulta.toString()
   return texto === '' ? ruta : `${ruta}?${texto}`
+}
+
+// Predicado de la lista de Gastos. Sin `cat`, los ítems de tarjeta no van (viven en el panel de
+// Tarjetas). Con `cat`, sí: el tarro y la chip los cuentan, así que la lista también los muestra.
+export function filtrarMovimientos(movs: Movimiento[], f: FiltroGastos): Movimiento[] {
+  return movs.filter((m) => {
+    if (f.cat !== null) return m.tipo === 'gasto' && m.categoriaId === f.cat
+    if (esItemTarjeta(m)) return false
+    if (f.filtro === 'gastos') return m.tipo === 'gasto'
+    if (f.filtro === 'ingresos') return m.tipo === 'ingreso'
+    return true
+  })
 }

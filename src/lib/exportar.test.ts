@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import mezcladaJson from '../../test/fixtures/v1-demo-mezclada.json'
 import {
+  AVISO_CATEGORIAS_REPUESTAS,
   exportarCSV,
   exportarJSON,
   interpretarImportacion,
@@ -261,7 +262,40 @@ describe('validador v3: defaults y normalización', () => {
         cat({ id: 'c', presupuesto: 1000 }),
       ],
     })
-    expect(r.almacen.categorias.map((c) => c.presupuesto)).toStrictEqual([null, null, 1000])
+    // Las 3 primeras son las del archivo; después van las de sistema repuestas.
+    expect(r.almacen.categorias.slice(0, 3).map((c) => c.presupuesto)).toStrictEqual([null, null, 1000])
+  })
+
+  it('repone Varios, Ahorro y Deuda si faltan, al final y avisando', () => {
+    const r = importar({
+      categorias: [
+        cat({ id: 'comida', nombre: 'Comida', presupuesto: 500000, orden: 4 }),
+        cat({ id: 'ahorro', nombre: 'Mi ahorro', color: 'menta', sistema: 'ahorro', orden: 7 }),
+      ],
+      movimientos: [mov({ id: 'm1', categoriaId: 'perdida' })],
+    })
+    const cs = r.almacen.categorias
+    expect(cs.map((c) => c.id)).toEqual(['comida', 'ahorro', 'varios', 'deuda'])
+    // Las existentes no se tocan.
+    expect(cs[0]).toMatchObject({ nombre: 'Comida', presupuesto: 500000, orden: 4 })
+    expect(cs[1]).toMatchObject({ nombre: 'Mi ahorro', color: 'menta', orden: 7 })
+    // Las repuestas siguen el orden y traen su marca de sistema.
+    expect(cs[2]).toMatchObject({ sistema: 'varios', orden: 8 })
+    expect(cs[3]).toMatchObject({ sistema: 'deuda', orden: 9 })
+    // La reasignación apunta a una Varios que ahora sí existe.
+    expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
+    expect(r.avisos).toEqual([
+      AVISO_CATEGORIAS_REPUESTAS,
+      '1 movimiento sin categoría pasó a Varios',
+    ])
+  })
+
+  it('con las de sistema completas no repone ni avisa', () => {
+    const r = importar({
+      categorias: [cat({ id: 'varios' }), cat({ id: 'ahorro' }), cat({ id: 'deuda' })],
+    })
+    expect(r.almacen.categorias.map((c) => c.id)).toEqual(['varios', 'ahorro', 'deuda'])
+    expect(r.avisos).toEqual([])
   })
 
   it('presupuesto 0 pasa a null', () => {

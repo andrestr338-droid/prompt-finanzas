@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { conFiltro, conFiltros, parsearFiltro, parsearFiltros } from './filtro'
+import type { Movimiento } from '../../lib/tipos'
+import { conFiltro, conFiltros, filtrarMovimientos, parsearFiltro, parsearFiltros } from './filtro'
 
 describe('parsearFiltro', () => {
   it('reconoce los filtros válidos', () => {
@@ -80,5 +81,61 @@ describe('conFiltros', () => {
       '/gastos?filtro=tarjetas',
     )
     expect(conFiltros('/gastos?cat=casa&filtro=gastos', { filtro: 'todo', cat: null })).toBe('/gastos')
+  })
+})
+
+describe('filtrarMovimientos', () => {
+  const base: Movimiento = {
+    id: 'x',
+    tipo: 'gasto',
+    monto: 1000,
+    categoriaId: 'comida',
+    descripcion: '',
+    fecha: '2026-11-10',
+    mes: '2026-11',
+    metodoPago: 'efectivo',
+    tarjetaId: null,
+    pagadoCon: null,
+    liquidaTarjeta: null,
+    abonoCapital: null,
+    tipoIngreso: null,
+    fuente: null,
+    fijoId: null,
+    deudaId: null,
+    metaId: null,
+    creadoEn: '2026-11-10T10:00:00.000Z',
+  }
+  const efectivo: Movimiento = { ...base, id: 'efectivo' }
+  const tarjeta: Movimiento = { ...base, id: 'tarjeta', metodoPago: 'tc', tarjetaId: 't1' }
+  const otraCat: Movimiento = { ...base, id: 'otra', categoriaId: 'casa' }
+  const ingreso: Movimiento = {
+    ...base,
+    id: 'ingreso',
+    tipo: 'ingreso',
+    categoriaId: null,
+    tipoIngreso: 'fijo',
+  }
+  const todos = [efectivo, tarjeta, otraCat, ingreso]
+  const ids = (ms: Movimiento[]) => ms.map((m) => m.id)
+
+  it('con cat incluye los ítems de tarjeta de esa categoría', () => {
+    expect(ids(filtrarMovimientos(todos, { filtro: 'gastos', cat: 'comida' }))).toEqual([
+      'efectivo',
+      'tarjeta',
+    ])
+  })
+  it('sin cat excluye los ítems de tarjeta', () => {
+    expect(ids(filtrarMovimientos(todos, { filtro: 'todo', cat: null }))).toEqual([
+      'efectivo',
+      'otra',
+      'ingreso',
+    ])
+    expect(ids(filtrarMovimientos(todos, { filtro: 'gastos', cat: null }))).toEqual([
+      'efectivo',
+      'otra',
+    ])
+  })
+  it('ingresos deja solo ingresos', () => {
+    expect(ids(filtrarMovimientos(todos, { filtro: 'ingresos', cat: null }))).toEqual(['ingreso'])
   })
 })

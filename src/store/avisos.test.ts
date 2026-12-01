@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DURACION_AVISO_MS, configurarTemporizador, useAvisos } from './avisos'
 
-const comida = { titulo: 'Comida al 80 %', cuerpo: 'Llevas algo', categoriaId: 'comida', icono: 'utensils' }
-const casa = { titulo: 'Casa al 100 %', cuerpo: 'Llevas más', categoriaId: 'casa', icono: 'home' }
+const comida = { titulo: 'Comida al 80 %', cuerpo: 'Llevas algo', categoriaId: 'comida', icono: 'utensils', mes: '2026-11' }
+const casa = { titulo: 'Casa al 100 %', cuerpo: 'Llevas más', categoriaId: 'casa', icono: 'home', mes: '2026-11' }
 
 beforeEach(() => {
   vi.useFakeTimers()

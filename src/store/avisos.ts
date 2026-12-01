@@ -1,6 +1,7 @@
 // Aviso de presupuesto flotante (spec v2.1 §5.6 AvisoFlotante): uno visible a la vez,
 // se cierra solo a los 4.000 ms. Uno nuevo reemplaza al actual y reinicia el temporizador.
 import { create } from 'zustand'
+import type { Mes } from '../lib/fechas'
 
 export interface Aviso {
   id: number
@@ -8,6 +9,7 @@ export interface Aviso {
   cuerpo: string
   categoriaId: string
   icono: string
+  mes: Mes // mes del gasto que lo disparó: al tocarlo se abre Gastos de ese mes
 }
 
 export interface EstadoAvisos {

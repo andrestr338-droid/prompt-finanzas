@@ -108,7 +108,8 @@ animan. En `prefers-reduced-transparency` se bajan a la mitad de opacidad.
 backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: igual`.
 
 **Permitido solo en dos superficies:**
-1. Cabecera con mes (píldora y botones).
+1. Cabecera con mes (`CabeceraMes`): la píldora del mes. Sus botones son `BotonRedondo`
+   sobre `--pill`, sin vidrio.
 2. Barra inferior flotante.
 
 El tarro de presupuesto usa `--glass` como fondo SIN `backdrop-filter`.
@@ -180,11 +181,9 @@ entre tarjetas 12 px. Relleno interno de tarjeta 16 px (saldo: 20 px). Contenido
 
 ## 7. Componentes base (en `src/components/ui/`)
 
-- **Pantalla**: cabecera (título o selector de mes, acción opcional a la derecha) +
+- **Pantalla**: cabecera (título o `CabeceraMes`, acción opcional a la derecha) +
   contenido con scroll propio.
-- **SelectorMes**: `◀ [ Noviembre 2026 ] ▶` en vidrio; tocar el centro vuelve al mes
-  actual.
-- **Tarjeta** (`--card`, `--r-lg`) y **TarjetaVidrio** (solo para el saldo).
+- **Tarjeta** (`--card`, `--r-lg`).
 - **Fila**: icono en círculo de 40 px (`--card-2`), título, subtítulo, valor a la
   derecha; toda la fila es tocable; `chevron-right` opcional.
 - **Hoja** (bottom sheet): `--card`, esquinas `--r-xl` arriba, asa de 36 × 4 px,
@@ -194,13 +193,15 @@ entre tarjetas 12 px. Relleno interno de tarjeta 16 px (saldo: 20 px). Contenido
   **BotonSecundario** (`--card-2`, texto `--text`), **BotonPeligro** (texto
   `--alert`, sin relleno).
 - **Chip** seleccionable (categorías): `--card-2` → al elegir, borde `--neon` y texto
-  `--neon`; `--r-md`; icono + etiqueta.
+  `--neon` (variante `borde`, por defecto) o fondo `--neon` y texto `--neon-ink`
+  (variante `lleno`, filtros de Gastos); `--r-md`; icono + etiqueta.
 - **Barra de progreso**: píldora de 8 px; relleno `--neon`; pasa a `--alert` al ≥ 80 %
   en presupuestos. Nunca con gradiente.
 - **Toast**: píldora sólida `--card-2` abajo, 2,5 s; variante alerta con borde
   `--alert`.
 - **EstadoVacio**: icono de línea 40 px en `--text-3`, título, texto corto, botón.
-- **CabeceraMes**: cabecera con píldora de mes y botones ◀ ▶ en vidrio.
+- **CabeceraMes**: píldora de mes (abre `HojaMes`) + botones redondos a la derecha, en
+  vidrio (la píldora; los botones son `BotonRedondo` sobre `--pill`). Sin flechas.
 - **HojaMes**: hoja con la selección de mes.
 - **BotonRedondo**: botón circular de 44 px sobre `--pill`.
 - **ChipFecha**: chip que muestra y abre la fecha del movimiento.

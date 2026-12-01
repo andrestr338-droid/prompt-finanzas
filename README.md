@@ -42,7 +42,7 @@ Al importar un respaldo, `src/lib/migracion.ts` convierte el JSON de la v1 al es
 
 ## v2.1
 
-- **Categorías libres**: el usuario crea, edita, ordena y borra sus categorías (nombre, icono lucide, color, presupuesto opcional). Varios, Ahorro y Deuda son de sistema; al borrar una categoría, sus gastos y fijos pasan a Varios.
+- **Categorías libres**: el usuario crea, edita y borra sus categorías (nombre, icono lucide, color, presupuesto opcional). Varios, Ahorro y Deuda son de sistema; al borrar una categoría, sus gastos y fijos pasan a Varios.
 - **Tarros**: la gráfica de presupuestos muestra cada categoría como un tarro de agua (tema oscuro) o una columna plana con su color (tema claro), en Inicio y en Gastos.
 - **Avisos**: cada categoría con presupuesto avisa al llegar a los porcentajes elegidos (50 a 100 %), una vez por mes y porcentaje.
 - **Tema claro**: oscuro, claro o automático (según el sistema), en Ajustes.
