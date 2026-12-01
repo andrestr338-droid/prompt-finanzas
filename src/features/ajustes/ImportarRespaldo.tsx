@@ -8,7 +8,7 @@ import { useToasts } from '../../store/toasts'
 
 interface Pendiente {
   almacen: Almacen
-  origen: 'v1' | 'v2'
+  origen: 'v1' | 'v2' | 'v3'
 }
 
 // Fila "Importar JSON": elige archivo, lo interpreta y pide confirmación antes de reemplazar.

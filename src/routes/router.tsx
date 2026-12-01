@@ -9,6 +9,8 @@ import HojaDeuda from '../features/deudas/HojaDeuda'
 import HojaMeta from '../features/metas/HojaMeta'
 import HojaAportar from '../features/metas/HojaAportar'
 import HojaTarjetas from '../features/ajustes/HojaTarjetas'
+import HojaCategoria from '../features/categorias/HojaCategoria'
+import RedirigirCategorias from './RedirigirCategorias'
 
 // Carga perezosa para que el arranque no dependa de HojaFijo mientras se migra a categorías (Tarea 12).
 const HojaFijoLazy = lazy(() => import('../features/fijos/HojaFijo'))
@@ -25,6 +27,7 @@ const Metas = lazy(() => import('../features/metas/Metas'))
 const Reportes = lazy(() => import('../features/reportes/Reportes'))
 const Ajustes = lazy(() => import('../features/ajustes/Ajustes'))
 const Mas = lazy(() => import('../features/mas/Mas'))
+const Categorias = lazy(() => import('../features/categorias/Categorias'))
 
 const HOJA = { hoja: true }
 
@@ -36,7 +39,7 @@ function pagina(Pagina: ComponentType) {
   )
 }
 
-// Hojas que se abren sobre cualquier pestaña (/nuevo, /gastos/nuevo, /ajustes/presupuestos/varios…).
+// Hojas que se abren sobre cualquier pestaña (/nuevo, /gastos/nuevo, /ajustes/mes…).
 export function hojasComunes(): RouteObject[] {
   return [
     { path: 'nuevo', handle: HOJA, element: <HojaMovimiento modo="nuevo" /> },
@@ -86,6 +89,16 @@ export const router = createBrowserRouter([
         children: [
           ...hojasComunes(),
           { path: 'tarjetas', handle: HOJA, element: <HojaTarjetas /> },
+          { path: 'categorias', element: <RedirigirCategorias /> },
+        ],
+      },
+      {
+        path: 'categorias',
+        element: pagina(Categorias),
+        children: [
+          ...hojasComunes(),
+          { path: 'nueva', handle: HOJA, element: <HojaCategoria modo="nueva" /> },
+          { path: ':id', handle: HOJA, element: <HojaCategoria modo="editar" /> },
         ],
       },
       { path: 'mas', element: pagina(Mas), children: hojasComunes() },

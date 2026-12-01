@@ -3,6 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <script>
+      // Tema antes del primer pintado (useTema lo mantiene después). La meta aún no existe: se fija al cargar.
+      try {
+        var t = (JSON.parse(localStorage.getItem('fc_v2') || '{}').config || {}).tema
+        if (t === 'claro' || (t === 'auto' && matchMedia('(prefers-color-scheme: light)').matches)) {
+          document.documentElement.dataset.tema = 'claro'
+          document.addEventListener('DOMContentLoaded', function () {
+            var m = document.querySelector('meta[name="theme-color"]')
+            if (m) m.content = '#FAFAFC'
+          })
+        }
+      } catch (e) {}
+    </script>
 
     <!-- PWA iOS -->
     <meta name="apple-mobile-web-app-capable" content="yes" />

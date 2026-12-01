@@ -4,6 +4,7 @@ import { ChevronRight, type LucideIcon } from '../../lib/iconos'
 
 interface FilaProps {
   icono?: LucideIcon
+  inicio?: ReactNode // en lugar de `icono`, un elemento propio (p. ej. el círculo de una categoría)
   titulo: string
   subtitulo?: string
   valor?: ReactNode
@@ -16,6 +17,7 @@ interface FilaProps {
 
 export default function Fila({
   icono: Icono,
+  inicio,
   titulo,
   subtitulo,
   valor,
@@ -32,6 +34,7 @@ export default function Fila({
 
   const contenido = (
     <>
+      {inicio ?? null}
       {Icono ? (
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-card-2 text-text">
           <Icono size={20} strokeWidth={1.75} />

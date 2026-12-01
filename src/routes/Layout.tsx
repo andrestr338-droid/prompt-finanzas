@@ -7,6 +7,7 @@ import { useAlmacen } from '../store/almacen'
 import { useToasts } from '../store/toasts'
 import { consumirAvisos } from './arranque'
 import Cargando from './Cargando'
+import AplicarTema from './AplicarTema'
 
 export default function Layout() {
   const cargado = useAlmacen((s) => s.cargado)
@@ -22,6 +23,7 @@ export default function Layout() {
   if (!onboardingCompleto) {
     return (
       <>
+        <AplicarTema />
         <Onboarding />
         <Toast />
       </>
@@ -30,6 +32,7 @@ export default function Layout() {
 
   return (
     <>
+      <AplicarTema />
       <FondoAurora />
       <Outlet />
       <BarraInferior />

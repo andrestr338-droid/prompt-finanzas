@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Outlet } from 'react-router'
-import { Bell, CreditCard, Download, FileSpreadsheet, History, Trash2 } from '../../lib/iconos'
+import { Bell, CreditCard, Download, FileSpreadsheet, History, Tags, Trash2 } from '../../lib/iconos'
 import {
   BotonPeligro,
   BotonSecundario,
@@ -13,17 +13,23 @@ import {
   Pantalla,
   Toggle,
 } from '../../components/ui'
-import { CATEGORIAS_PRESUPUESTO, ETIQUETA_CATEGORIA } from '../../lib/categorias'
-import { formatCOP } from '../../lib/dinero'
 import { compartirODescargar, exportarCSV, exportarJSON } from '../../lib/exportar'
 import { formatFechaLarga } from '../../lib/fechas'
 import { hayDatosV1 } from '../../lib/migracion'
+import type { Tema } from '../../lib/tema'
 import { pedirPermiso, soportaNotificaciones } from '../../lib/notificaciones'
 import { useMes } from '../../routes/useMes'
 import { almacenActual, useAlmacen } from '../../store/almacen'
 import { CLAVE_MIGRADO } from '../../store/persistencia'
 import { useToasts } from '../../store/toasts'
+import ChipsPorcentaje from '../categorias/ChipsPorcentaje'
 import ImportarRespaldo from './ImportarRespaldo'
+
+const OPCIONES_TEMA: [Tema, string][] = [
+  ['oscuro', 'Oscuro'],
+  ['claro', 'Claro'],
+  ['auto', 'Automático'],
+]
 
 function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
@@ -91,7 +97,6 @@ export default function Ajustes() {
   const { conMes } = useMes()
   const config = useAlmacen((s) => s.config)
   const tarjetas = useAlmacen((s) => s.tarjetas)
-  const presupuestos = useAlmacen((s) => s.presupuestos)
   const [rehaciendo, setRehaciendo] = useState(false)
   const [borrando, setBorrando] = useState(false)
   const [confirmacion, setConfirmacion] = useState('')
@@ -175,19 +180,14 @@ export default function Ajustes() {
           />
         </Seccion>
 
-        <Seccion titulo="Presupuestos">
-          {CATEGORIAS_PRESUPUESTO.map((c) => {
-            const p = presupuestos.find((x) => x.categoria === c)
-            return (
-              <Fila
-                key={c}
-                titulo={ETIQUETA_CATEGORIA[c]}
-                valor={p && p.montoMensual > 0 ? formatCOP(p.montoMensual) : 'Sin presupuesto'}
-                to={conMes(`/ajustes/presupuestos/${c}`)}
-                chevron
-              />
-            )
-          })}
+        <Seccion titulo="Categorías">
+          <Fila
+            icono={Tags}
+            titulo="Categorías"
+            subtitulo="Nombres, iconos, presupuestos y avisos"
+            to={conMes('/categorias')}
+            chevron
+          />
         </Seccion>
 
         <Seccion titulo="Notificaciones">
@@ -195,7 +195,7 @@ export default function Ajustes() {
             <div className="rounded-md2 bg-card px-4">
               <Toggle
                 etiqueta="Avisos de presupuesto"
-                descripcion="Solo con la app abierta, al guardar el gasto que cruza el 80 % o el 100 %"
+                descripcion="Solo con la app abierta, al guardar el gasto que cruza la línea"
                 activo={config.notificacionesPresupuesto}
                 onCambiar={(v) => void cambiarNotificaciones(v)}
               />
@@ -203,6 +203,44 @@ export default function Ajustes() {
           ) : (
             <Fila icono={Bell} titulo="Avisos de presupuesto" subtitulo="No disponible en este navegador" />
           )}
+          <div className="rounded-md2 bg-card p-4">
+            <span className="mb-2 block text-sm text-text-2">Porcentajes por defecto para categorías nuevas</span>
+            <ChipsPorcentaje
+              etiqueta="Porcentajes por defecto para categorías nuevas"
+              valor={config.avisosPorDefecto}
+              onCambiar={(avisos) => useAlmacen.getState().fijarAvisosPorDefecto(avisos)}
+            />
+            <p className="mt-2 text-xs text-text-2">Cada categoría puede cambiar los suyos en su hoja.</p>
+          </div>
+          <div className="rounded-md2 bg-card px-4">
+            <Toggle
+              etiqueta="Sonido"
+              descripcion="En la notificación del iPhone"
+              activo={config.sonidoAvisos}
+              onCambiar={(sonidoAvisos) => useAlmacen.getState().actualizarConfig({ sonidoAvisos })}
+            />
+          </div>
+          <Fila
+            icono={Bell}
+            titulo="Probar un aviso"
+            subtitulo="Manda uno de ejemplo ahora"
+            onClick={() => useAlmacen.getState().probarAviso()}
+          />
+        </Seccion>
+
+        <Seccion titulo="Apariencia">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Apariencia">
+            {OPCIONES_TEMA.map(([tema, etiqueta]) => (
+              <Chip
+                key={tema}
+                variante="lleno"
+                seleccionado={config.tema === tema}
+                onClick={() => useAlmacen.getState().actualizarConfig({ tema })}
+              >
+                {etiqueta}
+              </Chip>
+            ))}
+          </div>
         </Seccion>
 
         <Seccion titulo="Datos">
