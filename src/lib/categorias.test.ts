@@ -17,7 +17,19 @@ import {
   type DatosCategoria,
 } from './categorias'
 import { ICONOS_CATEGORIA } from './iconos'
-import { VERSION_ALMACEN, almacenVacio } from './tipos'
+import { VERSION_ALMACEN, almacenVacio, type Categoria } from './tipos'
+
+const cat = (extra: Partial<Categoria> = {}): Categoria => ({
+  id: 'x',
+  nombre: 'X',
+  icono: 'receipt',
+  color: 'gris',
+  presupuesto: null,
+  avisos: [80, 100],
+  sistema: null,
+  orden: 9,
+  ...extra,
+})
 
 const datos = (extra: Partial<DatosCategoria> = {}): DatosCategoria => ({
   nombre: 'Comida',
@@ -59,9 +71,9 @@ describe('categoriasIniciales', () => {
   it('acepta avisos propios sin compartir la referencia', () => {
     const avisos: (50 | 90)[] = [50, 90]
     const cs = categoriasIniciales(avisos)
-    expect(cs[0].avisos).toEqual([50, 90])
-    expect(cs[0].avisos).not.toBe(avisos)
-    expect(cs[0].avisos).not.toBe(cs[1].avisos)
+    expect(cs.map((c) => c.avisos)).toEqual([[50, 90], [50, 90], [50, 90], [50, 90]])
+    expect(cs.some((c) => c.avisos === avisos)).toBe(false)
+    expect(new Set(cs.map((c) => c.avisos)).size).toBe(4)
   })
   it('constantes de ids de sistema', () => {
     expect([CATEGORIA_VARIOS, CATEGORIA_AHORRO, CATEGORIA_DEUDA]).toEqual(['varios', 'ahorro', 'deuda'])
@@ -86,7 +98,7 @@ describe('consultas', () => {
     expect(nombreCategoria(cs, null)).toBe('')
   })
   it('categoriasElegibles ordena por orden', () => {
-    const desordenadas = [cs[2], cs[0], cs[3], cs[1]]
+    const desordenadas = [...cs].reverse()
     expect(categoriasElegibles(desordenadas).map((c) => c.id)).toEqual(['varios', 'casa', 'ahorro', 'deuda'])
   })
   it('categoriasConPresupuesto filtra las que tienen tope', () => {
@@ -125,11 +137,11 @@ describe('validarCategoria', () => {
     expect(validarCategoria(datos({ nombre: 'a'.repeat(24) }), cs)).toBeNull()
   })
   it('rechaza nombre repetido sin importar mayúsculas ni espacios', () => {
-    const con = [...cs, { ...cs[0], id: 'u1', nombre: 'Comida' }]
+    const con = [...cs, cat({ id: 'u1', nombre: 'Comida' })]
     expect(validarCategoria(datos({ nombre: '  comida ' }), con)).toBe('Ya hay una categoría con ese nombre')
   })
   it('acepta el mismo nombre para la propia categoría', () => {
-    const con = [...cs, { ...cs[0], id: 'u1', nombre: 'Comida' }]
+    const con = [...cs, cat({ id: 'u1', nombre: 'Comida' })]
     expect(validarCategoria(datos({ nombre: 'comida' }), con, 'u1')).toBeNull()
   })
   it('rechaza icono, color y presupuesto inválidos', () => {

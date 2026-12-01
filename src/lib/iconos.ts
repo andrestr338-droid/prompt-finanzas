@@ -85,7 +85,9 @@ export const ICONOS_CATEGORIA: Record<string, LucideIcon> = {
 
 // Clave desconocida -> Receipt.
 export function iconoCategoria(clave: string): LucideIcon {
-  return Object.prototype.hasOwnProperty.call(ICONOS_CATEGORIA, clave) ? ICONOS_CATEGORIA[clave] : Receipt
+  const propio = Object.prototype.hasOwnProperty.call(ICONOS_CATEGORIA, clave)
+  const icono = propio ? ICONOS_CATEGORIA[clave] : undefined
+  return icono ?? Receipt
 }
 
 export const ICONO_INGRESO: LucideIcon = Banknote
