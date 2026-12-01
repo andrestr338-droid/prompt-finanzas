@@ -12,6 +12,8 @@ import {
   gastadoPorCategoria,
   resumenSobrePresupuesto,
   itemsTarjetaDelMes,
+  pendienteTarjetaPorCategoria,
+  resumenPendienteTarjeta,
   montoActualMeta,
   movimientosDelMes,
   pagoDe,
@@ -108,7 +110,7 @@ describe('movimientosDelMes / totalesMes', () => {
       varios: 118000,
       casa: 0,
       ahorro: 0,
-      deuda: 118000,
+      deuda: 0, // v2.1.1: el pago de tarjeta no cuenta en presupuestos
     })
   })
 
@@ -457,5 +459,78 @@ describe('datosGrafica: altura de Otras', () => {
     const cols = datosGrafica(cs, g, { incluirSinPresupuesto: true, maxColumnas: 8 })
     expect(cols).toHaveLength(8)
     expect(cols[7]).toMatchObject({ etiqueta: 'Otras', gastado: 300, alturaTarro: 1 })
+  })
+})
+
+describe('v2.1.1: pago de tarjeta fuera de presupuestos', () => {
+  it('el pago de tarjeta no cuenta en deuda; las compras con tarjeta sí cuentan', () => {
+    const movs = [
+      mov({ categoriaId: 'deuda', monto: 500000, liquidaTarjeta: '2026-11', tarjetaId: 't1' }),
+      mov({ categoriaId: 'deuda', monto: 80000 }),
+      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 30000 }),
+      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 20000, pagadoCon: 'x' }),
+    ]
+    const g = gastadoPorCategoria(movs, '2026-11', categoriasIniciales())
+    expect(g.deuda).toBe(80000)
+    expect(g.varios).toBe(50000)
+  })
+})
+
+describe('pendienteTarjetaPorCategoria', () => {
+  it('suma solo compras con tarjeta sin pagar del mes, por categoría', () => {
+    const movs = [
+      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 30000 }),
+      mov({ categoriaId: 'casa', metodoPago: 'tc', tarjetaId: 't1', monto: 12000 }),
+      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 20000, pagadoCon: 'p1' }),
+      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 9000, pagadoCon: 'v1' }),
+      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 4000, mes: '2026-10' }),
+      mov({ categoriaId: 'varios', monto: 7000 }),
+      mov({ categoriaId: 'zzz', metodoPago: 'tc', tarjetaId: 't1', monto: 1000 }),
+    ]
+    expect(pendienteTarjetaPorCategoria(movs, '2026-11', categoriasIniciales())).toEqual({
+      varios: 30000,
+      casa: 12000,
+      ahorro: 0,
+      deuda: 0,
+    })
+  })
+})
+
+describe('datosGrafica: pendiente de tarjeta', () => {
+  it('Varios con 700000 gastado y 175000 pendiente: alturaPendiente 0.25', () => {
+    const cs = [cat('varios', 0, 1000000)]
+    const cols = datosGrafica(cs, { varios: 700000 }, {
+      incluirSinPresupuesto: false,
+      pendiente: { varios: 175000 },
+    })
+    expect(cols[0]).toMatchObject({ pendiente: 175000, alturaPendiente: 0.25 })
+  })
+  it('sin pendiente: 0 (también sin gasto)', () => {
+    const cs = [cat('a', 0, 100000), cat('b', 1, 100000)]
+    const cols = datosGrafica(cs, { a: 5000 }, { incluirSinPresupuesto: false })
+    expect(cols.map((c) => [c.pendiente, c.alturaPendiente])).toEqual([
+      [0, 0],
+      [0, 0],
+    ])
+  })
+  it('sin presupuesto y Otras llevan pendiente; Otras suma las agrupadas', () => {
+    const cs = Array.from({ length: 10 }, (_, i) => cat(`u${i}`, i, null))
+    const g = Object.fromEntries(cs.map((c) => [c.id, 100]))
+    const pendiente = { u0: 50, u8: 20, u9: 40 }
+    const cols = datosGrafica(cs, g, { incluirSinPresupuesto: true, maxColumnas: 8, pendiente })
+    expect(cols[0]).toMatchObject({ pendiente: 50, alturaPendiente: 0.5 })
+    expect(cols[7]).toMatchObject({ etiqueta: 'Otras', pendiente: 60, alturaPendiente: 0.2 })
+  })
+})
+
+describe('resumenPendienteTarjeta', () => {
+  it('suma el pendiente de las columnas', () => {
+    const cs = [cat('a', 0, 100000), cat('b', 1, 100000), cat('c', 2, 100000)]
+    const cols = datosGrafica(cs, { a: 50000, b: 40000 }, {
+      incluirSinPresupuesto: false,
+      pendiente: { a: 10000, b: 15000 },
+    })
+    expect(resumenPendienteTarjeta(cols)).toBe(25000)
+    expect(resumenPendienteTarjeta([])).toBe(0)
   })
 })

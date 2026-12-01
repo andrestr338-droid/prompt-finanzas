@@ -1,5 +1,12 @@
 import { Link, Outlet, useNavigate } from 'react-router'
-import { ChartNoAxesColumn, Receipt, Settings, Tags, TriangleAlert } from '../../lib/iconos'
+import {
+  ChartNoAxesColumn,
+  CreditCard,
+  Receipt,
+  Settings,
+  Tags,
+  TriangleAlert,
+} from '../../lib/iconos'
 import {
   BarraProgreso,
   BotonRedondo,
@@ -18,6 +25,8 @@ import {
   fijosDelMes,
   gastadoPorCategoria,
   movimientosDelMes,
+  pendienteTarjetaPorCategoria,
+  resumenPendienteTarjeta,
   resumenSobrePresupuesto,
   totalesMes,
 } from '../../lib/selectores'
@@ -46,7 +55,9 @@ export default function Inicio() {
   const totalFijos = pendientes.length + pagados.length
   const { gastos, ingresos, saldo } = totalesMes(movimientos, mes)
   const gastado = gastadoPorCategoria(movimientos, mes, categorias)
-  const columnas = datosGrafica(categorias, gastado, { incluirSinPresupuesto: false })
+  const pendiente = pendienteTarjetaPorCategoria(movimientos, mes, categorias)
+  const columnas = datosGrafica(categorias, gastado, { incluirSinPresupuesto: false, pendiente })
+  const totalPendiente = resumenPendienteTarjeta(columnas)
   const { total: totalSobre, excedidas } = resumenSobrePresupuesto(categorias, gastado)
   const unica = excedidas.length === 1 ? excedidas[0] : undefined
   const textoSobre = unica
@@ -97,6 +108,15 @@ export default function Inicio() {
           <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] text-alert">
             <TriangleAlert size={16} strokeWidth={1.75} />
             {textoSobre}
+          </p>
+        ) : null}
+
+        {totalPendiente > 0 ? (
+          <p
+            className={`${excedidas.length > 0 ? 'mt-1.5' : 'mt-3'} flex items-center justify-center gap-1.5 text-[13px] text-text-2`}
+          >
+            <CreditCard size={16} strokeWidth={1.75} aria-hidden="true" />
+            {`De esto, ${formatCOP(totalPendiente)} en tarjeta sin pagar`}
           </p>
         ) : null}
 

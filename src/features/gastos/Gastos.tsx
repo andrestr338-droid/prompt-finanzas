@@ -8,8 +8,11 @@ import {
   datosGrafica,
   gastadoPorCategoria,
   movimientosDelMes,
+  pendienteTarjetaPorCategoria,
+  resumenPendienteTarjeta,
   totalesMes,
 } from '../../lib/selectores'
+import { formatCOP } from '../../lib/dinero'
 import { categoriaPorId } from '../../lib/categorias'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
@@ -60,10 +63,15 @@ export default function Gastos() {
     () => gastadoPorCategoria(movimientos, mes, categorias),
     [movimientos, mes, categorias],
   )
-  const columnas = useMemo(
-    () => datosGrafica(categorias, gastado, { incluirSinPresupuesto: true }),
-    [categorias, gastado],
+  const pendiente = useMemo(
+    () => pendienteTarjetaPorCategoria(movimientos, mes, categorias),
+    [movimientos, mes, categorias],
   )
+  const columnas = useMemo(
+    () => datosGrafica(categorias, gastado, { incluirSinPresupuesto: true, pendiente }),
+    [categorias, gastado, pendiente],
+  )
+  const totalPendiente = resumenPendienteTarjeta(columnas)
   const totales = totalesMes(movimientos, mes)
 
   const grupos = useMemo(
@@ -100,12 +108,20 @@ export default function Gastos() {
         )}
 
         {esTarjetas || esIngresos ? null : (
-          <GraficaPresupuestos
-            compacta
-            columnas={columnas}
-            onTocar={(id) => elegir({ filtro: 'gastos', cat: id })}
-            className="mt-4"
-          />
+          <>
+            <GraficaPresupuestos
+              compacta
+              columnas={columnas}
+              onTocar={(id) => elegir({ filtro: 'gastos', cat: id })}
+              className="mt-4"
+            />
+            {totalPendiente > 0 ? (
+              <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] text-text-2">
+                <CreditCard size={16} strokeWidth={1.75} aria-hidden="true" />
+                {`De esto, ${formatCOP(totalPendiente)} en tarjeta sin pagar`}
+              </p>
+            ) : null}
+          </>
         )}
 
         {esTarjetas ? (

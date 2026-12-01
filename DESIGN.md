@@ -207,7 +207,8 @@ entre tarjetas 12 px. Relleno interno de tarjeta 16 px (saldo: 20 px). Contenido
 - **ChipFecha**: chip que muestra y abre la fecha del movimiento.
 - **PildoraResumen**: píldora con el resumen del mes (`--pill`).
 - **AvisoFlotante**: aviso breve flotante, sin vidrio.
-- **GraficaPresupuestos**: `Tarro` en oscuro / `ColumnaPlana` en claro.
+- **GraficaPresupuestos**: `Tarro` en oscuro / `ColumnaPlana` en claro; franja clara en la parte
+  alta del agua = compras con tarjeta sin pagar (`bg-card` al 50 %).
 - **Toggle**, **CampoMonto** (prefijo `$`, teclado `inputMode="numeric"`, formatea
   miles al escribir), **CampoTexto**, **CampoFecha**.
 

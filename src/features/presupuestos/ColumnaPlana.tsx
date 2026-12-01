@@ -6,6 +6,7 @@ export interface ColumnaPlanaProps {
   color: ColorCategoria
   alturaTarro: number // 0–1, contorno del presupuesto
   alturaAgua: number // 0–1, relativo al contorno
+  alturaPendiente: number // 0–1, relativo al relleno: franja clara de compras con tarjeta sin pagar
   factorExceso: number // gastado / presupuesto (1 si no hay presupuesto)
   excedido: boolean
   alerta: boolean // pct >= 80: el porcentaje va en rojo (spec §5.6)
@@ -33,6 +34,7 @@ export default function ColumnaPlana({
   color,
   alturaTarro,
   alturaAgua,
+  alturaPendiente,
   factorExceso,
   excedido,
   alerta,
@@ -57,9 +59,17 @@ export default function ColumnaPlana({
       )}
       <div
         aria-hidden="true"
-        className={`relative w-full rounded-lg2 transition-[height] duration-[400ms] ${fondo}`}
+        className={`relative w-full overflow-hidden rounded-lg2 transition-[height] duration-[400ms] ${fondo}`}
         style={{ height: `${altura * 100}%` }}
-      />
+      >
+        {alturaPendiente > 0 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 right-0 top-0 bg-card opacity-50"
+            style={{ height: `${alturaPendiente * 100}%` }}
+          />
+        )}
+      </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center pb-3.5">
         {createElement(iconoCategoria(icono), {
           size: 20,

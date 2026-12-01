@@ -3,6 +3,7 @@ import Ola from './Ola'
 export interface TarroProps {
   alturaTarro: number // 0–1, relativo al área de la gráfica
   alturaAgua: number // 0–1, relativo al tarro
+  alturaPendiente: number // 0–1, relativo al agua: franja clara de compras con tarjeta sin pagar
   excedido: boolean
   alerta: boolean // sin efecto en el tarro: solo el porcentaje del caption se pone rojo
   sinPresupuesto: boolean
@@ -10,7 +11,13 @@ export interface TarroProps {
 
 // Tarro de vidrio (tema oscuro): el tarro es el presupuesto y el agua lo gastado.
 // Sin backdrop-filter (DESIGN.md §2): va dentro de contenido con scroll.
-export default function Tarro({ alturaTarro, alturaAgua, excedido, sinPresupuesto }: TarroProps) {
+export default function Tarro({
+  alturaTarro,
+  alturaAgua,
+  alturaPendiente,
+  excedido,
+  sinPresupuesto,
+}: TarroProps) {
   const borde = sinPresupuesto
     ? 'border-dashed border-line bg-transparent'
     : `tarro border-glass-line bg-glass${excedido ? ' tarro-excedido' : ''}`
@@ -36,6 +43,14 @@ export default function Tarro({ alturaTarro, alturaAgua, excedido, sinPresupuest
         className={`absolute bottom-0 left-0 right-0 transition-[height] duration-[400ms] ${agua}`}
         style={{ height: `${alturaAgua * 100}%` }}
       >
+        {alturaPendiente > 0 && (
+          // Franja clara arriba del agua (v2.1.1): debajo de las olas y el brillo en el orden del DOM.
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 right-0 top-0 bg-card opacity-50"
+            style={{ height: `${alturaPendiente * 100}%` }}
+          />
+        )}
         {!sinPresupuesto && alturaAgua > 0 && (
           <>
             <Ola
