@@ -93,7 +93,7 @@ export function validarCategoria(datos: DatosCategoria, cs: Categoria[], idActua
   if (cs.some((c) => c.id !== idActual && clave(c.nombre) === clave(nombre))) {
     return 'Ya hay una categoría con ese nombre'
   }
-  if (!Object.hasOwn(ICONOS_CATEGORIA, datos.icono)) return 'Elige un icono válido'
+  if (!Object.prototype.hasOwnProperty.call(ICONOS_CATEGORIA, datos.icono)) return 'Elige un icono válido'
   if (!esColorCategoria(datos.color)) return 'Elige un color válido'
   const p = datos.presupuesto
   if (p !== null && !(Number.isInteger(p) && p > 0)) {
