@@ -1,6 +1,6 @@
 import { Link, Outlet, useNavigate } from 'react-router'
 import { ChartNoAxesColumn, Receipt, Settings, TriangleAlert } from '../../lib/iconos'
-import { BarraProgreso, EstadoVacio, Fila, Pantalla, SelectorMes, Tarjeta } from '../../components/ui'
+import { BarraProgreso, EstadoVacio, Fila, Pantalla, CabeceraMes, Tarjeta } from '../../components/ui'
 import { formatCOPCorto } from '../../lib/dinero'
 import { nombreMes } from '../../lib/fechas'
 import {
@@ -60,7 +60,7 @@ export default function Inicio() {
     <>
       <RedireccionAtajo />
       <Pantalla
-        cabecera={<SelectorMes mes={mes} mesActual={mesActual} onCambiar={irA} />}
+        cabecera={<CabeceraMes />}
         accion={
           <Link
             to={conMes('/ajustes')}

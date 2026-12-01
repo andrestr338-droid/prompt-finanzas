@@ -4,12 +4,15 @@ import {
   esFechaValida,
   esMesValido,
   etiquetaDia,
+  formatFechaChip,
   formatFechaCorta,
   formatFechaLarga,
   hoy,
+  listarMeses,
   mesActual,
   mesDe,
   nombreMes,
+  rangoMesesSelector,
   sumarMeses,
   ultimosMeses,
 } from './fechas'
@@ -89,5 +92,22 @@ describe('fechas', () => {
     expect(etiquetaDia('2026-11-26', '2026-11-27')).toBe('Ayer')
     expect(etiquetaDia('2026-11-20', '2026-11-27')).toBe('Vie 20 nov')
     expect(etiquetaDia('2026-02-28', '2026-03-01')).toBe('Ayer')
+  })
+  it('rangoMesesSelector', () => {
+    expect(rangoMesesSelector('2026-11', [])).toEqual({ desde: '2025-11', hasta: '2027-01' })
+    expect(rangoMesesSelector('2026-11', ['2027-03']).hasta).toBe('2027-03')
+    expect(rangoMesesSelector('2026-11', ['2025-02', '2026-04'])).toEqual({
+      desde: '2025-02',
+      hasta: '2027-01',
+    })
+  })
+  it('listarMeses', () => {
+    expect(listarMeses('2026-11', '2027-02')).toEqual(['2026-11', '2026-12', '2027-01', '2027-02'])
+    expect(listarMeses('2026-11', '2026-11')).toEqual(['2026-11'])
+    expect(listarMeses('2026-12', '2026-11')).toEqual([])
+  })
+  it('formatFechaChip', () => {
+    expect(formatFechaChip('2026-11-30')).toBe('30/11/26')
+    expect(formatFechaChip('2027-01-05')).toBe('05/01/27')
   })
 })

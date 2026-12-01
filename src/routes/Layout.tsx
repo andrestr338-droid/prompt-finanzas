@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Outlet } from 'react-router'
-import { FondoAurora, Toast } from '../components/ui'
+import { AvisoFlotante, FondoAurora, Toast } from '../components/ui'
 import BarraInferior from '../components/BarraInferior'
 import Onboarding from '../features/onboarding/Onboarding'
 import { useAlmacen } from '../store/almacen'
@@ -34,6 +34,7 @@ export default function Layout() {
       <Outlet />
       <BarraInferior />
       <Toast />
+      <AvisoFlotante />
     </>
   )
 }

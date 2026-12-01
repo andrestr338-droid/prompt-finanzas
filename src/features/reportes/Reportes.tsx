@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo } from 'react'
 import { Outlet } from 'react-router'
-import { BarraProgreso, Pantalla, SelectorMes, Tarjeta } from '../../components/ui'
+import { BarraProgreso, Pantalla, CabeceraMes, Tarjeta } from '../../components/ui'
 import { ETIQUETA_CATEGORIA } from '../../lib/categorias'
 import { formatCOP } from '../../lib/dinero'
 import { generarReporte } from '../../lib/reporte'
@@ -33,7 +33,7 @@ export default function Reportes() {
 
   return (
     <>
-      <Pantalla cabecera={<SelectorMes mes={mes} mesActual={mesActual} onCambiar={irA} />}>
+      <Pantalla cabecera={<CabeceraMes />}>
         <div className="flex flex-col gap-5">
           <EstadoFinanciero reporte={reporte} />
 

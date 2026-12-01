@@ -5,7 +5,7 @@ import Layout from './Layout'
 import Cargando from './Cargando'
 import HojaMovimiento from '../features/movimientos/HojaMovimiento'
 import HojaFijo from '../features/fijos/HojaFijo'
-import HojaPresupuesto from'../features/presupuestos/HojaPresupuesto'
+import HojaMes from '../components/ui/HojaMes'
 import HojaDeuda from '../features/deudas/HojaDeuda'
 import HojaMeta from '../features/metas/HojaMeta'
 import HojaAportar from '../features/metas/HojaAportar'
@@ -35,7 +35,7 @@ export function hojasComunes(): RouteObject[] {
   return [
     { path: 'nuevo', handle: HOJA, element: <HojaMovimiento modo="nuevo" /> },
     { path: 'movimientos/:id', handle: HOJA, element: <HojaMovimiento modo="editar" /> },
-    { path: 'presupuestos/:categoria', handle: HOJA, element: <HojaPresupuesto /> },
+    { path: 'mes', handle: HOJA, element: <HojaMes /> },
   ]
 }
 

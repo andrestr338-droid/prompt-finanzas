@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link, Outlet, useNavigate } from 'react-router'
-import { BarraProgreso, EstadoVacio, Pantalla, SelectorMes, Tarjeta } from '../../components/ui'
+import { BarraProgreso, EstadoVacio, Pantalla, CabeceraMes, Tarjeta } from '../../components/ui'
 import { formatCOP } from '../../lib/dinero'
 import { ICONO_PESTANA, Plus } from '../../lib/iconos'
 import { fijosDelMes } from '../../lib/selectores'
@@ -27,7 +27,7 @@ export default function Fijos() {
   return (
     <>
       <Pantalla
-        cabecera={<SelectorMes mes={mes} mesActual={mesActual} onCambiar={irA} />}
+        cabecera={<CabeceraMes />}
         accion={
           <Link
             to={hrefNuevo}

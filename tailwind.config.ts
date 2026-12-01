@@ -58,12 +58,17 @@ const config: Config = {
       },
       animation: {
         'slide-up': 'slideUp 280ms cubic-bezier(0.32, 0.72, 0, 1)',
+        'slide-down': 'slideDown 220ms cubic-bezier(0.32, 0.72, 0, 1)',
         'fade-in': 'fadeIn 200ms ease-out',
       },
       keyframes: {
         slideUp: {
           from: { transform: 'translateY(100%)' },
           to: { transform: 'translateY(0)' },
+        },
+        slideDown: {
+          from: { transform: 'translateY(-16px)', opacity: '0' },
+          to: { transform: 'translateY(0)', opacity: '1' },
         },
         fadeIn: {
           from: { opacity: '0' },

@@ -110,3 +110,26 @@ export function etiquetaDia(fecha: Fecha, hoyFecha: Fecha): string {
   if (fecha === aFecha(new Date(y, m - 1, d - 1))) return 'Ayer'
   return formatFechaCorta(fecha)
 }
+
+export function rangoMesesSelector(mesHoy: Mes, meses: Mes[]): { desde: Mes; hasta: Mes } {
+  let desde = sumarMeses(mesHoy, -12)
+  let hasta = sumarMeses(mesHoy, 2)
+  for (const m of meses) {
+    if (compararMes(m, desde) < 0) desde = m
+    if (compararMes(m, hasta) > 0) hasta = m
+  }
+  return { desde, hasta }
+}
+
+// Meses de desde a hasta, ambos inclusive, en orden ascendente.
+export function listarMeses(desde: Mes, hasta: Mes): Mes[] {
+  const salida: Mes[] = []
+  for (let m = desde; compararMes(m, hasta) <= 0; m = sumarMeses(m, 1)) salida.push(m)
+  return salida
+}
+
+// DD/MM/YY, por ejemplo 30/11/26.
+export function formatFechaChip(fecha: Fecha): string {
+  const { y, m, d } = partesFecha(fecha)
+  return `${pad(d)}/${pad(m)}/${pad(y % 100)}`
+}

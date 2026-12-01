@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { Outlet, useNavigate, useSearchParams } from 'react-router'
 import { Receipt } from '../../lib/iconos'
-import { Chip, EstadoVacio, Pantalla, SelectorMes } from '../../components/ui'
+import { Chip, EstadoVacio, Pantalla, CabeceraMes } from '../../components/ui'
 import { etiquetaDia, hoy, nombreMes } from '../../lib/fechas'
 import { agruparPorFecha, esItemTarjeta, movimientosDelMes } from '../../lib/selectores'
 import { useMes } from '../../routes/useMes'
@@ -55,7 +55,7 @@ export default function Gastos() {
 
   return (
     <>
-      <Pantalla cabecera={<SelectorMes mes={mes} mesActual={mesActual} onCambiar={irA} />}>
+      <Pantalla cabecera={<CabeceraMes />}>
         <div className="-mx-5 mb-4 flex gap-2 overflow-x-auto px-5">
           {FILTROS.map((f) => (
             <Chip key={f.valor} seleccionado={filtro === f.valor} onClick={() => elegir(f.valor)}>
