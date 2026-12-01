@@ -48,3 +48,12 @@ export function useMes(): UsoMes {
 
   return { mes, mesActual, irA, conMes }
 }
+
+// URL con el mes cambiado, conservando ruta y el resto de la consulta. Sin `mes` si es el actual.
+export function urlConMes(pathname: string, search: string, destino: Mes, mesHoy: Mes): string {
+  const consulta = new URLSearchParams(search)
+  if (destino === mesHoy) consulta.delete('mes')
+  else consulta.set('mes', destino)
+  const texto = consulta.toString()
+  return texto === '' ? pathname : `${pathname}?${texto}`
+}

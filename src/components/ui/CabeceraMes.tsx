@@ -10,10 +10,10 @@ interface CabeceraMesProps {
 
 // Cabecera de las pestañas: píldora con el mes (abre la hoja de meses) y acciones a la derecha.
 export default function CabeceraMes({ acciones }: CabeceraMesProps) {
-  const { mes, mesActual, conMes } = useMes()
-  const { pathname } = useLocation()
+  const { mes, mesActual } = useMes()
+  const { pathname, search } = useLocation()
   const base = pathname.replace(/\/+$/, '')
-  const destino = conMes(`${base}/mes`)
+  const destino = `${base}/mes${search}`
   const conAño = mes.slice(0, 4) !== mesActual.slice(0, 4)
 
   return (
