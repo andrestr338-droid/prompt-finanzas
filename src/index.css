@@ -44,10 +44,21 @@
   .aurora { opacity: var(--o); }
 }
 
+/* --o llega inline desde FondoAurora; un selector de hoja no la pisa, así que se oculta. */
+:root[data-tema='claro'] .aurora { display: none; }
+
 @media (prefers-reduced-transparency: reduce) {
   .aurora { opacity: calc(var(--o) * 0.5); }
 }
 
 @layer utilities {
   .fondo-hoja { background: var(--sombra-hoja); }
+}
+
+/* Scroll horizontal sin barra visible (fila de chips) */
+.sin-barra {
+  scrollbar-width: none;
+}
+.sin-barra::-webkit-scrollbar {
+  display: none;
 }

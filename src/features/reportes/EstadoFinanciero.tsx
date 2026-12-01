@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Copy } from '../../lib/iconos'
 import { BotonSecundario, Tarjeta } from '../../components/ui'
-import { ETIQUETA_CATEGORIA } from '../../lib/categorias'
+import { categoriasElegibles, nombreCategoria } from '../../lib/categorias'
 import { formatCOP } from '../../lib/dinero'
 import { generarTextoReporte, type Reporte } from '../../lib/reporte'
-import type { CategoriaGasto } from '../../lib/tipos'
 import { useToasts } from '../../store/toasts'
 
 const micro = 'mb-1 mt-4 text-xs font-medium uppercase tracking-wide text-text-3'
@@ -63,9 +62,12 @@ export default function EstadoFinanciero({ reporte }: { reporte: Reporte }) {
     }
   }
 
-  const categorias = (Object.keys(reporte.gastosPorCategoria) as CategoriaGasto[]).filter(
-    (c) => reporte.gastosPorCategoria[c] > 0,
-  )
+  // Por orden de categoría; un id huérfano (sin categoría) va al final como 'Varios'.
+  const conGasto = Object.entries(reporte.gastosPorCategoria).filter(([, v]) => v > 0)
+  const orden = new Map(categoriasElegibles(reporte.categorias).map((c, i) => [c.id, i]))
+  const lineas = conGasto
+    .sort(([a], [b]) => (orden.get(a) ?? Infinity) - (orden.get(b) ?? Infinity))
+    .map(([id, monto]) => ({ id, nombre: nombreCategoria(reporte.categorias, id), monto }))
   const hayNeto = reporte.saldoNeto >= 0
 
   return (
@@ -86,8 +88,8 @@ export default function EstadoFinanciero({ reporte }: { reporte: Reporte }) {
       <Linea label="TOTAL INGRESOS" monto={reporte.ingresos} fuerte />
 
       <Titulo>Gastos</Titulo>
-      {categorias.map((c) => (
-        <Linea key={c} label={ETIQUETA_CATEGORIA[c]} monto={reporte.gastosPorCategoria[c]} />
+      {lineas.map((l) => (
+        <Linea key={l.id} label={l.nombre} monto={l.monto} />
       ))}
       <Sep />
       {reporte.comprasTarjeta > 0 ? (

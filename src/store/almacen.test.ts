@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DatosMovimiento } from '../lib/acciones'
-import { mensajeUmbral } from '../lib/presupuestos'
 import { almacenVacio } from '../lib/tipos'
-import type { Almacen } from '../lib/tipos'
-import { iniciarAlmacen, registrarOnUmbral, useAlmacen } from './almacen'
+import type { Almacen, Categoria } from '../lib/tipos'
+import { iniciarAlmacen, registrarOnAviso, useAlmacen } from './almacen'
+import { useAvisos } from './avisos'
 import { CLAVE_MIGRADO, CLAVE_RESPALDO_IMPORT, CLAVE_V2 } from './persistencia'
 import { useToasts } from './toasts'
 
@@ -54,7 +54,7 @@ function gasto(monto: number, extra: Partial<DatosMovimiento> = {}): DatosMovimi
   return {
     tipo: 'gasto',
     monto,
-    categoria: 'varios',
+    categoriaId: 'varios',
     descripcion: 'Mercado',
     fecha: '2026-11-20',
     mes: MES,
@@ -72,10 +72,34 @@ function leerV2(s: Storage): Almacen | null {
 
 const opciones = { ventana: null }
 
+const COMIDA: Categoria = {
+  id: 'comida',
+  nombre: 'Comida',
+  icono: 'utensils',
+  color: 'durazno',
+  presupuesto: 700000,
+  avisos: [80, 100],
+  sistema: null,
+  orden: 1,
+}
+
+// Inicia con Comida (700.000, avisos 80/100) entre Varios y Casa, y el interruptor encendido.
+function iniciarConComida(s: Storage = new StorageFalso()): void {
+  iniciarAlmacen(s, AHORA, opciones)
+  const e = useAlmacen.getState()
+  const resto = e.categorias.map((c) => (c.orden >= 1 ? { ...c, orden: c.orden + 1 } : c))
+  useAlmacen.setState({
+    categorias: [...resto, COMIDA].sort((a, b) => a.orden - b.orden),
+    config: { ...e.config, notificacionesPresupuesto: true },
+  })
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.setSystemTime(AHORA)
   useToasts.getState().cerrar()
-  registrarOnUmbral(() => {})
+  useAvisos.getState().cerrar()
+  registrarOnAviso(() => {})
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -105,44 +129,17 @@ describe('iniciarAlmacen', () => {
 })
 
 describe('acciones del store', () => {
-  it('gasto que cruza el 80 % → toast de umbral, onUmbral y fc_v2 a los 150 ms', () => {
+  it('agregar un gasto programa fc_v2 a los 150 ms', () => {
     const s = new StorageFalso()
     iniciarAlmacen(s, AHORA, opciones)
-    const onUmbral = vi.fn()
-    registrarOnUmbral(onUmbral)
-    useAlmacen.getState().fijarPresupuesto('varios', 500000)
     const mov = useAlmacen.getState().agregarMovimiento(gasto(420000))
     expect(mov?.monto).toBe(420000)
-    const esperado = mensajeUmbral('varios', 84, MES)
-    expect(useToasts.getState().actual).toMatchObject({ mensaje: esperado, tipo: 'alerta' })
-    expect(onUmbral).toHaveBeenCalledWith(esperado)
     s.escrituras = []
     vi.advanceTimersByTime(149)
     expect(s.escrituras).toEqual([])
     vi.advanceTimersByTime(1)
     expect(s.escrituras).toEqual([CLAVE_V2])
     expect(leerV2(s)?.movimientos.map((m) => m.id)).toEqual([mov?.id])
-    expect(leerV2(s)?.presupuestos).toEqual([{ categoria: 'varios', montoMensual: 500000 }])
-  })
-
-  it('sin cruzar umbral o sin presupuesto → sin toast', () => {
-    const s = new StorageFalso()
-    iniciarAlmacen(s, AHORA, opciones)
-    useAlmacen.getState().agregarMovimiento(gasto(420000, { categoria: 'casa' }))
-    expect(useToasts.getState().actual).toBeNull()
-    useAlmacen.getState().fijarPresupuesto('varios', 500000)
-    useAlmacen.getState().agregarMovimiento(gasto(100000))
-    expect(useToasts.getState().actual).toBeNull()
-  })
-
-  it('editarMovimiento que cruza el 100 % → toast de umbral', () => {
-    const s = new StorageFalso()
-    iniciarAlmacen(s, AHORA, opciones)
-    useAlmacen.getState().fijarPresupuesto('varios', 500000)
-    const mov = useAlmacen.getState().agregarMovimiento(gasto(100000))
-    expect(useToasts.getState().actual).toBeNull()
-    useAlmacen.getState().editarMovimiento(mov?.id ?? '', { monto: 510000 })
-    expect(useToasts.getState().actual?.mensaje).toBe(mensajeUmbral('varios', 102, MES))
   })
 
   it('monto inválido → toast de alerta y estado sin cambios', () => {
@@ -299,6 +296,247 @@ describe('reemplazar, rehacer y borrar', () => {
     expect(useAlmacen.getState().origenCarga).toBe('migrado')
     expect(useAlmacen.getState().movimientos.map((m) => m.id)).toEqual(['p1'])
     expect(s.getItem('fc_transacciones')).toBe(JSON.stringify(tx))
+  })
+})
+
+describe('avisos de presupuesto', () => {
+  it('720.000 en Comida (700.000, avisos 80/100) → un aviso "al 100 %", marca ambos y notifica', () => {
+    const s = new StorageFalso()
+    iniciarConComida(s)
+    const onAviso = vi.fn()
+    registrarOnAviso(onAviso)
+    useAlmacen.getState().agregarMovimiento(gasto(720000, { categoriaId: 'comida' }))
+    expect(useAvisos.getState().actual).toMatchObject({
+      titulo: 'Comida al 100 %',
+      cuerpo: 'Llevas $ 720.000 de $ 700.000 en noviembre',
+      categoriaId: 'comida',
+      icono: 'utensils',
+      mes: '2026-11',
+    })
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80, 100])
+    expect(onAviso).toHaveBeenCalledTimes(1)
+    expect(onAviso).toHaveBeenCalledWith(
+      'Comida al 100 %',
+      'Llevas $ 720.000 de $ 700.000 en noviembre',
+      { tag: 'presupuesto-comida-2026-11-100', silent: false },
+    )
+    expect(useToasts.getState().actual).toBeNull()
+    vi.advanceTimersByTime(150)
+    expect(leerV2(s)?.avisosDisparados).toEqual({ '2026-11': { comida: [80, 100] } })
+  })
+
+  it('bajar y volver a subir el mismo mes no repite el aviso', () => {
+    iniciarConComida()
+    const mov = useAlmacen.getState().agregarMovimiento(gasto(720000, { categoriaId: 'comida' }))
+    const id = useAvisos.getState().actual?.id
+    expect(id).toBeDefined()
+    useAlmacen.getState().editarMovimiento(mov?.id ?? '', { monto: 300000 })
+    useAlmacen.getState().editarMovimiento(mov?.id ?? '', { monto: 720000 })
+    expect(useAvisos.getState().actual?.id).toBe(id)
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80, 100])
+  })
+
+  it('editarMovimiento se evalúa contra la categoría de destino', () => {
+    iniciarConComida()
+    const mov = useAlmacen.getState().agregarMovimiento(gasto(600000))
+    expect(useAvisos.getState().actual).toBeNull()
+    useAlmacen.getState().editarMovimiento(mov?.id ?? '', { categoriaId: 'comida' })
+    expect(useAvisos.getState().actual?.titulo).toBe('Comida al 80 %')
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80])
+  })
+
+  it('el aviso lleva el mes del gasto, no el mes actual', () => {
+    iniciarConComida()
+    useAlmacen
+      .getState()
+      .agregarMovimiento(gasto(600000, { categoriaId: 'comida', mes: '2026-10', fecha: '2026-10-20' }))
+    expect(useAvisos.getState().actual).toMatchObject({ categoriaId: 'comida', mes: '2026-10' })
+  })
+
+  it('editarMovimiento se evalúa contra el mes de destino', () => {
+    iniciarConComida()
+    useAlmacen.getState().agregarMovimiento(gasto(500000, { categoriaId: 'comida' }))
+    const mov = useAlmacen
+      .getState()
+      .agregarMovimiento(gasto(100000, { categoriaId: 'comida', mes: '2026-10', fecha: '2026-10-20' }))
+    expect(useAvisos.getState().actual).toBeNull()
+    useAlmacen.getState().editarMovimiento(mov?.id ?? '', { mes: '2026-11' })
+    expect(useAvisos.getState().actual?.titulo).toBe('Comida al 80 %')
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80])
+  })
+
+  it('sin presupuesto o sin cruzar → sin aviso ni marca', () => {
+    iniciarConComida()
+    useAlmacen.getState().agregarMovimiento(gasto(5000000))
+    useAlmacen.getState().agregarMovimiento(gasto(100000, { categoriaId: 'comida' }))
+    expect(useAvisos.getState().actual).toBeNull()
+    expect(useAlmacen.getState().avisosDisparados).toEqual({})
+  })
+
+  it('un ingreso no evalúa avisos', () => {
+    iniciarConComida()
+    useAlmacen.getState().agregarMovimiento({
+      ...gasto(900000),
+      tipo: 'ingreso',
+      categoriaId: null,
+      tipoIngreso: 'variable',
+      fuente: 'Venta',
+    })
+    expect(useAvisos.getState().actual).toBeNull()
+  })
+
+  it('tildarFijo que cruza el 80 % → aviso', () => {
+    iniciarConComida()
+    useAlmacen
+      .getState()
+      .agregarFijo({ nombre: 'Mercado mes', monto: 600000, categoriaId: 'comida', desde: MES })
+    const fijoId = useAlmacen.getState().fijos[0]?.id ?? ''
+    useAlmacen.getState().tildarFijo(fijoId, MES)
+    expect(useAvisos.getState().actual?.titulo).toBe('Comida al 80 %')
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80])
+  })
+
+  it('pagarTarjeta con Deuda presupuestada → aviso de Deuda', () => {
+    iniciarConComida()
+    const e = useAlmacen.getState()
+    useAlmacen.setState({
+      categorias: e.categorias.map((c) => (c.id === 'deuda' ? { ...c, presupuesto: 500000 } : c)),
+    })
+    useAlmacen.getState().agregarTarjeta('Visa')
+    const tarjetaId = useAlmacen.getState().tarjetas[0]?.id ?? ''
+    useAlmacen.getState().agregarMovimiento(gasto(450000, { metodoPago: 'tc', tarjetaId }))
+    expect(useAvisos.getState().actual).toBeNull()
+    useAlmacen.getState().pagarTarjeta(tarjetaId, MES)
+    expect(useAvisos.getState().actual).toMatchObject({ titulo: 'Deuda al 80 %', categoriaId: 'deuda', mes: MES })
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['deuda']).toEqual([80])
+  })
+
+  it('con el interruptor apagado el aviso flotante sale igual y onAviso no se llama', () => {
+    iniciarConComida()
+    const e = useAlmacen.getState()
+    useAlmacen.setState({ config: { ...e.config, notificacionesPresupuesto: false } })
+    const onAviso = vi.fn()
+    registrarOnAviso(onAviso)
+    useAlmacen.getState().agregarMovimiento(gasto(600000, { categoriaId: 'comida' }))
+    expect(useAvisos.getState().actual?.titulo).toBe('Comida al 80 %')
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80])
+    expect(onAviso).not.toHaveBeenCalled()
+  })
+
+  it('sin sonido → notificación silenciosa', () => {
+    iniciarConComida()
+    const e = useAlmacen.getState()
+    useAlmacen.setState({ config: { ...e.config, sonidoAvisos: false } })
+    const onAviso = vi.fn()
+    registrarOnAviso(onAviso)
+    useAlmacen.getState().agregarMovimiento(gasto(600000, { categoriaId: 'comida' }))
+    expect(onAviso).toHaveBeenCalledWith('Comida al 80 %', expect.any(String), {
+      tag: 'presupuesto-comida-2026-11-80',
+      silent: true,
+    })
+  })
+
+  it('al evaluar se podan los meses viejos de avisosDisparados', () => {
+    iniciarConComida()
+    useAlmacen.setState({
+      avisosDisparados: { '2026-01': { comida: [80] }, '2026-09': { comida: [100] } },
+    })
+    useAlmacen.getState().agregarMovimiento(gasto(600000, { categoriaId: 'comida' }))
+    expect(useAlmacen.getState().avisosDisparados).toEqual({
+      '2026-09': { comida: [100] },
+      '2026-11': { comida: [80] },
+    })
+  })
+
+  it('probarAviso con la primera categoría presupuestada: al 80 %, sin marcar', () => {
+    iniciarConComida()
+    const onAviso = vi.fn()
+    registrarOnAviso(onAviso)
+    useAlmacen.getState().probarAviso()
+    expect(useAvisos.getState().actual).toMatchObject({
+      titulo: 'Comida al 80 %',
+      cuerpo: 'Llevas $ 560.000 de $ 700.000 en noviembre',
+      categoriaId: 'comida',
+      mes: '2026-11',
+    })
+    expect(onAviso).toHaveBeenCalledTimes(1)
+    expect(useAlmacen.getState().avisosDisparados).toEqual({})
+  })
+
+  it('probarAviso sin presupuestos usa Varios con valores de ejemplo', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    const onAviso = vi.fn()
+    registrarOnAviso(onAviso)
+    useAlmacen.getState().probarAviso()
+    expect(useAvisos.getState().actual).toMatchObject({
+      titulo: 'Varios al 80 %',
+      cuerpo: 'Llevas $ 560.000 de $ 700.000 en noviembre',
+      categoriaId: 'varios',
+      icono: 'receipt',
+      mes: '2026-11',
+    })
+    expect(onAviso).not.toHaveBeenCalled() // interruptor apagado por defecto
+    expect(useAlmacen.getState().avisosDisparados).toEqual({})
+    expect(useAlmacen.getState().categorias.find((c) => c.id === 'varios')?.presupuesto).toBeNull()
+  })
+})
+
+describe('categorías en el store', () => {
+  const datos = {
+    nombre: 'Transporte',
+    icono: 'utensils',
+    color: 'azul' as const,
+    presupuesto: 200000,
+  }
+
+  it('agregarCategoria la guarda en fc_v2; un nombre repetido → false y toast', () => {
+    const s = new StorageFalso()
+    iniciarAlmacen(s, AHORA, opciones)
+    expect(useAlmacen.getState().agregarCategoria({ ...datos, avisos: [80, 100] })).toBe(true)
+    vi.advanceTimersByTime(150)
+    expect(leerV2(s)?.categorias.map((c) => c.nombre)).toContain('Transporte')
+    expect(useAlmacen.getState().agregarCategoria({ ...datos, avisos: [80, 100] })).toBe(false)
+    expect(useToasts.getState().actual).toMatchObject({ tipo: 'alerta' })
+  })
+
+  it('editarCategoria devuelve si se aplicó', () => {
+    iniciarConComida()
+    expect(
+      useAlmacen.getState().editarCategoria('comida', { ...datos, nombre: 'Mercado', avisos: [50] }),
+    ).toBe(true)
+    expect(useAlmacen.getState().categorias.find((c) => c.id === 'comida')?.nombre).toBe('Mercado')
+    expect(useAlmacen.getState().editarCategoria('no-existe', { ...datos, avisos: [] })).toBe(false)
+  })
+
+  it('eliminarCategoria devuelve el conteo y la categoría desaparece', () => {
+    iniciarConComida()
+    useAlmacen.getState().agregarMovimiento(gasto(1000, { categoriaId: 'comida' }))
+    useAlmacen.getState().agregarMovimiento(gasto(2000, { categoriaId: 'comida' }))
+    useAlmacen
+      .getState()
+      .agregarFijo({ nombre: 'Mercado', monto: 1000, categoriaId: 'comida', desde: MES })
+    expect(useAlmacen.getState().contarUsoCategoria('comida')).toEqual({ movimientos: 2, fijos: 1 })
+    expect(useAlmacen.getState().eliminarCategoria('comida')).toEqual({ movimientos: 2, fijos: 1 })
+    const e = useAlmacen.getState()
+    expect(e.categorias.some((c) => c.id === 'comida')).toBe(false)
+    expect(e.movimientos.every((m) => m.categoriaId === 'varios')).toBe(true)
+    expect(useAlmacen.getState().eliminarCategoria('varios')).toBeUndefined()
+    expect(useToasts.getState().actual).toMatchObject({ tipo: 'alerta' })
+  })
+
+  it('reordenarCategorias y fijarAvisosPorDefecto', () => {
+    iniciarConComida()
+    expect(useAlmacen.getState().reordenarCategorias(['casa', 'comida', 'varios'])).toBe(true)
+    expect(useAlmacen.getState().categorias.map((c) => c.id)).toEqual([
+      'casa',
+      'comida',
+      'varios',
+      'ahorro',
+      'deuda',
+    ])
+    expect(useAlmacen.getState().reordenarCategorias(['casa'])).toBe(false)
+    expect(useAlmacen.getState().fijarAvisosPorDefecto([100, 50])).toBe(true)
+    expect(useAlmacen.getState().config.avisosPorDefecto).toEqual([50, 100])
   })
 })
 

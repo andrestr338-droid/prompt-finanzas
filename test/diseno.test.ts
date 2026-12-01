@@ -19,7 +19,7 @@ const rutas = import.meta.glob<string>('/src/routes/**/*.tsx', {
 
 const archivos: Record<string, string> = { ...componentes, ...features, ...rutas }
 
-const PERMITE_VIDRIO = ['TarjetaVidrio.tsx', 'SelectorMes.tsx', 'BarraInferior.tsx']
+const PERMITE_VIDRIO = ['CabeceraMes.tsx', 'BarraInferior.tsx']
 
 // Quita comentarios de bloque y de línea conservando los saltos de línea,
 // para que el número de línea reportado sea el real.
@@ -40,6 +40,8 @@ function hallazgos(): string[] {
       if (/rgba?\(/.test(l)) out.push(`${donde} rgb()/rgba()`)
       if (/backdrop-filter|backdrop-blur/.test(l) && !PERMITE_VIDRIO.includes(nombre))
         out.push(`${donde} backdrop-filter fuera de las 3 superficies de vidrio`)
+      if (/\bvidrio\b/.test(l) && !PERMITE_VIDRIO.includes(nombre))
+        out.push(`${donde} clase vidrio fuera de CabeceraMes y BarraInferior`)
       if (/\p{Extended_Pictographic}/u.test(l)) out.push(`${donde} emoji`)
     })
   }
@@ -47,7 +49,7 @@ function hallazgos(): string[] {
 }
 
 describe('reglas de DESIGN.md en componentes', () => {
-  it('sin hex, rgb(), backdrop fuera de vidrio ni emojis', () => {
+  it('sin hex, rgb(), backdrop ni clase vidrio fuera de sus superficies, ni emojis', () => {
     expect(hallazgos()).toEqual([])
   })
 })

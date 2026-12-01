@@ -1,10 +1,11 @@
 import { memo } from 'react'
 import { Fila } from '../../components/ui'
-import { ETIQUETA_CATEGORIA } from '../../lib/categorias'
+import { categoriaPorId, nombreCategoria } from '../../lib/categorias'
 import { formatCOP } from '../../lib/dinero'
 import { mesDe, nombreMes } from '../../lib/fechas'
-import { ICONO_CATEGORIA, ICONO_INGRESO } from '../../lib/iconos'
+import { ICONO_INGRESO, iconoCategoria } from '../../lib/iconos'
 import type { Movimiento, Tarjeta } from '../../lib/tipos'
+import { useAlmacen } from '../../store/almacen'
 
 // '2026-11-03' → '3 nov'
 function diaYMes(fecha: string): string {
@@ -19,8 +20,14 @@ interface FilaMovimientoProps {
 
 function FilaMovimiento({ movimiento: m, tarjetas, to }: FilaMovimientoProps) {
   const esGasto = m.tipo === 'gasto'
-  const categoria = esGasto ? m.categoria : null
-  const etiqueta = categoria ? ETIQUETA_CATEGORIA[categoria] : 'Ingreso'
+  const categorias = useAlmacen((s) => s.categorias)
+  const etiqueta = esGasto ? nombreCategoria(categorias, m.categoriaId) : 'Ingreso'
+  const icono = esGasto
+    ? iconoCategoria(
+        (m.categoriaId === null ? undefined : categoriaPorId(categorias, m.categoriaId))?.icono ??
+          'receipt',
+      )
+    : ICONO_INGRESO
   const descripcion = m.descripcion.trim()
   const partes = [etiqueta]
   if (m.mes !== mesDe(m.fecha)) partes.push(`pagado el ${diaYMes(m.fecha)}`)
@@ -30,11 +37,12 @@ function FilaMovimiento({ movimiento: m, tarjetas, to }: FilaMovimientoProps) {
   }
   return (
     <Fila
-      icono={categoria ? ICONO_CATEGORIA[categoria] : ICONO_INGRESO}
+      icono={icono}
       titulo={descripcion || etiqueta}
       subtitulo={partes.join(' · ')}
       valor={esGasto ? formatCOP(-m.monto) : `+ ${formatCOP(m.monto)}`}
       to={to}
+      plana
     />
   )
 }

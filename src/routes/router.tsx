@@ -5,11 +5,13 @@ import Layout from './Layout'
 import Cargando from './Cargando'
 import HojaMovimiento from '../features/movimientos/HojaMovimiento'
 import HojaFijo from '../features/fijos/HojaFijo'
-import HojaPresupuesto from'../features/presupuestos/HojaPresupuesto'
+import HojaMes from '../components/ui/HojaMes'
 import HojaDeuda from '../features/deudas/HojaDeuda'
 import HojaMeta from '../features/metas/HojaMeta'
 import HojaAportar from '../features/metas/HojaAportar'
 import HojaTarjetas from '../features/ajustes/HojaTarjetas'
+import HojaCategoria from '../features/categorias/HojaCategoria'
+import RedirigirCategorias from './RedirigirCategorias'
 
 const Inicio = lazy(() => import('../features/inicio/Inicio'))
 const Gastos = lazy(() => import('../features/gastos/Gastos'))
@@ -19,6 +21,7 @@ const Metas = lazy(() => import('../features/metas/Metas'))
 const Reportes = lazy(() => import('../features/reportes/Reportes'))
 const Ajustes = lazy(() => import('../features/ajustes/Ajustes'))
 const Mas = lazy(() => import('../features/mas/Mas'))
+const Categorias = lazy(() => import('../features/categorias/Categorias'))
 
 const HOJA = { hoja: true }
 
@@ -30,12 +33,12 @@ function pagina(Pagina: ComponentType) {
   )
 }
 
-// Hojas que se abren sobre cualquier pestaña (/nuevo, /gastos/nuevo, /ajustes/presupuestos/varios…).
+// Hojas que se abren sobre cualquier pestaña (/nuevo, /gastos/nuevo, /ajustes/mes…).
 export function hojasComunes(): RouteObject[] {
   return [
     { path: 'nuevo', handle: HOJA, element: <HojaMovimiento modo="nuevo" /> },
     { path: 'movimientos/:id', handle: HOJA, element: <HojaMovimiento modo="editar" /> },
-    { path: 'presupuestos/:categoria', handle: HOJA, element: <HojaPresupuesto /> },
+    { path: 'mes', handle: HOJA, element: <HojaMes /> },
   ]
 }
 
@@ -77,9 +80,31 @@ export const router = createBrowserRouter([
       {
         path: 'ajustes',
         element: pagina(Ajustes),
-        children: [...hojasComunes(), { path: 'tarjetas', handle: HOJA, element: <HojaTarjetas /> }],
+        children: [
+          ...hojasComunes(),
+          { path: 'tarjetas', handle: HOJA, element: <HojaTarjetas /> },
+          { path: 'categorias', element: <RedirigirCategorias /> },
+        ],
+      },
+      {
+        path: 'categorias',
+        element: pagina(Categorias),
+        children: [
+          ...hojasComunes(),
+          { path: 'nueva', handle: HOJA, element: <HojaCategoria modo="nueva" /> },
+          { path: ':id', handle: HOJA, element: <HojaCategoria modo="editar" /> },
+        ],
       },
       { path: 'mas', element: pagina(Mas), children: hojasComunes() },
+      // Solo en desarrollo: banco visual de la gráfica de presupuestos.
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: '_grafica',
+              element: pagina(lazy(() => import('../features/presupuestos/MuestraGrafica'))),
+            },
+          ]
+        : []),
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

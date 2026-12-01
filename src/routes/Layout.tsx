@@ -1,12 +1,13 @@
 import { useEffect } from 'react'
 import { Outlet } from 'react-router'
-import { FondoAurora, Toast } from '../components/ui'
+import { AvisoFlotante, FondoAurora, Toast } from '../components/ui'
 import BarraInferior from '../components/BarraInferior'
 import Onboarding from '../features/onboarding/Onboarding'
 import { useAlmacen } from '../store/almacen'
 import { useToasts } from '../store/toasts'
 import { consumirAvisos } from './arranque'
 import Cargando from './Cargando'
+import AplicarTema from './AplicarTema'
 
 export default function Layout() {
   const cargado = useAlmacen((s) => s.cargado)
@@ -22,6 +23,7 @@ export default function Layout() {
   if (!onboardingCompleto) {
     return (
       <>
+        <AplicarTema />
         <Onboarding />
         <Toast />
       </>
@@ -30,10 +32,12 @@ export default function Layout() {
 
   return (
     <>
+      <AplicarTema />
       <FondoAurora />
       <Outlet />
       <BarraInferior />
       <Toast />
+      <AvisoFlotante />
     </>
   )
 }

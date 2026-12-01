@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { categoriasIniciales } from './categorias'
 import {
   agruparPorFecha,
   cuotasDeudaDelMes,
@@ -6,7 +7,10 @@ import {
   fijoAplicaEn,
   fijosAtrasados,
   fijosDelMes,
+  datosGrafica,
+  estadoCategoria,
   gastadoPorCategoria,
+  resumenSobrePresupuesto,
   itemsTarjetaDelMes,
   montoActualMeta,
   movimientosDelMes,
@@ -14,7 +18,7 @@ import {
   saldoDeuda,
   totalesMes,
 } from './selectores'
-import type { Deuda, Fijo, Meta, Movimiento, Tarjeta } from './tipos'
+import type { Categoria, Deuda, Fijo, Meta, Movimiento, Tarjeta } from './tipos'
 
 let n = 0
 function mov(p: Partial<Movimiento> = {}): Movimiento {
@@ -23,7 +27,7 @@ function mov(p: Partial<Movimiento> = {}): Movimiento {
     id: `m${n}`,
     tipo: 'gasto',
     monto: 1000,
-    categoria: 'varios',
+    categoriaId: 'varios',
     descripcion: '',
     fecha: '2026-11-10',
     mes: '2026-11',
@@ -47,7 +51,7 @@ function fijo(p: Partial<Fijo> = {}): Fijo {
     id: 'f1',
     nombre: 'Arriendo',
     monto: 1000000,
-    categoria: 'casa',
+    categoriaId: 'casa',
     origen: 'manual',
     deudaId: null,
     desde: '2026-10',
@@ -70,7 +74,10 @@ describe('movimientosDelMes / totalesMes', () => {
   })
 
   it('suma ingresos y gastos y calcula saldo', () => {
-    const movs = [mov({ tipo: 'ingreso', categoria: null, monto: 3000000 }), mov({ monto: 200000 })]
+    const movs = [
+      mov({ tipo: 'ingreso', categoriaId: null, monto: 3000000 }),
+      mov({ monto: 200000 }),
+    ]
     expect(totalesMes(movs, '2026-11')).toEqual({
       ingresos: 3000000,
       gastos: 200000,
@@ -81,7 +88,7 @@ describe('movimientosDelMes / totalesMes', () => {
   it('esItemTarjeta', () => {
     expect(esItemTarjeta(mov({ metodoPago: 'tc' }))).toBe(true)
     expect(esItemTarjeta(mov())).toBe(false)
-    expect(esItemTarjeta(mov({ tipo: 'ingreso', categoria: null, metodoPago: 'tc' }))).toBe(false)
+    expect(esItemTarjeta(mov({ tipo: 'ingreso', categoriaId: null, metodoPago: 'tc' }))).toBe(false)
   })
 
   it('excluye gastos tc (pendientes o pagados) pero incluye el pago de tarjeta', () => {
@@ -90,14 +97,14 @@ describe('movimientosDelMes / totalesMes', () => {
       mov({ metodoPago: 'tc', tarjetaId: 't1', monto: 90000, pagadoCon: 'p1' }),
       mov({
         id: 'p1',
-        categoria: 'deuda',
+        categoriaId: 'deuda',
         monto: 118000,
         tarjetaId: 't1',
         liquidaTarjeta: '2026-11',
       }),
     ]
     expect(totalesMes(movs, '2026-11').gastos).toBe(118000)
-    expect(gastadoPorCategoria(movs, '2026-11')).toEqual({
+    expect(gastadoPorCategoria(movs, '2026-11', categoriasIniciales())).toEqual({
       varios: 118000,
       casa: 0,
       ahorro: 0,
@@ -105,9 +112,9 @@ describe('movimientosDelMes / totalesMes', () => {
     })
   })
 
-  it('gastadoPorCategoria devuelve las cuatro claves en 0 y solo cuenta gastos', () => {
-    const movs = [mov({ tipo: 'ingreso', categoria: null, monto: 9000 })]
-    expect(gastadoPorCategoria(movs, '2026-11')).toEqual({
+  it('gastadoPorCategoria devuelve una clave por categoría en 0 y solo cuenta gastos', () => {
+    const movs = [mov({ tipo: 'ingreso', categoriaId: null, monto: 9000 })]
+    expect(gastadoPorCategoria(movs, '2026-11', categoriasIniciales())).toEqual({
       varios: 0,
       casa: 0,
       ahorro: 0,
@@ -122,7 +129,7 @@ describe('itemsTarjetaDelMes', () => {
     const pagado = mov({ metodoPago: 'tc', tarjetaId: 't1', monto: 90000, pagadoCon: 'p1' })
     const pago = mov({
       id: 'p1',
-      categoria: 'deuda',
+      categoriaId: 'deuda',
       monto: 90000,
       tarjetaId: 't1',
       liquidaTarjeta: '2026-11',
@@ -291,5 +298,164 @@ describe('agruparPorFecha', () => {
     const r = agruparPorFecha([a, c, b])
     expect(r.map((g) => g.fecha)).toEqual(['2026-11-12', '2026-11-10'])
     expect(r[1]!.movimientos).toEqual([b, a])
+  })
+})
+
+describe('gastadoPorCategoria con categorías', () => {
+  it('ignora ids desconocidos y no muta la entrada', () => {
+    const movs = [
+      mov({ categoriaId: 'zzz', monto: 5000 }),
+      mov({ categoriaId: 'casa', monto: 7000 }),
+    ]
+    const copia = JSON.stringify(movs)
+    expect(gastadoPorCategoria(movs, '2026-11', categoriasIniciales())).toEqual({
+      varios: 0,
+      casa: 7000,
+      ahorro: 0,
+      deuda: 0,
+    })
+    expect(JSON.stringify(movs)).toBe(copia)
+  })
+})
+
+function cat(
+  id: string,
+  orden: number,
+  presupuesto: number | null,
+  p: Partial<Categoria> = {},
+): Categoria {
+  return {
+    id,
+    nombre: id,
+    icono: 'receipt',
+    color: 'gris',
+    presupuesto,
+    avisos: [80, 100],
+    sistema: null,
+    orden,
+    ...p,
+  }
+}
+
+describe('estadoCategoria', () => {
+  const c = cat('comida', 0, 700000)
+  it('excedida', () =>
+    expect(estadoCategoria(c, 812000)).toEqual({
+      pct: 116,
+      alerta: true,
+      excedido: true,
+      sobre: 112000,
+    }))
+  it('en alerta sin exceder', () =>
+    expect(estadoCategoria(c, 560000)).toEqual({
+      pct: 80,
+      alerta: true,
+      excedido: false,
+      sobre: 0,
+    }))
+  it('sin presupuesto: ceros', () =>
+    expect(estadoCategoria(cat('x', 0, null), 5000)).toEqual({
+      pct: 0,
+      alerta: false,
+      excedido: false,
+      sobre: 0,
+    }))
+})
+
+describe('resumenSobrePresupuesto', () => {
+  it('suma lo excedido y lista las categorías en orden', () => {
+    const cs = [cat('b', 1, 100000), cat('a', 0, 200000), cat('c', 2, 500000), cat('d', 3, null)]
+    const r = resumenSobrePresupuesto(cs, { a: 250000, b: 130000, c: 100000, d: 999 })
+    expect(r.total).toBe(80000)
+    expect(r.excedidas.map((x) => x.id)).toEqual(['a', 'b'])
+  })
+})
+
+describe('datosGrafica', () => {
+  const pres = [cat('a', 0, 700000), cat('b', 1, 2000000), cat('c', 2, 200000), cat('d', 3, 300000)]
+  const gast = { a: 812000, b: 1160000, c: 184000, d: 105000 }
+
+  it('escala tarros y agua con mínimo 0.4', () => {
+    const cols = datosGrafica(pres, gast, { incluirSinPresupuesto: false })
+    expect(cols.map((c) => c.alturaTarro)).toEqual([0.4, 1, 0.4, 0.4])
+    expect(cols.map((c) => c.alturaAgua)).toEqual([1, 0.58, 0.92, 0.35])
+    expect(cols.every((c) => c.tocable)).toBe(true)
+    expect(cols[0]).toMatchObject({ pct: 116, alerta: true, excedido: true, presupuesto: 700000 })
+  })
+
+  it('6 sin presupuesto con 4 presupuestadas: 8 columnas y la última es Otras', () => {
+    const sin = ['e', 'f', 'g', 'h', 'i', 'j'].map((id, i) => cat(id, 4 + i, null))
+    const g = { ...gast, e: 60000, f: 50000, g: 40000, h: 30000, i: 20000, j: 10000 }
+    const cols = datosGrafica([...pres, ...sin], g, { incluirSinPresupuesto: true })
+    expect(cols).toHaveLength(8)
+    const otras = cols[7]
+    expect(otras).toMatchObject({
+      categoria: null,
+      etiqueta: 'Otras',
+      icono: 'receipt',
+      tocable: false,
+      alturaAgua: 1,
+      pct: 0,
+      presupuesto: null,
+    })
+    expect(otras?.gastado).toBe(30000 + 20000 + 10000)
+    expect(cols.slice(4).map((c) => c.categoria?.id)).toEqual(['e', 'f', 'g', undefined])
+    expect(cols[4]).toMatchObject({ alturaAgua: 1, tocable: true, pct: 0 })
+  })
+
+  it('7 presupuestadas: 7 columnas, ninguna agrupada (y nunca se colapsan)', () => {
+    const siete = Array.from({ length: 7 }, (_, i) => cat(`p${i}`, i, 100000))
+    const sin = cat('x', 9, null)
+    const cols = datosGrafica([...siete, sin], { x: 5000 }, { incluirSinPresupuesto: true })
+    expect(cols).toHaveLength(8)
+    expect(cols.some((c) => c.etiqueta === 'Otras')).toBe(false)
+    expect(datosGrafica(siete, {}, { incluirSinPresupuesto: false })).toHaveLength(7)
+    const nueve = Array.from({ length: 9 }, (_, i) => cat(`q${i}`, i, 100000))
+    expect(datosGrafica(nueve, {}, { incluirSinPresupuesto: true })).toHaveLength(9)
+  })
+
+  it('omite sin presupuesto cuando no se piden o no tienen gasto, y no muta', () => {
+    const cs = [cat('a', 0, 100000), cat('x', 1, null), cat('y', 2, null)]
+    const copia = JSON.stringify(cs)
+    expect(datosGrafica(cs, { a: 1, x: 9, y: 0 }, { incluirSinPresupuesto: false })).toHaveLength(1)
+    const cols = datosGrafica(cs, { a: 1, x: 9, y: 0 }, { incluirSinPresupuesto: true })
+    expect(cols.map((c) => c.categoria?.id)).toEqual(['a', 'x'])
+    expect(cols[1]?.alturaTarro).toBe(0.25)
+    expect(JSON.stringify(cs)).toBe(copia)
+  })
+})
+
+describe('datosGrafica con presupuestadas que llenan el tope', () => {
+  const ocho = Array.from({ length: 8 }, (_, i) => cat(`p${i}`, i, 100000))
+  it('8 presupuestadas + 2 sin presupuesto: 9 columnas, Otras suma todo', () => {
+    const cs = [...ocho, cat('x', 8, null), cat('y', 9, null)]
+    const cols = datosGrafica(
+      cs,
+      { x: 50000, y: 30000 },
+      { incluirSinPresupuesto: true, maxColumnas: 8 },
+    )
+    expect(cols).toHaveLength(9)
+    expect(cols[8]?.alturaTarro).toBe(0.8)
+    expect(cols[8]).toMatchObject({
+      categoria: null,
+      etiqueta: 'Otras',
+      gastado: 80000,
+      tocable: false,
+      alturaAgua: 1,
+    })
+  })
+  it('8 presupuestadas sin gasto sin presupuesto: 8 columnas', () => {
+    const cols = datosGrafica(ocho, {}, { incluirSinPresupuesto: true, maxColumnas: 8 })
+    expect(cols).toHaveLength(8)
+  })
+})
+
+describe('datosGrafica: altura de Otras', () => {
+  it('10 sin presupuesto de 100 cada una: Otras recortada a 1 con 300', () => {
+    const cs = Array.from({ length: 10 }, (_, i) => cat(`u${i}`, i, null))
+    const g = Object.fromEntries(cs.map((c) => [c.id, 100]))
+    const cols = datosGrafica(cs, g, { incluirSinPresupuesto: true, maxColumnas: 8 })
+    expect(cols).toHaveLength(8)
+    expect(cols[7]).toMatchObject({ etiqueta: 'Otras', gastado: 300, alturaTarro: 1 })
   })
 })

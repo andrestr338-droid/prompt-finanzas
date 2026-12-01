@@ -1,38 +1,53 @@
 import { useCallback, useMemo } from 'react'
 import { Outlet, useNavigate, useSearchParams } from 'react-router'
-import { Receipt } from '../../lib/iconos'
-import { Chip, EstadoVacio, Pantalla, SelectorMes } from '../../components/ui'
-import { etiquetaDia, hoy, nombreMes } from '../../lib/fechas'
-import { agruparPorFecha, esItemTarjeta, movimientosDelMes } from '../../lib/selectores'
+import { BotonRedondo, CabeceraMes, ChipFecha, EstadoVacio, Pantalla } from '../../components/ui'
+import { nombreMes, type Mes } from '../../lib/fechas'
+import { CreditCard, Receipt } from '../../lib/iconos'
+import {
+  agruparPorFecha,
+  datosGrafica,
+  gastadoPorCategoria,
+  movimientosDelMes,
+  totalesMes,
+} from '../../lib/selectores'
+import { categoriaPorId } from '../../lib/categorias'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
+import GraficaPresupuestos from '../presupuestos/GraficaPresupuestos'
+import BloqueTotal from './BloqueTotal'
 import FilaMovimiento from './FilaMovimiento'
-import { conFiltro, parsearFiltro, type Filtro } from './filtro'
-import PanelPresupuestos from './PanelPresupuestos'
+import FiltrosCategoria from './FiltrosCategoria'
+import type { Movimiento } from '../../lib/tipos'
+import { conFiltros, filtrarMovimientos, parsearFiltros, type FiltroGastos } from './filtro'
 import PanelTarjetas from './PanelTarjetas'
 
-const FILTROS: { valor: Filtro; etiqueta: string }[] = [
-  { valor: 'todo', etiqueta: 'Todo' },
-  { valor: 'gastos', etiqueta: 'Gastos' },
-  { valor: 'ingresos', etiqueta: 'Ingresos' },
-  { valor: 'tarjetas', etiqueta: 'Tarjetas' },
-]
+// Movimientos visibles del mes, filtrados (ver filtrarMovimientos) y agrupados por fecha.
+function gruposDelMes(movimientos: Movimiento[], mes: Mes, f: FiltroGastos) {
+  return agruparPorFecha(filtrarMovimientos(movimientosDelMes(movimientos, mes), f))
+}
 
 export default function Gastos() {
-  const { mes, mesActual, irA, conMes } = useMes()
+  const { mes, conMes } = useMes()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const filtro = parsearFiltro(params.get('filtro'))
   const movimientos = useAlmacen((s) => s.movimientos)
   const tarjetas = useAlmacen((s) => s.tarjetas)
+  const categorias = useAlmacen((s) => s.categorias)
+
+  const crudo = parsearFiltros(params)
+  // Una categoría desconocida en la URL se trata como ausente.
+  const cat = crudo.cat !== null && categoriaPorId(categorias, crudo.cat) ? crudo.cat : null
+  const filtro = crudo.cat !== null && cat === null ? 'todo' : crudo.filtro
 
   const elegir = useCallback(
-    (f: Filtro) => {
+    (f: FiltroGastos) => {
       setParams(
         (previos) => {
           const nuevos = new URLSearchParams(previos)
-          if (f === 'todo') nuevos.delete('filtro')
-          else nuevos.set('filtro', f)
+          nuevos.delete('filtro')
+          nuevos.delete('cat')
+          if (f.cat !== null) nuevos.set('cat', f.cat)
+          else if (f.filtro !== 'todo') nuevos.set('filtro', f.filtro)
           return nuevos
         },
         { replace: true },
@@ -41,66 +56,96 @@ export default function Gastos() {
     [setParams],
   )
 
-  const grupos = useMemo(() => {
-    const visibles = movimientosDelMes(movimientos, mes).filter(
-      (m) =>
-        !esItemTarjeta(m) &&
-        (filtro === 'todo' || (filtro === 'gastos' ? m.tipo === 'gasto' : m.tipo === 'ingreso')),
-    )
-    return agruparPorFecha(visibles)
-  }, [movimientos, mes, filtro])
+  const gastado = useMemo(
+    () => gastadoPorCategoria(movimientos, mes, categorias),
+    [movimientos, mes, categorias],
+  )
+  const columnas = useMemo(
+    () => datosGrafica(categorias, gastado, { incluirSinPresupuesto: true }),
+    [categorias, gastado],
+  )
+  const totales = totalesMes(movimientos, mes)
+
+  const grupos = useMemo(
+    () => gruposDelMes(movimientos, mes, { filtro, cat }),
+    [movimientos, mes, cat, filtro],
+  )
 
   const nombreDelMes = nombreMes(mes, { conAño: false }).toLowerCase()
-  const hoyFecha = hoy()
+  const esTarjetas = filtro === 'tarjetas'
+  const esIngresos = filtro === 'ingresos'
+  const nuevo = (tipo: 'gasto' | 'ingreso') =>
+    conFiltros(conMes(`/gastos/nuevo?tipo=${tipo}`), { filtro, cat })
 
   return (
     <>
-      <Pantalla cabecera={<SelectorMes mes={mes} mesActual={mesActual} onCambiar={irA} />}>
-        <div className="-mx-5 mb-4 flex gap-2 overflow-x-auto px-5">
-          {FILTROS.map((f) => (
-            <Chip key={f.valor} seleccionado={filtro === f.valor} onClick={() => elegir(f.valor)}>
-              {f.etiqueta}
-            </Chip>
-          ))}
-        </div>
+      <Pantalla
+        cabecera={
+          <CabeceraMes
+            acciones={
+              <BotonRedondo
+                icono={CreditCard}
+                etiqueta="Tarjetas"
+                to={conFiltros(conMes('/gastos'), { filtro: 'tarjetas', cat: null })}
+              />
+            }
+          />
+        }
+      >
+        {esTarjetas ? null : (
+          <BloqueTotal
+            etiqueta={`${esIngresos ? 'Ingresos' : 'Gastado'} en ${nombreDelMes}`}
+            valor={esIngresos ? totales.ingresos : totales.gastos}
+          />
+        )}
 
-        {filtro === 'tarjetas' ? (
+        {esTarjetas || esIngresos ? null : (
+          <GraficaPresupuestos
+            compacta
+            columnas={columnas}
+            onTocar={(id) => elegir({ filtro: 'gastos', cat: id })}
+            className="mt-4"
+          />
+        )}
+
+        {esTarjetas ? (
           <PanelTarjetas mes={mes} />
         ) : (
           <>
-            <PanelPresupuestos mes={mes} plegable />
+            <FiltrosCategoria
+              categorias={categorias}
+              gastado={gastado}
+              filtro={filtro}
+              cat={cat}
+              onElegir={elegir}
+            />
             {grupos.length === 0 ? (
               <EstadoVacio
                 icono={Receipt}
                 titulo={`Sin movimientos en ${nombreDelMes}`}
                 texto="Cuando registres gastos o ingresos, aparecen aquí."
                 accion={
-                  filtro === 'ingresos'
+                  esIngresos
                     ? {
                         etiqueta: 'Agregar ingreso',
-                        onClick: () =>
-                          void navigate(conFiltro(conMes('/gastos/nuevo?tipo=ingreso'), filtro)),
+                        onClick: () => void navigate(nuevo('ingreso')),
                       }
-                    : {
-                        etiqueta: 'Agregar gasto',
-                        onClick: () =>
-                          void navigate(conFiltro(conMes('/gastos/nuevo?tipo=gasto'), filtro)),
-                      }
+                    : { etiqueta: 'Agregar gasto', onClick: () => void navigate(nuevo('gasto')) }
                 }
               />
             ) : (
               grupos.map((g) => (
                 <section key={g.fecha} className="mb-4">
-                  <h2 className="mb-2 text-sm font-medium text-text-2">
-                    {etiquetaDia(g.fecha, hoyFecha)}
-                  </h2>
-                  <div className="flex flex-col gap-2">
+                  <div className="mb-1">
+                    <ChipFecha fecha={g.fecha} />
+                  </div>
+                  <div className="flex flex-col divide-y divide-line">
                     {g.movimientos.map((m) => (
                       <FilaMovimiento
                         key={m.id}
                         movimiento={m}
                         tarjetas={tarjetas}
-                        to={conFiltro(conMes(`/gastos/movimientos/${m.id}`), filtro)}
+                        to={conFiltros(conMes(`/gastos/movimientos/${m.id}`), { filtro, cat })}
                       />
                     ))}
                   </div>

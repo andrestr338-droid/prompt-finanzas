@@ -2,18 +2,18 @@
 // aDatos valida con las mismas reglas que lib/acciones.ts para deshabilitar Guardar.
 import { useCallback, useState } from 'react'
 import type { DatosMovimiento } from '../../lib/acciones'
-import { esCategoriaGasto } from '../../lib/categorias'
+import { CATEGORIA_VARIOS, categoriaPorId } from '../../lib/categorias'
 import { esMontoValido } from '../../lib/dinero'
 import { esFechaValida, esMesValido, mesDe, sumarMeses } from '../../lib/fechas'
 import type { Fecha, Mes } from '../../lib/fechas'
-import type { CategoriaElegible, MetodoPago, Movimiento, Tarjeta } from '../../lib/tipos'
+import type { Categoria, MetodoPago, Movimiento, Tarjeta } from '../../lib/tipos'
 
 export type TipoMovimiento = 'gasto' | 'ingreso'
 
 export type Form = {
   tipo: TipoMovimiento
   monto: number
-  categoria: CategoriaElegible
+  categoriaId: string
   descripcion: string
   fecha: Fecha
   mes: Mes
@@ -30,7 +30,7 @@ export function formInicial(tipo: TipoMovimiento, hoyFecha: Fecha, mesSelecciona
   return {
     tipo,
     monto: 0,
-    categoria: 'varios',
+    categoriaId: CATEGORIA_VARIOS,
     descripcion: '',
     fecha: hoyFecha,
     mes: mesSeleccionado,
@@ -46,7 +46,7 @@ export function formDesdeMovimiento(m: Movimiento): Form {
   return {
     tipo: m.tipo,
     monto: m.monto,
-    categoria: m.categoria ?? 'varios',
+    categoriaId: m.categoriaId ?? CATEGORIA_VARIOS,
     descripcion: m.descripcion,
     fecha: m.fecha,
     mes: m.mes,
@@ -69,7 +69,11 @@ export function alCambiarFecha(f: Form, fecha: Fecha): Form {
   return { ...f, fecha, mes: f.mesManual ? f.mes : mesDe(fecha) }
 }
 
-export function aDatos(f: Form, tarjetas: Tarjeta[]): DatosMovimiento | { error: string } {
+export function aDatos(
+  f: Form,
+  tarjetas: Tarjeta[],
+  categorias: Categoria[],
+): DatosMovimiento | { error: string } {
   if (!esMontoValido(f.monto)) return { error: 'Escribe un monto mayor que 0' }
   if (!esFechaValida(f.fecha)) return { error: 'La fecha no es válida' }
   if (!esMesValido(f.mes)) return { error: 'El mes no es válido' }
@@ -78,21 +82,22 @@ export function aDatos(f: Form, tarjetas: Tarjeta[]): DatosMovimiento | { error:
     return {
       ...comun,
       tipo: 'ingreso',
-      categoria: null,
+      categoriaId: null,
       metodoPago: 'efectivo',
       tarjetaId: null,
       tipoIngreso: f.tipoIngreso,
       fuente: f.fuente.trim() === '' ? null : f.fuente.trim(),
     }
   }
-  if (!esCategoriaGasto(f.categoria)) return { error: 'Elige una categoría válida' }
+  if (categoriaPorId(categorias, f.categoriaId) === undefined)
+    return { error: 'Elige una categoría válida' }
   if (f.metodoPago === 'tc' && !tarjetas.some((t) => t.id === f.tarjetaId)) {
     return { error: 'Elige una tarjeta registrada' }
   }
   return {
     ...comun,
     tipo: 'gasto',
-    categoria: f.categoria,
+    categoriaId: f.categoriaId,
     metodoPago: f.metodoPago,
     tarjetaId: f.metodoPago === 'tc' ? f.tarjetaId : null,
     tipoIngreso: null,

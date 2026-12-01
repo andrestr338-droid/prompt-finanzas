@@ -6,6 +6,7 @@ interface CampoMontoProps {
   autoFocus?: boolean
   grande?: boolean
   etiqueta?: string
+  etiquetaOculta?: boolean // la etiqueta queda solo para lectores de pantalla
   disabled?: boolean
   onBlur?: () => void
 }
@@ -16,13 +17,14 @@ export default function CampoMonto({
   autoFocus,
   grande,
   etiqueta = 'Monto',
+  etiquetaOculta = false,
   disabled,
   onBlur,
 }: CampoMontoProps) {
   const texto = valor > 0 ? formatCOPInput(String(valor)) : ''
   return (
     <label className="block">
-      <span className="mb-1 block text-sm text-text-2">{etiqueta}</span>
+      <span className={etiquetaOculta ? 'sr-only' : 'mb-1 block text-sm text-text-2'}>{etiqueta}</span>
       <span className="flex min-h-[52px] items-center gap-2 rounded-md2 bg-card-2 px-4">
         <span
           className={`tabular text-text-2 ${grande ? 'text-[32px] font-semibold' : 'text-base font-medium'}`}

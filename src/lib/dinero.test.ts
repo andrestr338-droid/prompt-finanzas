@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { esMontoValido, formatCOP, formatCOPCorto, formatCOPInput, parseCOP } from './dinero'
+import { esMontoValido, formatCOP, sinSigno, formatCOPCorto, formatCOPInput, formatCorto, parseCOP } from './dinero'
 
 describe('dinero', () => {
   it('formatea miles con punto y espacio tras el signo', () =>
@@ -30,5 +30,28 @@ describe('dinero', () => {
     expect(formatCOPCorto(1_500)).toBe('$ 1.500')
     expect(formatCOPCorto(-2_500_000)).toBe('−$ 2,5 M')
     expect(formatCOPCorto(NaN)).toBe('$ 0')
+  })
+  it('formatCorto abrevia sin signo de moneda', () => {
+    expect(formatCorto(812_000)).toBe('812k')
+    expect(formatCorto(1_160_000)).toBe('1,16M')
+    expect(formatCorto(1_000_000)).toBe('1M')
+    expect(formatCorto(950)).toBe('950')
+    expect(formatCorto(0)).toBe('0')
+  })
+  it('formatCorto en los bordes', () => {
+    expect(formatCorto(999)).toBe('999')
+    expect(formatCorto(1000)).toBe('1k')
+    expect(formatCorto(999_999)).toBe('1M') // 1000k se redondea a millones
+    expect(formatCorto(1_004_999)).toBe('1M')
+    expect(formatCorto(1_005_000)).toBe('1,01M')
+    expect(formatCorto(-1500)).toBe('−2k')
+    expect(formatCorto(-950)).toBe('−950')
+    expect(formatCorto(Number.NaN)).toBe('0')
+    expect(formatCorto(Number.POSITIVE_INFINITY)).toBe('0')
+  })
+  it('sinSigno quita el símbolo y el signo', () => {
+    expect(sinSigno(1284500)).toBe('1.284.500')
+    expect(sinSigno(-5000)).toBe('5.000')
+    expect(sinSigno(0)).toBe('0')
   })
 })

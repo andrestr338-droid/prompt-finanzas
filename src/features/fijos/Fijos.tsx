@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { Link, Outlet, useNavigate } from 'react-router'
-import { BarraProgreso, EstadoVacio, Pantalla, SelectorMes, Tarjeta } from '../../components/ui'
+import { Outlet, useNavigate } from 'react-router'
+import { BotonRedondo, BarraProgreso, EstadoVacio, Pantalla, CabeceraMes, Tarjeta } from '../../components/ui'
 import { formatCOP } from '../../lib/dinero'
 import { ICONO_PESTANA, Plus } from '../../lib/iconos'
 import { fijosDelMes } from '../../lib/selectores'
@@ -11,7 +11,7 @@ import FilaFijo from './FilaFijo'
 const micro = 'text-xs font-medium uppercase tracking-wide text-text-3'
 
 export default function Fijos() {
-  const { mes, mesActual, irA, conMes } = useMes()
+  const { mes, conMes } = useMes()
   const navigate = useNavigate()
   const fijos = useAlmacen((s) => s.fijos)
   const deudas = useAlmacen((s) => s.deudas)
@@ -27,15 +27,9 @@ export default function Fijos() {
   return (
     <>
       <Pantalla
-        cabecera={<SelectorMes mes={mes} mesActual={mesActual} onCambiar={irA} />}
+        cabecera={<CabeceraMes />}
         accion={
-          <Link
-            to={hrefNuevo}
-            aria-label="Agregar fijo"
-            className="vidrio flex h-11 w-11 items-center justify-center rounded-pill text-text transition duration-150 active:scale-[0.97]"
-          >
-            <Plus size={20} strokeWidth={1.75} />
-          </Link>
+          <BotonRedondo icono={Plus} etiqueta="Agregar fijo" to={hrefNuevo} />
         }
       >
         {total === 0 ? (

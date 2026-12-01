@@ -4,6 +4,7 @@ import { ChevronRight, type LucideIcon } from '../../lib/iconos'
 
 interface FilaProps {
   icono?: LucideIcon
+  inicio?: ReactNode // en lugar de `icono`, un elemento propio (p. ej. el círculo de una categoría)
   titulo: string
   subtitulo?: string
   valor?: ReactNode
@@ -11,11 +12,13 @@ interface FilaProps {
   onClick?: () => void
   chevron?: boolean
   peligro?: boolean
+  plana?: boolean // sin fondo, radio ni relleno lateral (filas dentro de una lista)
   className?: string
 }
 
 export default function Fila({
   icono: Icono,
+  inicio,
   titulo,
   subtitulo,
   valor,
@@ -23,15 +26,19 @@ export default function Fila({
   onClick,
   chevron,
   peligro,
+  plana = false,
   className = '',
 }: FilaProps) {
   const tocable = Boolean(to || onClick)
-  const clases = `flex min-h-[56px] w-full items-center gap-3 rounded-md2 bg-card px-4 py-2 text-left ${
+  const clases = `flex min-h-[56px] w-full items-center gap-3 py-2 text-left ${
+    plana ? '' : 'rounded-md2 bg-card px-4'
+  } ${
     tocable ? 'transition duration-150 active:scale-[0.97]' : ''
   } ${className}`
 
   const contenido = (
     <>
+      {inicio ?? null}
       {Icono ? (
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-card-2 text-text">
           <Icono size={20} strokeWidth={1.75} />

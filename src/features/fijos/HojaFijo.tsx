@@ -11,10 +11,10 @@ import {
   Fila,
   Hoja,
 } from '../../components/ui'
-import { CATEGORIAS_ELEGIBLES, ETIQUETA_CATEGORIA } from '../../lib/categorias'
+import { CATEGORIA_VARIOS, categoriasElegibles } from '../../lib/categorias'
 import { compararMes, nombreMes, sumarMeses, ultimosMeses, type Mes } from '../../lib/fechas'
-import { ICONO_CATEGORIA, ChevronDown } from '../../lib/iconos'
-import type { CategoriaGasto, Fijo } from '../../lib/tipos'
+import { iconoCategoria, ChevronDown } from '../../lib/iconos'
+import type { Fijo } from '../../lib/tipos'
 import { useCerrarHoja } from '../../routes/useCerrarHoja'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
@@ -83,7 +83,8 @@ function FormularioFijo({
   const { conMes } = useMes()
   const [nombre, setNombre] = useState(fijo?.nombre ?? '')
   const [monto, setMonto] = useState(fijo?.monto ?? 0)
-  const [categoria, setCategoria] = useState<CategoriaGasto>(fijo?.categoria ?? 'varios')
+  const [categoriaId, setCategoriaId] = useState<string>(fijo?.categoriaId ?? CATEGORIA_VARIOS)
+  const categorias = useAlmacen((s) => s.categorias)
   const [desde, setDesde] = useState<Mes>(fijo?.desde ?? mes)
   const [hasta, setHasta] = useState<string>(fijo?.hasta ?? '')
   const [confirmando, setConfirmando] = useState(false)
@@ -109,7 +110,7 @@ function FormularioFijo({
     if (!valido) return
     const antes = useAlmacen.getState().fijos
     if (modo === 'nuevo') {
-      useAlmacen.getState().agregarFijo({ nombre: nombre.trim(), monto, categoria, desde })
+      useAlmacen.getState().agregarFijo({ nombre: nombre.trim(), monto, categoriaId, desde })
     } else if (fijo) {
       const hastaFinal = hasta === '' ? null : hasta
       useAlmacen
@@ -118,7 +119,7 @@ function FormularioFijo({
           fijo.id,
           deDeuda
             ? { desde, hasta: hastaFinal }
-            : { nombre: nombre.trim(), monto, categoria, desde, hasta: hastaFinal },
+            : { nombre: nombre.trim(), monto, categoriaId, desde, hasta: hastaFinal },
         )
     }
     if (useAlmacen.getState().fijos === antes) return // falló: el toast ya avisó
@@ -157,16 +158,16 @@ function FormularioFijo({
       <div>
         <span className="mb-1 block text-sm text-text-2">Categoría</span>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Categoría">
-          {CATEGORIAS_ELEGIBLES.map((c) => (
+          {categoriasElegibles(categorias).map((c) => (
             <Chip
-              key={c}
-              seleccionado={categoria === c}
-              icono={ICONO_CATEGORIA[c]}
+              key={c.id}
+              seleccionado={categoriaId === c.id}
+              icono={iconoCategoria(c.icono)}
               onClick={() => {
-                if (!deDeuda) setCategoria(c)
+                if (!deDeuda) setCategoriaId(c.id)
               }}
             >
-              {ETIQUETA_CATEGORIA[c]}
+              {c.nombre}
             </Chip>
           ))}
         </div>

@@ -2,7 +2,7 @@
 // Todo lo mensual filtra por `movimiento.mes`, nunca por `fecha`.
 import { compararMes, sumarMeses } from './fechas'
 import type { Fecha, Mes } from './fechas'
-import type { CategoriaGasto, Deuda, Fijo, Meta, Movimiento, Pago, Tarjeta } from './tipos'
+import type { Categoria, Deuda, Fijo, Meta, Movimiento, Pago, Tarjeta } from './tipos'
 
 export function movimientosDelMes(movs: Movimiento[], mes: Mes): Movimiento[] {
   return movs.filter((m) => m.mes === mes)
@@ -25,13 +25,153 @@ export function totalesMes(
   return { ingresos, gastos, saldo: ingresos - gastos }
 }
 
-// Para presupuestos: SÍ incluye items de tarjeta.
-export function gastadoPorCategoria(movs: Movimiento[], mes: Mes): Record<CategoriaGasto, number> {
-  const total: Record<CategoriaGasto, number> = { varios: 0, casa: 0, ahorro: 0, deuda: 0 }
+// Para presupuestos: SÍ incluye items de tarjeta. Una clave por categoría; ids desconocidos se ignoran.
+export function gastadoPorCategoria(
+  movs: Movimiento[],
+  mes: Mes,
+  categorias: Categoria[],
+): Record<string, number> {
+  const total: Record<string, number> = {}
+  for (const c of categorias) total[c.id] = 0
   for (const m of movimientosDelMes(movs, mes)) {
-    if (m.tipo === 'gasto' && m.categoria) total[m.categoria] += m.monto
+    if (
+      m.tipo === 'gasto' &&
+      m.categoriaId !== null &&
+      Object.prototype.hasOwnProperty.call(total, m.categoriaId)
+    ) {
+      total[m.categoriaId] = (total[m.categoriaId] ?? 0) + m.monto
+    }
   }
   return total
+}
+
+// Porcentaje usado de una categoría; sin presupuesto todo en cero.
+export function estadoCategoria(
+  cat: Categoria,
+  gastado: number,
+): { pct: number; alerta: boolean; excedido: boolean; sobre: number } {
+  const presupuesto = cat.presupuesto
+  if (presupuesto === null || presupuesto <= 0) {
+    return { pct: 0, alerta: false, excedido: false, sobre: 0 }
+  }
+  const pct = Math.round((gastado / presupuesto) * 100)
+  return { pct, alerta: pct >= 80, excedido: pct >= 100, sobre: Math.max(0, gastado - presupuesto) }
+}
+
+// Suma de lo gastado por encima del presupuesto y categorías excedidas (por orden).
+export function resumenSobrePresupuesto(
+  categorias: Categoria[],
+  gastado: Record<string, number>,
+): { total: number; excedidas: Categoria[] } {
+  let total = 0
+  const excedidas: Categoria[] = []
+  for (const c of [...categorias].sort((a, b) => a.orden - b.orden)) {
+    if (c.presupuesto === null) continue
+    const { sobre } = estadoCategoria(c, gastado[c.id] ?? 0)
+    if (sobre > 0) {
+      total += sobre
+      excedidas.push(c)
+    }
+  }
+  return { total, excedidas }
+}
+
+export interface ColumnaGrafica {
+  categoria: Categoria | null
+  etiqueta: string
+  icono: string
+  gastado: number
+  presupuesto: number | null
+  pct: number
+  alturaTarro: number
+  alturaAgua: number
+  alerta: boolean
+  excedido: boolean
+  tocable: boolean
+}
+
+const redondear2 = (n: number): number => Math.round(n * 100) / 100
+
+// Columnas de la gráfica de tarros: presupuestadas primero, luego (opcional) las que solo gastaron.
+export function datosGrafica(
+  categorias: Categoria[],
+  gastado: Record<string, number>,
+  opciones: { incluirSinPresupuesto: boolean; maxColumnas?: number },
+): ColumnaGrafica[] {
+  const maxColumnas = opciones.maxColumnas ?? 8
+  const ordenadas = [...categorias].sort((a, b) => a.orden - b.orden)
+  const tienePresupuesto = (c: Categoria): boolean => c.presupuesto !== null && c.presupuesto > 0
+  const con = ordenadas.filter(tienePresupuesto)
+  const sin = opciones.incluirSinPresupuesto
+    ? ordenadas.filter((c) => !tienePresupuesto(c) && (gastado[c.id] ?? 0) > 0)
+    : []
+
+  const valores = [...con.map((c) => c.presupuesto ?? 0), ...sin.map((c) => gastado[c.id] ?? 0)]
+  const mayor = Math.max(0, ...valores)
+  const maxValor = mayor > 0 ? mayor : 1
+
+  const columnasCon: ColumnaGrafica[] = con.map((c) => {
+    const g = gastado[c.id] ?? 0
+    const presupuesto = c.presupuesto ?? 0
+    const e = estadoCategoria(c, g)
+    return {
+      categoria: c,
+      etiqueta: c.nombre,
+      icono: c.icono,
+      gastado: g,
+      presupuesto,
+      pct: e.pct,
+      alturaTarro: redondear2(Math.max(0.4, presupuesto / maxValor)),
+      alturaAgua: redondear2(Math.min(1, g / presupuesto)),
+      alerta: e.alerta,
+      excedido: e.excedido,
+      tocable: true,
+    }
+  })
+  const columnaSin = (c: Categoria): ColumnaGrafica => {
+    const g = gastado[c.id] ?? 0
+    return {
+      categoria: c,
+      etiqueta: c.nombre,
+      icono: c.icono,
+      gastado: g,
+      presupuesto: null,
+      pct: 0,
+      alturaTarro: redondear2(Math.max(0.25, g / maxValor)),
+      alturaAgua: 1,
+      alerta: false,
+      excedido: false,
+      tocable: true,
+    }
+  }
+
+  if (columnasCon.length + sin.length <= maxColumnas) {
+    return [...columnasCon, ...sin.map(columnaSin)]
+  }
+  // Las presupuestadas nunca se agrupan; si ya llenan el tope, todo lo sin presupuesto va a "Otras" (+1 columna).
+  if (sin.length === 0) return columnasCon
+
+  // Se conservan las de mayor gasto y el resto se junta en una columna "Otras" al final.
+  const caben = Math.max(0, maxColumnas - columnasCon.length - 1)
+  const porGasto = [...sin].sort(
+    (a, b) => (gastado[b.id] ?? 0) - (gastado[a.id] ?? 0) || a.orden - b.orden,
+  )
+  const quedan = new Set(porGasto.slice(0, caben).map((c) => c.id))
+  const suma = porGasto.slice(caben).reduce((s, c) => s + (gastado[c.id] ?? 0), 0)
+  const otras: ColumnaGrafica = {
+    categoria: null,
+    etiqueta: 'Otras',
+    icono: 'receipt',
+    gastado: suma,
+    presupuesto: null,
+    pct: 0,
+    alturaTarro: redondear2(Math.min(1, Math.max(0.25, suma / maxValor))),
+    alturaAgua: 1,
+    alerta: false,
+    excedido: false,
+    tocable: false,
+  }
+  return [...columnasCon, ...sin.filter((c) => quedan.has(c.id)).map(columnaSin), otras]
 }
 
 export interface GrupoTarjeta {

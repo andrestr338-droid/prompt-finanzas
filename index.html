@@ -13,6 +13,20 @@
     <!-- Theme -->
     <meta name="theme-color" content="#0E0F13" />
     <meta name="description" content="Tu app de finanzas personales en pesos colombianos" />
+    <script>
+      // Tema antes del primer pintado (AplicarTema lo mantiene después). Va tras la meta theme-color.
+      try {
+        var t = (JSON.parse(localStorage.getItem('fc_v2') || '{}').config || {}).tema
+        var sistemaClaro =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-color-scheme: light)').matches
+        if (t === 'claro' || (t === 'auto' && sistemaClaro)) {
+          document.documentElement.dataset.tema = 'claro'
+          var m = document.querySelector('meta[name="theme-color"]')
+          if (m) m.content = '#FAFAFC'
+        }
+      } catch (e) {}
+    </script>
 
     <title>FinanzasCOP</title>
   </head>

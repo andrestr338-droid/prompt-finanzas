@@ -5,10 +5,12 @@ import { interpretarImportacion, resumenImportacion } from '../../lib/exportar'
 import type { Almacen } from '../../lib/tipos'
 import { useAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
+import { textoAvisosImportacion } from './avisosImportacion'
 
 interface Pendiente {
   almacen: Almacen
-  origen: 'v1' | 'v2'
+  origen: 'v1' | 'v2' | 'v3'
+  avisos: string[]
 }
 
 // Fila "Importar JSON": elige archivo, lo interpreta y pide confirmación antes de reemplazar.
@@ -30,18 +32,23 @@ export default function ImportarRespaldo() {
       useToasts.getState().mostrar(r.error, 'alerta')
       return
     }
-    setPendiente({ almacen: r.almacen, origen: r.origen })
+    setPendiente({ almacen: r.almacen, origen: r.origen, avisos: r.avisos })
   }
 
   const confirmar = () => {
     if (!pendiente) return
     const ok = useAlmacen.getState().reemplazarAlmacen(pendiente.almacen)
     setPendiente(null)
-    if (ok) useToasts.getState().mostrar('Datos importados')
+    if (!ok) return
+    // Los avisos (p. ej. "3 movimientos sin categoría pasaron a Varios") se ven también después.
+    const avisos = textoAvisosImportacion(pendiente.avisos)
+    if (avisos) useToasts.getState().mostrar(`Datos importados · ${avisos}`, 'alerta')
+    else useToasts.getState().mostrar('Datos importados')
   }
 
+  const avisosPendientes = pendiente ? textoAvisosImportacion(pendiente.avisos) : null
   const texto = pendiente
-    ? `${pendiente.origen === 'v1' ? 'Respaldo de la versión anterior: ' : ''}${resumenImportacion(pendiente.almacen)}. Reemplaza todo lo que tienes ahora. Se guarda una copia de seguridad.`
+    ? `${pendiente.origen === 'v1' ? 'Respaldo de la versión anterior: ' : ''}${resumenImportacion(pendiente.almacen)}.${avisosPendientes ? ` ${avisosPendientes}.` : ''} Reemplaza todo lo que tienes ahora. Se guarda una copia de seguridad.`
     : undefined
 
   return (

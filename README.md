@@ -15,6 +15,7 @@ pnpm preview     # sirve dist/ localmente
 pnpm typecheck   # tsc --noEmit
 pnpm lint        # eslint . (cero warnings; sin excepciones por carpeta)
 pnpm test        # vitest run
+pnpm format      # prettier --write .
 ```
 
 ## Estructura
@@ -38,6 +39,14 @@ Al importar un respaldo, `src/lib/migracion.ts` convierte el JSON de la v1 al es
 1. En la v1.1 usa el botón "Exportar respaldo" y guarda el archivo como `test/fixtures/v1-real.json` (está en `.gitignore`: contiene datos personales y no se sube).
 2. Ejecuta `pnpm test`; los tests de migración usan ese archivo cuando existe.
 3. Para probarlo en la app: en la v2 ve a Ajustes, "Importar JSON", y elige el mismo archivo.
+
+## v2.1
+
+- **Categorías libres**: el usuario crea, edita y borra sus categorías (nombre, icono lucide, color, presupuesto opcional). Varios, Ahorro y Deuda son de sistema; al borrar una categoría, sus gastos y fijos pasan a Varios.
+- **Tarros**: la gráfica de presupuestos muestra cada categoría como un tarro de agua (tema oscuro) o una columna plana con su color (tema claro), en Inicio y en Gastos.
+- **Avisos**: cada categoría con presupuesto avisa al llegar a los porcentajes elegidos (50 a 100 %), una vez por mes y porcentaje.
+- **Tema claro**: oscuro, claro o automático (según el sistema), en Ajustes.
+- **Migración v3**: un almacén v2 guardado se copia íntegro en `fc_v2_respaldo_v3` y se migra al esquema v3 (categorías por id) al abrir la app; los respaldos v1 y v2 se pueden seguir importando.
 
 ## Sistema de diseño
 

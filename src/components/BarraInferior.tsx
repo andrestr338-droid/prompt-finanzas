@@ -2,8 +2,8 @@ import { Link, NavLink, useLocation, useMatches } from 'react-router'
 import { ICONO_PESTANA, Plus, type LucideIcon } from '../lib/iconos'
 import { useMes } from '../routes/useMes'
 
-const PESTANAS = ['gastos', 'fijos', 'deudas', 'metas', 'reportes', 'ajustes', 'mas']
-const BAJO_MAS = ['/mas', '/deudas', '/metas', '/reportes', '/ajustes']
+const PESTANAS = ['gastos', 'fijos', 'deudas', 'metas', 'reportes', 'ajustes', 'categorias', 'mas']
+const BAJO_MAS = ['/mas', '/deudas', '/metas', '/reportes', '/ajustes', '/categorias']
 
 function esHoja(handle: unknown): boolean {
   return (

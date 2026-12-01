@@ -8,6 +8,9 @@ export function formatCOP(monto: number): string {
   return redondeado < 0 ? `−${texto}` : texto
 }
 
+// Solo dígitos con miles, sin '$ ' ni signo: '1.284.500'.
+export const sinSigno = (monto: number): string => formatCOP(monto).replace(/^−?\$\s?/, '')
+
 // Abreviado para tarjetas pequeñas: '$ 11,2 M', '$ 850 mil'; bajo 10.000 es formatCOP.
 export function formatCOPCorto(monto: number): string {
   if (!Number.isFinite(monto)) return '$ 0'
@@ -18,6 +21,18 @@ export function formatCOPCorto(monto: number): string {
   if (abs < 1_000_000 && miles < 1000) return `${signo}$ ${miles} mil`
   const millones = Math.round(abs / 100_000) / 10
   return `${signo}$ ${String(millones).replace('.', ',')} M`
+}
+
+// Compacto sin símbolo para chips y barras: '950', '812k', '1,16M', '1M'.
+export function formatCorto(monto: number): string {
+  if (!Number.isFinite(monto)) return '0'
+  const abs = Math.abs(Math.round(monto))
+  const signo = monto < 0 ? '−' : ''
+  if (abs < 1000) return `${signo}${miles(abs)}`
+  const k = Math.round(abs / 1000)
+  if (k < 1000) return `${signo}${k}k`
+  const millones = Math.round(abs / 10_000) / 100
+  return `${signo}${String(millones).replace('.', ',')}M`
 }
 
 export function formatCOPInput(raw: string): string {

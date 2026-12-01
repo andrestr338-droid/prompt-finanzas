@@ -4,12 +4,16 @@ import mezcladaJson from '../../test/fixtures/v1-demo-mezclada.json'
 import puraJson from '../../test/fixtures/v1-demo-pura.json'
 import vacioJson from '../../test/fixtures/v1-vacio.json'
 import {
+  type AlmacenV2,
   CLAVES_V1,
   type DatosV1,
+  esAlmacenV2,
   esRespaldoV1,
   hayDatosV1,
   leerDatosV1,
+  migrarCompleto,
   migrarDesdeV1,
+  migrarV2aV3,
 } from './migracion'
 import { almacenVacio } from './tipos'
 
@@ -35,7 +39,7 @@ const ID = {
 
 function migrar(datos: DatosV1) {
   const avisos: string[] = []
-  return { almacen: migrarDesdeV1(datos, AHORA, avisos), avisos }
+  return { almacen: migrarCompleto(datos, AHORA, avisos), avisos }
 }
 
 function storageFalso(valores: Record<string, string>): Pick<Storage, 'getItem'> {
@@ -72,7 +76,7 @@ describe('migrarDesdeV1: demo mezclada con datos reales', () => {
     const arriendo = manuales[0]!
     expect(arriendo.id).toBe(ID.fijoArriendo)
     expect(arriendo.nombre).toBe('Arriendo')
-    expect(arriendo.categoria).toBe('casa')
+    expect(arriendo.categoriaId).toBe('casa')
     expect(arriendo.desde).toBe('2026-10')
     expect(arriendo.hasta).toBeNull()
     expect(arriendo.pagos).toHaveLength(2)
@@ -91,11 +95,11 @@ describe('migrarDesdeV1: demo mezclada con datos reales', () => {
   })
 
   it('mapea categorías: vivienda → casa, comida → varios, ingreso → null', () => {
-    expect(mov(ID.arriendo1103)?.categoria).toBe('casa')
-    expect(mov(ID.comida)?.categoria).toBe('varios')
+    expect(mov(ID.arriendo1103)?.categoriaId).toBe('casa')
+    expect(mov(ID.comida)?.categoriaId).toBe('varios')
     expect(mov(ID.salario)).toMatchObject({
       tipo: 'ingreso',
-      categoria: null,
+      categoriaId: null,
       metodoPago: 'efectivo',
       tipoIngreso: 'fijo',
       fuente: 'Empresa',
@@ -141,7 +145,7 @@ describe('migrarDesdeV1: demo mezclada con datos reales', () => {
       expect(mov(id)).toMatchObject({ tipo: 'gasto', metodoPago: 'tc', tarjetaId: 't1' })
     }
     expect(mov(ID.pagoTarjeta)).toMatchObject({
-      categoria: 'deuda',
+      categoriaId: 'deuda',
       liquidaTarjeta: '2026-10',
       tarjetaId: 't1',
       metodoPago: 'efectivo',
@@ -149,15 +153,30 @@ describe('migrarDesdeV1: demo mezclada con datos reales', () => {
     expect(mov(ID.gtComidaOct)?.pagadoCon).toBe(ID.pagoTarjeta)
     expect(mov(ID.gtRopaOct)?.pagadoCon).toBe(ID.pagoTarjeta)
     expect(mov(ID.gtComidaNov)?.pagadoCon).toBeNull()
-    expect(mov(ID.gtRopaOct)?.categoria).toBe('varios')
+    expect(mov(ID.gtRopaOct)?.categoriaId).toBe('varios')
     expect(mov(ID.gtComidaOct)).toMatchObject({ mes: '2026-10', creadoEn: '2026-10-14T12:00:00' })
   })
 
-  it('presupuesto: suma por categoría v2 en orden varios, casa, deuda; sin ahorro', () => {
-    expect(almacen.presupuestos).toEqual([
+  it('presupuesto v2: suma por categoría en orden varios, casa, deuda; sin ahorro', () => {
+    const v2 = migrarDesdeV1(mezclada, AHORA)
+    expect(v2.version).toBe(2)
+    expect(v2.presupuestos).toEqual([
       { categoria: 'varios', montoMensual: 700000 },
       { categoria: 'casa', montoMensual: 1500000 },
     ])
+  })
+
+  it('presupuesto v3: pasa a las categorías; ahorro y deuda sin presupuesto', () => {
+    expect(almacen.version).toBe(3)
+    expect(almacen).not.toHaveProperty('presupuestos')
+    expect(almacen.categorias.map((c) => [c.id, c.presupuesto])).toEqual([
+      ['varios', 700000],
+      ['casa', 1500000],
+      ['ahorro', null],
+      ['deuda', null],
+    ])
+    expect(almacen.movimientos.every((m) => !('categoria' in m))).toBe(true)
+    expect(almacen.fijos.every((f) => !('categoria' in f))).toBe(true)
   })
 
   it('cuotaManejo: la deuda tarjeta la conserva y su fijo suma cuota + manejo', () => {
@@ -166,14 +185,14 @@ describe('migrarDesdeV1: demo mezclada con datos reales', () => {
     expect(fijo).toMatchObject({
       origen: 'deuda',
       deudaId: ID.deudaTc,
-      categoria: 'deuda',
+      categoriaId: 'deuda',
       monto: 482000,
     })
   })
 
   it('nunca toca las claves v1 (no muta la entrada)', () => {
     const copia = structuredClone(mezclada)
-    migrarDesdeV1(copia, AHORA)
+    migrarCompleto(copia, AHORA)
     expect(copia).toEqual(mezclada)
   })
 })
@@ -491,8 +510,8 @@ describe('migrarDesdeV1: casos sueltos', () => {
   })
 
   it('determinismo: dos migraciones con el mismo ahora dan el mismo JSON', () => {
-    expect(JSON.stringify(migrarDesdeV1(mezclada, AHORA))).toBe(
-      JSON.stringify(migrarDesdeV1(mezclada, AHORA)),
+    expect(JSON.stringify(migrarCompleto(mezclada, AHORA))).toBe(
+      JSON.stringify(migrarCompleto(mezclada, AHORA)),
     )
   })
 })
@@ -534,7 +553,7 @@ describe('esRespaldoV1', () => {
 
   it('un respaldo con claves null migra igual que si faltaran', () => {
     const datos: DatosV1 = { fc_transacciones: null, fc_config: null }
-    expect(migrarDesdeV1(datos, AHORA)).toEqual(almacenVacio())
+    expect(migrarCompleto(datos, AHORA)).toEqual(almacenVacio())
   })
 })
 
@@ -545,11 +564,190 @@ const reales = import.meta.glob<unknown>('../../test/fixtures/v1-real.json', {
 })
 const real = Object.values(reales)[0]
 describe.skipIf(real === undefined)('respaldo real (solo local, fuera de git)', () => {
-  it('migra sin lanzar y deja avisos vacíos', () => {
+  it('migra v1 → v2 → v3 sin lanzar y deja avisos vacíos', () => {
     const datos = esRespaldoV1(real) ? real.datos : (real as DatosV1)
     const avisos: string[] = []
-    const almacen = migrarDesdeV1(datos, AHORA, avisos)
-    expect(almacen.version).toBe(2)
+    const almacen = migrarCompleto(datos, AHORA, avisos)
+    expect(almacen.version).toBe(3)
+    expect(almacen.categorias).toHaveLength(4)
+    expect(almacen.categorias.find((c) => c.id === 'varios')?.presupuesto).toBe(700000)
+    expect(almacen.movimientos).toHaveLength(752)
+    const ids = new Set(almacen.categorias.map((c) => c.id))
+    for (const m of almacen.movimientos) {
+      expect(m).toHaveProperty('categoriaId')
+      expect(m).not.toHaveProperty('categoria')
+      if (m.categoriaId !== null) expect(ids.has(m.categoriaId)).toBe(true)
+    }
     expect(avisos).toEqual([])
+  })
+})
+
+// ---------- v2 → v3 ----------
+
+function movV2(id: string, categoria: string | null): AlmacenV2['movimientos'][number] {
+  return {
+    id,
+    tipo: categoria === null ? 'ingreso' : 'gasto',
+    monto: 1000,
+    categoria: categoria as AlmacenV2['movimientos'][number]['categoria'],
+    descripcion: id,
+    fecha: '2026-11-02',
+    mes: '2026-11',
+    metodoPago: 'efectivo',
+    tarjetaId: null,
+    pagadoCon: null,
+    liquidaTarjeta: null,
+    abonoCapital: null,
+    tipoIngreso: null,
+    fuente: null,
+    fijoId: null,
+    deudaId: null,
+    metaId: null,
+    creadoEn: '2026-11-02T12:00:00',
+  }
+}
+
+function almacenV2(): AlmacenV2 {
+  return {
+    version: 2,
+    movimientos: [
+      movV2('mv', 'varios'),
+      movV2('mc', 'casa'),
+      movV2('ma', 'ahorro'),
+      movV2('md', 'deuda'),
+      movV2('mi', null),
+    ],
+    fijos: [
+      {
+        id: 'f1',
+        nombre: 'Arriendo',
+        monto: 950000,
+        categoria: 'casa',
+        origen: 'manual',
+        deudaId: null,
+        desde: '2026-10',
+        hasta: null,
+        pagos: [],
+      },
+    ],
+    deudas: [],
+    metas: [],
+    tarjetas: [{ id: 't1', nombre: 'Visa' }],
+    presupuestos: [
+      { categoria: 'varios', montoMensual: 700000 },
+      { categoria: 'casa', montoMensual: 2000000 },
+    ],
+    config: {
+      nombreUsuario: 'Ana',
+      ingresoMensualRef: 5000000,
+      estrategiaDeuda: 'avalancha',
+      onboardingCompleto: true,
+      bannerInstalarCerrado: true,
+      notificacionesPresupuesto: true,
+    },
+  }
+}
+
+describe('migrarV2aV3', () => {
+  const avisos: string[] = []
+  const v3 = migrarV2aV3(almacenV2(), avisos)
+
+  it('4 categorías iniciales con los presupuestos de la v2 (ahorro y deuda null)', () => {
+    expect(v3.categorias.map((c) => [c.id, c.presupuesto, c.avisos])).toEqual([
+      ['varios', 700000, [80, 100]],
+      ['casa', 2000000, [80, 100]],
+      ['ahorro', null, [80, 100]],
+      ['deuda', null, [80, 100]],
+    ])
+    expect(v3).not.toHaveProperty('presupuestos')
+  })
+
+  it('movimientos: categoriaId = categoria anterior, sin la propiedad vieja', () => {
+    expect(v3.movimientos.map((m) => [m.id, m.categoriaId])).toEqual([
+      ['mv', 'varios'],
+      ['mc', 'casa'],
+      ['ma', 'ahorro'],
+      ['md', 'deuda'],
+      ['mi', null],
+    ])
+    for (const m of v3.movimientos) expect(m).not.toHaveProperty('categoria')
+    expect(v3.movimientos[0]).toMatchObject({ monto: 1000, fecha: '2026-11-02', mes: '2026-11' })
+  })
+
+  it('fijos: categoriaId = categoria anterior, sin la propiedad vieja', () => {
+    expect(v3.fijos[0]).toMatchObject({ id: 'f1', categoriaId: 'casa', monto: 950000 })
+    expect(v3.fijos[0]).not.toHaveProperty('categoria')
+  })
+
+  it('version 3, avisosDisparados vacío, config con los tres campos nuevos, sin avisos', () => {
+    expect(v3.version).toBe(3)
+    expect(v3.avisosDisparados).toEqual({})
+    expect(v3.config).toEqual({
+      nombreUsuario: 'Ana',
+      ingresoMensualRef: 5000000,
+      estrategiaDeuda: 'avalancha',
+      onboardingCompleto: true,
+      bannerInstalarCerrado: true,
+      notificacionesPresupuesto: true,
+      avisosPorDefecto: [80, 100],
+      sonidoAvisos: true,
+      tema: 'oscuro',
+    })
+    expect(v3.tarjetas).toEqual([{ id: 't1', nombre: 'Visa' }])
+    expect(avisos).toEqual([])
+  })
+
+  it('presupuesto deuda se conserva; montoMensual <= 0 cuenta como sin presupuesto', () => {
+    const a = almacenV2()
+    a.presupuestos = [
+      { categoria: 'varios', montoMensual: 0 },
+      { categoria: 'deuda', montoMensual: 450000 },
+    ]
+    const r = migrarV2aV3(a, [])
+    expect(r.categorias.map((c) => c.presupuesto)).toEqual([null, null, null, 450000])
+  })
+
+  it('categoría desconocida → varios y un solo aviso con el total', () => {
+    const a = almacenV2()
+    a.movimientos.push(movV2('x1', 'comida'))
+    const unAviso: string[] = []
+    const r = migrarV2aV3(a, unAviso)
+    expect(r.movimientos.find((m) => m.id === 'x1')?.categoriaId).toBe('varios')
+    expect(unAviso).toEqual(['1 movimiento con categoría desconocida pasó a Varios'])
+
+    a.movimientos.push(movV2('x2', 'ropa'))
+    const dosAvisos: string[] = []
+    migrarV2aV3(a, dosAvisos)
+    expect(dosAvisos).toEqual(['2 movimientos con categoría desconocida pasaron a Varios'])
+  })
+
+  it('fijo con categoría desconocida → varios', () => {
+    const a = almacenV2()
+    const f = a.fijos[0]!
+    a.fijos[0] = { ...f, categoria: 'otra' as typeof f.categoria }
+    expect(migrarV2aV3(a, []).fijos[0]?.categoriaId).toBe('varios')
+  })
+
+  it('no muta la entrada', () => {
+    const a = almacenV2()
+    const copia = structuredClone(a)
+    migrarV2aV3(a, [])
+    expect(a).toEqual(copia)
+  })
+})
+
+describe('esAlmacenV2', () => {
+  it('acepta la forma mínima de un almacén v2', () => {
+    expect(esAlmacenV2(almacenV2())).toBe(true)
+    expect(esAlmacenV2(migrarDesdeV1(mezclada, AHORA))).toBe(true)
+  })
+
+  it('rechaza otras versiones, colecciones faltantes y no-objetos', () => {
+    expect(esAlmacenV2(almacenVacio())).toBe(false)
+    expect(esAlmacenV2({ ...almacenV2(), version: 4 })).toBe(false)
+    expect(esAlmacenV2({ ...almacenV2(), presupuestos: undefined })).toBe(false)
+    expect(esAlmacenV2({ ...almacenV2(), config: null })).toBe(false)
+    expect(esAlmacenV2(null)).toBe(false)
+    expect(esAlmacenV2([])).toBe(false)
   })
 })

@@ -1,20 +1,25 @@
 // Reporte mensual. Port de generarReporte / generarTextoReporte (v1, src/utils/reportes.js)
 // por `mes`; compone los selectores, no los reimplementa. El texto es solo BMP, sin emojis.
-import { CATEGORIAS_PRESUPUESTO, ETIQUETA_CATEGORIA } from './categorias'
+import {
+  CATEGORIA_DEUDA,
+  categoriasConPresupuesto,
+  categoriasElegibles,
+  nombreCategoria,
+} from './categorias'
 import { formatCOP } from './dinero'
 import { nombreMes } from './fechas'
 import type { Mes } from './fechas'
-import { estadoPresupuesto } from './presupuestos'
 import {
   cuotasDeudaDelMes,
   esItemTarjeta,
+  estadoCategoria,
   gastadoPorCategoria,
   montoActualMeta,
   movimientosDelMes,
   saldoDeuda,
   totalesMes,
 } from './selectores'
-import type { Almacen, CategoriaGasto, CategoriaPresupuesto, Deuda, Meta } from './tipos'
+import type { Almacen, Categoria, Deuda, Meta } from './tipos'
 
 export interface Reporte {
   mes: Mes
@@ -22,8 +27,9 @@ export interface Reporte {
   gastos: number
   saldo: number
   saldoNeto: number // ingresos − gastos − deudaPendienteMes
-  gastosPorCategoria: Record<CategoriaGasto, number>
-  servicioDeuda: number // Σ gastos categoria 'deuda' del mes (cuotas + pagos de tarjeta)
+  categorias: Categoria[] // para resolver nombres al generar el texto
+  gastosPorCategoria: Record<string, number> // por id de categoría
+  servicioDeuda: number // Σ gastos de la categoría deuda del mes (cuotas + pagos de tarjeta)
   comprasTarjeta: number // Σ items tc del mes, pagados o no (no salen de caja)
   tarjetaPendiente: number // Σ items tc del mes con pagadoCon === null
   cuotasDeudaMes: number // Σ monto de los fijos de deuda vigentes en `mes`
@@ -34,7 +40,7 @@ export interface Reporte {
   deudas: (Deuda & { saldoActual: number; cuotaMes: number })[]
   metas: (Meta & { montoActual: number; pct: number })[]
   presupuestoVsReal: {
-    categoria: CategoriaPresupuesto
+    categoriaId: string
     presupuesto: number
     gastado: number
     pct: number
@@ -43,11 +49,11 @@ export interface Reporte {
 
 export function generarReporte(a: Almacen, mes: Mes): Reporte {
   const { ingresos, gastos, saldo } = totalesMes(a.movimientos, mes)
-  const gastosPorCategoria = gastadoPorCategoria(a.movimientos, mes)
+  const gastosPorCategoria = gastadoPorCategoria(a.movimientos, mes, a.categorias)
   const delMes = movimientosDelMes(a.movimientos, mes)
 
   const servicioDeuda = delMes
-    .filter((m) => m.tipo === 'gasto' && m.categoria === 'deuda')
+    .filter((m) => m.tipo === 'gasto' && m.categoriaId === CATEGORIA_DEUDA)
     .reduce((s, m) => s + m.monto, 0)
   const comprasTarjeta = delMes.filter(esItemTarjeta).reduce((s, m) => s + m.monto, 0)
   const tarjetaPendiente = delMes
@@ -73,13 +79,14 @@ export function generarReporte(a: Almacen, mes: Mes): Reporte {
     return { ...m, montoActual, pct }
   })
 
-  const presupuestoVsReal = CATEGORIAS_PRESUPUESTO.flatMap((categoria) => {
-    const p = a.presupuestos.find((x) => x.categoria === categoria)
-    if (!p) return []
-    const gastado = gastosPorCategoria[categoria]
-    return [
-      { categoria, presupuesto: p.montoMensual, gastado, pct: estadoPresupuesto(p, gastado).pct },
-    ]
+  const presupuestoVsReal = categoriasConPresupuesto(a.categorias).map((c) => {
+    const gastado = gastosPorCategoria[c.id] ?? 0
+    return {
+      categoriaId: c.id,
+      presupuesto: c.presupuesto ?? 0,
+      gastado,
+      pct: estadoCategoria(c, gastado).pct,
+    }
   })
 
   return {
@@ -88,6 +95,7 @@ export function generarReporte(a: Almacen, mes: Mes): Reporte {
     gastos,
     saldo,
     saldoNeto: ingresos - gastos - deudaPendienteMes,
+    categorias: a.categorias,
     gastosPorCategoria,
     servicioDeuda,
     comprasTarjeta,
@@ -115,8 +123,8 @@ export function generarTextoReporte(r: Reporte): string {
   texto += `  ${sep}\n${linea('TOTAL INGRESOS', r.ingresos)}\n\n`
 
   texto += 'GASTOS\n'
-  for (const cat of Object.keys(r.gastosPorCategoria) as CategoriaGasto[]) {
-    texto += linea(ETIQUETA_CATEGORIA[cat], r.gastosPorCategoria[cat]) + '\n'
+  for (const c of categoriasElegibles(r.categorias)) {
+    texto += linea(c.nombre, r.gastosPorCategoria[c.id] ?? 0) + '\n'
   }
   texto += `  ${sep}\n`
   if (r.comprasTarjeta > 0) {
@@ -153,7 +161,7 @@ export function generarTextoReporte(r: Reporte): string {
     texto += '\nPRESUPUESTOS\n'
     for (const p of r.presupuestoVsReal) {
       texto +=
-        linea(ETIQUETA_CATEGORIA[p.categoria], p.gastado) +
+        linea(nombreCategoria(r.categorias, p.categoriaId), p.gastado) +
         ` de ${formatCOP(p.presupuesto)} (${p.pct} %)\n`
     }
   }

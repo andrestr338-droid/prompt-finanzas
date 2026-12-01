@@ -1,56 +1,65 @@
 import { Link, Outlet, useNavigate } from 'react-router'
-import { ChartNoAxesColumn, Receipt, Settings, TriangleAlert } from '../../lib/iconos'
-import { BarraProgreso, EstadoVacio, Fila, Pantalla, SelectorMes, Tarjeta } from '../../components/ui'
-import { formatCOPCorto } from '../../lib/dinero'
+import { ChartNoAxesColumn, Receipt, Settings, Tags, TriangleAlert } from '../../lib/iconos'
+import {
+  BarraProgreso,
+  BotonRedondo,
+  CabeceraMes,
+  EstadoVacio,
+  Fila,
+  Pantalla,
+  Tarjeta,
+} from '../../components/ui'
+import { formatCOP } from '../../lib/dinero'
 import { nombreMes } from '../../lib/fechas'
 import {
+  datosGrafica,
   esItemTarjeta,
   fijosAtrasados,
   fijosDelMes,
-  montoActualMeta,
+  gastadoPorCategoria,
   movimientosDelMes,
-  saldoDeuda,
+  resumenSobrePresupuesto,
+  totalesMes,
 } from '../../lib/selectores'
 import RedireccionAtajo from '../../routes/RedireccionAtajo'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
 import FilaMovimiento from '../gastos/FilaMovimiento'
-import PanelPresupuestos from '../gastos/PanelPresupuestos'
+import GraficaPresupuestos from '../presupuestos/GraficaPresupuestos'
 import BannerInstalar from './BannerInstalar'
-import TarjetaSaldo from './TarjetaSaldo'
+import BloqueSaldo from './BloqueSaldo'
 
 const micro = 'text-xs font-medium uppercase tracking-wide text-text-3'
 const verTodo = 'flex min-h-[44px] items-center text-sm font-medium text-neon'
 
-function Acceso({ titulo, valor, to }: { titulo: string; valor: string; to: string }) {
-  return (
-    <Link to={to} className="block min-h-[44px] active:scale-[0.97]">
-      <Tarjeta className="h-full !p-3">
-        <p className="text-sm text-text-2">{titulo}</p>
-        <p className="tabular mt-1 truncate text-base font-medium text-text">{valor}</p>
-      </Tarjeta>
-    </Link>
-  )
-}
-
 export default function Inicio() {
-  const { mes, mesActual, irA, conMes } = useMes()
+  const { mes, mesActual, conMes } = useMes()
   const navigate = useNavigate()
   const movimientos = useAlmacen((s) => s.movimientos)
   const fijos = useAlmacen((s) => s.fijos)
-  const deudas = useAlmacen((s) => s.deudas)
-  const metas = useAlmacen((s) => s.metas)
   const tarjetas = useAlmacen((s) => s.tarjetas)
-  const presupuestos = useAlmacen((s) => s.presupuestos)
+  const categorias = useAlmacen((s) => s.categorias)
 
   const atrasados = fijosAtrasados(fijos, mesActual)
   const masAntiguo = atrasados[0]
   const { pendientes, pagados } = fijosDelMes(fijos, mes)
   const totalFijos = pendientes.length + pagados.length
-  const totalDeuda = deudas.reduce((acc, d) => acc + saldoDeuda(d, movimientos), 0)
-  const objetivoMetas = metas.reduce((acc, m) => acc + m.montoObjetivo, 0)
-  const actualMetas = metas.reduce((acc, m) => acc + montoActualMeta(m, movimientos), 0)
-  const pctMetas = objetivoMetas > 0 ? Math.round((actualMetas / objetivoMetas) * 100) : 0
+  const { gastos, ingresos, saldo } = totalesMes(movimientos, mes)
+  const gastado = gastadoPorCategoria(movimientos, mes, categorias)
+  const columnas = datosGrafica(categorias, gastado, { incluirSinPresupuesto: false })
+  const { total: totalSobre, excedidas } = resumenSobrePresupuesto(categorias, gastado)
+  const unica = excedidas.length === 1 ? excedidas[0] : undefined
+  const textoSobre = unica
+    ? `${unica.nombre}: ${formatCOP((gastado[unica.id] ?? 0) - (unica.presupuesto ?? 0))} sobre el presupuesto`
+    : `${formatCOP(totalSobre)} sobre presupuesto en ${excedidas.length} categorías`
+
+  const verCategoria = (id: string) => {
+    const [ruta, consulta = ''] = conMes('/gastos').split('?')
+    const params = new URLSearchParams(consulta)
+    params.set('cat', id)
+    void navigate(`${ruta}?${params.toString()}`)
+  }
+
   const ultimos = movimientosDelMes(movimientos, mes)
     .filter((m) => !esItemTarjeta(m))
     .sort((a, b) => (a.creadoEn < b.creadoEn ? 1 : a.creadoEn > b.creadoEn ? -1 : 0))
@@ -60,36 +69,38 @@ export default function Inicio() {
     <>
       <RedireccionAtajo />
       <Pantalla
-        cabecera={<SelectorMes mes={mes} mesActual={mesActual} onCambiar={irA} />}
-        accion={
-          <Link
-            to={conMes('/ajustes')}
-            aria-label="Ajustes"
-            className="flex h-11 w-11 items-center justify-center rounded-pill text-text"
-          >
-            <Settings size={24} strokeWidth={1.75} />
-          </Link>
+        cabecera={
+          <CabeceraMes
+            acciones={
+              <>
+                <BotonRedondo icono={ChartNoAxesColumn} etiqueta="Reportes" to={conMes('/reportes')} />
+                <BotonRedondo icono={Settings} etiqueta="Ajustes" to={conMes('/ajustes')} />
+              </>
+            }
+          />
         }
       >
-        <TarjetaSaldo mes={mes} />
+        <BloqueSaldo saldo={saldo} gastos={gastos} ingresos={ingresos} />
 
-        {presupuestos.length > 0 ? (
-          <section className="mb-2">
-            <div className="flex items-center justify-between">
-              <h2 className={micro}>Presupuestos</h2>
-              <Link to={conMes('/gastos')} className={verTodo}>
-                Ver todo
-              </Link>
-            </div>
-            <PanelPresupuestos mes={mes} base="/" />
-          </section>
+        {columnas.length > 0 ? (
+          <GraficaPresupuestos columnas={columnas} onTocar={verCategoria} className="mt-6" />
         ) : (
-          <div className="mb-4">
-            <Fila titulo="Fijar un presupuesto" to={conMes('/presupuestos/varios')} chevron />
-          </div>
+          <EstadoVacio
+            icono={Tags}
+            titulo="Ponle un tope a una categoría"
+            texto="Así ves cuánto llevas gastado en cada una."
+            accion={{ etiqueta: 'Ver categorías', onClick: () => void navigate(conMes('/categorias')) }}
+          />
         )}
 
-        <div className="mb-4 flex flex-col gap-2">
+        {excedidas.length > 0 ? (
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] text-alert">
+            <TriangleAlert size={16} strokeWidth={1.75} />
+            {textoSobre}
+          </p>
+        ) : null}
+
+        <div className="my-4 flex flex-col gap-2">
           {masAntiguo ? (
             <Fila
               icono={TriangleAlert}
@@ -117,17 +128,6 @@ export default function Inicio() {
           ) : null}
         </div>
 
-        <div className="mb-4 grid grid-cols-3 gap-2">
-          <Acceso titulo="Deudas" valor={formatCOPCorto(totalDeuda)} to={conMes('/deudas')} />
-          <Acceso titulo="Metas" valor={`${pctMetas} %`} to={conMes('/metas')} />
-          <Link to={conMes('/reportes')} className="block min-h-[44px] active:scale-[0.97]">
-            <Tarjeta className="h-full !p-3">
-              <p className="text-sm text-text-2">Reportes</p>
-              <ChartNoAxesColumn size={20} strokeWidth={1.75} className="mt-1 text-text" />
-            </Tarjeta>
-          </Link>
-        </div>
-
         {movimientos.length === 0 ? (
           <EstadoVacio
             icono={Receipt}
@@ -141,7 +141,7 @@ export default function Inicio() {
         ) : ultimos.length > 0 ? (
           <section>
             <div className="flex items-center justify-between">
-              <h2 className={micro}>Últimos movimientos</h2>
+              <h2 className={micro}>Últimos</h2>
               <Link to={conMes('/gastos')} className={verTodo}>
                 Ver todo
               </Link>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { formatCOP } from '../../lib/dinero'
+import { sinSigno } from '../../lib/dinero'
 
 const easeOutCubico = (t: number): number => 1 - Math.pow(1 - t, 3)
 
@@ -22,7 +22,7 @@ export function useContador(objetivo: number, duracionMs = 600): RefObject<HTMLS
     const desde = mostrado.current
     if (desde === objetivo || prefiereMenosMovimiento() || duracionMs <= 0) {
       mostrado.current = objetivo
-      el.textContent = formatCOP(objetivo)
+      el.textContent = sinSigno(objetivo)
       return
     }
     let cuadro = 0
@@ -31,7 +31,7 @@ export function useContador(objetivo: number, duracionMs = 600): RefObject<HTMLS
       inicio ??= ahora
       const t = Math.min(1, (ahora - inicio) / duracionMs)
       mostrado.current = desde + (objetivo - desde) * easeOutCubico(t)
-      el.textContent = formatCOP(mostrado.current)
+      el.textContent = sinSigno(mostrado.current)
       if (t < 1) cuadro = requestAnimationFrame(paso)
       else mostrado.current = objetivo
     }

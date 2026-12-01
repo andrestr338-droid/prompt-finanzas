@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { categoriasIniciales } from '../../lib/categorias'
 import type { Movimiento, Tarjeta } from '../../lib/tipos'
 import {
   aDatos,
@@ -9,11 +10,12 @@ import {
 } from './useFormularioMovimiento'
 
 const TARJETAS: Tarjeta[] = [{ id: 't1', nombre: 'Visa' }]
+const CATS = categoriasIniciales()
 
 describe('formInicial', () => {
   it('gasto: Varios preseleccionada, fecha de hoy y mes del mes visto', () => {
     const f = formInicial('gasto', '2026-11-27', '2026-11')
-    expect(f.categoria).toBe('varios')
+    expect(f.categoriaId).toBe('varios')
     expect(f.mes).toBe('2026-11')
     expect(f.fecha).toBe('2026-11-27')
     expect(f.metodoPago).toBe('efectivo')
@@ -51,26 +53,28 @@ describe('alCambiarFecha', () => {
 
 describe('aDatos', () => {
   it('monto 0 → error', () => {
-    const r = aDatos(formInicial('gasto', '2026-11-27', '2026-11'), TARJETAS)
+    const r = aDatos(formInicial('gasto', '2026-11-27', '2026-11'), TARJETAS, CATS)
     expect(r).toHaveProperty('error')
   })
   it("metodoPago 'tc' sin tarjeta → error", () => {
     const f = { ...formInicial('gasto', '2026-11-27', '2026-11'), monto: 45000 }
-    expect(aDatos({ ...f, metodoPago: 'tc', tarjetaId: null }, TARJETAS)).toHaveProperty('error')
-    expect(aDatos({ ...f, metodoPago: 'tc', tarjetaId: 'no-existe' }, TARJETAS)).toHaveProperty(
+    expect(aDatos({ ...f, metodoPago: 'tc', tarjetaId: null }, TARJETAS, CATS)).toHaveProperty(
       'error',
     )
-    expect(aDatos({ ...f, metodoPago: 'tc', tarjetaId: 't1' }, TARJETAS)).toMatchObject({
+    expect(
+      aDatos({ ...f, metodoPago: 'tc', tarjetaId: 'no-existe' }, TARJETAS, CATS),
+    ).toHaveProperty('error')
+    expect(aDatos({ ...f, metodoPago: 'tc', tarjetaId: 't1' }, TARJETAS, CATS)).toMatchObject({
       metodoPago: 'tc',
       tarjetaId: 't1',
     })
   })
   it('gasto válido en efectivo', () => {
     const f = { ...formInicial('gasto', '2026-11-27', '2026-11'), monto: 45000 }
-    expect(aDatos(f, TARJETAS)).toEqual({
+    expect(aDatos(f, TARJETAS, CATS)).toEqual({
       tipo: 'gasto',
       monto: 45000,
-      categoria: 'varios',
+      categoriaId: 'varios',
       descripcion: '',
       fecha: '2026-11-27',
       mes: '2026-11',
@@ -88,19 +92,28 @@ describe('aDatos', () => {
       tarjetaId: 't1',
       fuente: ' Salario ',
     }
-    expect(aDatos(f, TARJETAS)).toMatchObject({
+    expect(aDatos(f, TARJETAS, CATS)).toMatchObject({
       tipo: 'ingreso',
-      categoria: null,
+      categoriaId: null,
       metodoPago: 'efectivo',
       tarjetaId: null,
       tipoIngreso: 'variable',
       fuente: 'Salario',
     })
   })
+  it('categoría que no existe en el almacén → error; una existente pasa', () => {
+    const f = { ...formInicial('gasto', '2026-11-27', '2026-11'), monto: 1000 }
+    expect(aDatos({ ...f, categoriaId: 'zzz' }, TARJETAS, CATS)).toEqual({
+      error: 'Elige una categoría válida',
+    })
+    expect(aDatos({ ...f, categoriaId: 'casa' }, TARJETAS, CATS)).toMatchObject({
+      categoriaId: 'casa',
+    })
+  })
   it('fecha o mes inválidos → error', () => {
     const f = { ...formInicial('gasto', '2026-11-27', '2026-11'), monto: 1000 }
-    expect(aDatos({ ...f, fecha: '2026-13-01' }, TARJETAS)).toHaveProperty('error')
-    expect(aDatos({ ...f, mes: '2026-13' }, TARJETAS)).toHaveProperty('error')
+    expect(aDatos({ ...f, fecha: '2026-13-01' }, TARJETAS, CATS)).toHaveProperty('error')
+    expect(aDatos({ ...f, mes: '2026-13' }, TARJETAS, CATS)).toHaveProperty('error')
   })
 })
 
@@ -110,7 +123,7 @@ describe('formDesdeMovimiento', () => {
       id: 'm1',
       tipo: 'gasto',
       monto: 15000,
-      categoria: 'casa',
+      categoriaId: 'casa',
       descripcion: 'Internet',
       fecha: '2026-11-03',
       mes: '2026-10',
@@ -130,7 +143,7 @@ describe('formDesdeMovimiento', () => {
     expect(f).toMatchObject({
       tipo: 'gasto',
       monto: 15000,
-      categoria: 'casa',
+      categoriaId: 'casa',
       descripcion: 'Internet',
       mes: '2026-10',
       mesManual: true,
@@ -144,7 +157,7 @@ describe('formDesdeMovimiento', () => {
       id: 'i1',
       tipo: 'ingreso',
       monto: 2_000_000,
-      categoria: null,
+      categoriaId: null,
       descripcion: 'Salario',
       fecha: '2026-11-01',
       mes: '2026-11',
@@ -162,12 +175,14 @@ describe('formDesdeMovimiento', () => {
     }
     const f = formDesdeMovimiento(m)
     expect(f.tipoIngreso).toBeNull()
-    expect(aDatos({ ...f, monto: 2_100_000 }, TARJETAS)).toMatchObject({
+    expect(aDatos({ ...f, monto: 2_100_000 }, TARJETAS, CATS)).toMatchObject({
       tipo: 'ingreso',
       monto: 2_100_000,
       tipoIngreso: null,
     })
-    expect(aDatos({ ...f, tipoIngreso: 'fijo' }, TARJETAS)).toMatchObject({ tipoIngreso: 'fijo' })
+    expect(aDatos({ ...f, tipoIngreso: 'fijo' }, TARJETAS, CATS)).toMatchObject({
+      tipoIngreso: 'fijo',
+    })
     expect(formDesdeMovimiento({ ...m, tipoIngreso: 'fijo' }).tipoIngreso).toBe('fijo')
   })
 })
