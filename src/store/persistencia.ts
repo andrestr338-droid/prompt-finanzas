@@ -1,6 +1,14 @@
-// Persistencia del almacén v3 (clave fc_v2) en localStorage (spec §5.1). Sin React ni zustand.
+// Persistencia del almacén v4 (clave fc_v2) en localStorage (spec §5.1). Sin React ni zustand.
 // Las claves v1 (fc_*) nunca se escriben ni se borran desde aquí.
-import { esAlmacenV2, hayDatosV1, leerDatosV1, migrarCompleto, migrarV2aV3 } from '../lib/migracion'
+import {
+  esAlmacenV2,
+  esAlmacenV3,
+  hayDatosV1,
+  leerDatosV1,
+  migrarCompleto,
+  migrarV2aV3,
+  migrarV3aV4,
+} from '../lib/migracion'
 import { VERSION_ALMACEN, almacenVacio } from '../lib/tipos'
 import type { Almacen } from '../lib/tipos'
 
@@ -11,8 +19,10 @@ export const CLAVE_RESPALDO_IMPORT = 'fc_v2_respaldo_importacion'
 export const CLAVE_RESPALDO_BORRADO = 'fc_v2_respaldo_borrado'
 // Copia del texto crudo de un fc_v2 ilegible (JSON inválido u otra versión), antes de reemplazarlo.
 export const CLAVE_V2_CORRUPTO = 'fc_v2_corrupto'
-// Copia íntegra de un fc_v2 en versión 2 antes de migrarlo a v3 (nunca se sobreescribe).
+// Copia íntegra de un fc_v2 en versión 2 antes de migrarlo (nunca se sobreescribe).
 export const CLAVE_RESPALDO_V3 = 'fc_v2_respaldo_v3'
+// Copia íntegra de un fc_v2 en versión 3 antes de migrarlo a v4 (nunca se sobreescribe).
+export const CLAVE_RESPALDO_V4 = 'fc_v2_respaldo_v4'
 
 export const AVISO_CORRUPTO =
   'El almacén guardado no se pudo leer; se guardó una copia en fc_v2_corrupto y se empieza vacío'
@@ -102,9 +112,19 @@ export function guardar(storage: Storage, a: Almacen): boolean {
 type Lectura =
   { tipo: 'ausente' } | { tipo: 'corrupto'; crudo: string } | { tipo: 'ok'; almacen: Almacen }
 
-// Un fc_v2 en versión 2 se copia a CLAVE_RESPALDO_V3 (si no hay copia), se migra a v3 y se
-// reescribe de inmediato; si algo no se puede escribir, sigue el v3 en memoria con un aviso.
-function leerV2(storage: Storage, avisos: string[]): Lectura {
+// Copia el crudo a la clave de respaldo si no hay una (nunca la pisa). false si no se pudo.
+function copiarSiFalta(storage: Storage, clave: string, crudo: string): boolean {
+  try {
+    if (storage.getItem(clave) === null) storage.setItem(clave, crudo)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Un fc_v2 en versión 2 o 3 se copia a su clave de respaldo (si no hay copia), se migra a v4 y se
+// reescribe de inmediato; si algo no se puede escribir, sigue el v4 en memoria con un aviso.
+function leerV2(storage: Storage, avisos: string[], ahora: Date): Lectura {
   const crudo = storage.getItem(CLAVE_V2)
   if (crudo === null) return { tipo: 'ausente' }
   let valor: unknown
@@ -116,17 +136,19 @@ function leerV2(storage: Storage, avisos: string[]): Lectura {
   if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) {
     return { tipo: 'corrupto', crudo }
   }
+  let migrado: Almacen | null = null
+  let escrito = true
   if (esAlmacenV2(valor)) {
-    let escrito = true
-    try {
-      if (storage.getItem(CLAVE_RESPALDO_V3) === null) storage.setItem(CLAVE_RESPALDO_V3, crudo)
-    } catch {
-      escrito = false
-    }
-    const almacen = migrarV2aV3(valor, avisos)
-    if (!escribirSeguro(storage, CLAVE_V2, almacen)) escrito = false
+    escrito = copiarSiFalta(storage, CLAVE_RESPALDO_V3, crudo)
+    migrado = migrarV3aV4(migrarV2aV3(valor, avisos), ahora)
+  } else if (esAlmacenV3(valor)) {
+    escrito = copiarSiFalta(storage, CLAVE_RESPALDO_V4, crudo)
+    migrado = migrarV3aV4(valor, ahora)
+  }
+  if (migrado !== null) {
+    if (!escribirSeguro(storage, CLAVE_V2, migrado)) escrito = false
     if (!escrito) avisos.push(MENSAJE_SIN_COPIA_MIGRACION)
-    return { tipo: 'ok', almacen }
+    return { tipo: 'ok', almacen: migrado }
   }
   if ((valor as { version?: unknown }).version !== VERSION_ALMACEN)
     return { tipo: 'corrupto', crudo }
@@ -135,7 +157,7 @@ function leerV2(storage: Storage, avisos: string[]): Lectura {
 
 export function cargarInicial(storage: Storage, ahora: Date = new Date()): ResultadoCarga {
   const avisos: string[] = []
-  const lectura = leerV2(storage, avisos)
+  const lectura = leerV2(storage, avisos, ahora)
   if (lectura.tipo === 'ok') return { almacen: lectura.almacen, origen: 'v2', avisos }
   // Si fc_v2 es ilegible y no se pudo copiar, fc_v2 sigue siendo la única copia: en este
   // arranque no se escribe nada (ni fc_v2 ni fc_v1_migrado). El persistor escribirá en el
@@ -169,7 +191,7 @@ export function cargarInicial(storage: Storage, ahora: Date = new Date()): Resul
     return { almacen, origen: 'migrado', avisos }
   }
 
-  const almacen = almacenVacio()
+  const almacen = almacenVacio(ahora)
   if (!soloMemoria) guardar(storage, almacen)
   return { almacen, origen: 'vacio', avisos }
 }
@@ -184,9 +206,9 @@ export function rehacerMigracion(storage: Storage, ahora: Date = new Date()): Re
 }
 
 // null: no se pudo guardar la copia previa y no se borró nada.
-export function borrarTodo(storage: Storage): Almacen | null {
+export function borrarTodo(storage: Storage, ahora: Date = new Date()): Almacen | null {
   if (!respaldarV2(storage)) return null
-  const almacen = almacenVacio()
+  const almacen = almacenVacio(ahora)
   guardar(storage, almacen)
   return almacen
 }

@@ -36,7 +36,7 @@ function mov(parcial: Partial<Movimiento>): Movimiento {
 }
 
 function almacenConDatos(): Almacen {
-  const a = almacenVacio()
+  const a = almacenVacio(AHORA)
   a.tarjetas = [{ id: 't1', nombre: 'Visa Bancolombia' }]
   a.movimientos = [
     mov({ id: 'm1' }),
@@ -84,7 +84,14 @@ describe('exportarJSON', () => {
     expect(r.nombre).toBe('finanzas-cop-2026-11-27.json')
     const parsed = JSON.parse(r.contenido) as Record<string, unknown>
     expect(parsed.exportadoEn).toBe(AHORA.toISOString())
-    expect(parsed.version).toBe(3)
+    expect(parsed.version).toBe(4)
+  })
+
+  it('exportarJSON incluye pagosTarjeta y corteTarjeta', () => {
+    const a = almacenConDatos()
+    const parsed = JSON.parse(exportarJSON(a, AHORA).contenido) as Record<string, unknown>
+    expect(parsed.corteTarjeta).toBe(a.corteTarjeta)
+    expect(parsed.pagosTarjeta).toEqual([])
   })
 })
 
@@ -132,25 +139,112 @@ describe('interpretarImportacion', () => {
     expect(r.ok).toBe(true)
     if (r.ok) {
       expect(r.origen).toBe('v1')
-      expect(r.almacen.version).toBe(3)
+      expect(r.almacen.version).toBe(4)
       expect(r.resumen.movimientos).toBe(r.almacen.movimientos.length)
     }
   })
 
-  it('JSON v3 exportado vuelve igual, sin exportadoEn', () => {
+  it('JSON v4 exportado vuelve igual, sin exportadoEn', () => {
     const a = almacenConDatos()
     const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
     expect(r.ok).toBe(true)
     if (r.ok) {
-      expect(r.origen).toBe('v3')
+      expect(r.origen).toBe('v4')
       expect(r.almacen).toStrictEqual(a)
       expect('exportadoEn' in r.almacen).toBe(false)
       expect(r.resumen).toStrictEqual({ movimientos: 6, fijos: 0, deudas: 0, metas: 0 })
     }
   })
 
+  it('importar un JSON v3 → origen v3, version 4, corteTarjeta "2026-11" y pagosTarjeta []', () => {
+    const { pagosTarjeta, corteTarjeta, ...resto } = almacenConDatos()
+    expect(pagosTarjeta).toEqual([])
+    expect(corteTarjeta).toBe('2026-11')
+    const r = interpretarImportacion(JSON.stringify({ ...resto, version: 3 }), AHORA)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.origen).toBe('v3')
+      expect(r.almacen.version).toBe(4)
+      expect(r.almacen.corteTarjeta).toBe('2026-11')
+      expect(r.almacen.pagosTarjeta).toEqual([])
+    }
+  })
+
+  it('un v4 con corteTarjeta inválido o sin pagosTarjeta se normaliza con `ahora`', () => {
+    const base = JSON.parse(JSON.stringify(almacenConDatos())) as Record<string, unknown>
+    const sinPagos = { ...base }
+    delete sinPagos.pagosTarjeta
+    const r1 = interpretarImportacion(JSON.stringify({ ...sinPagos, corteTarjeta: 'ayer' }), AHORA)
+    const r2 = interpretarImportacion(
+      JSON.stringify({ ...base, corteTarjeta: 5, pagosTarjeta: [{ id: 1 }, 'x'] }),
+      AHORA,
+    )
+    for (const r of [r1, r2]) {
+      expect(r.ok).toBe(true)
+      if (r.ok) {
+        expect(r.origen).toBe('v4')
+        expect(r.almacen.corteTarjeta).toBe('2026-11')
+        expect(r.almacen.pagosTarjeta).toEqual([])
+      }
+    }
+  })
+
+  it('un v4 con pagosTarjeta válidos los conserva', () => {
+    const a = almacenConDatos()
+    a.pagosTarjeta = [{ id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' }]
+    a.corteTarjeta = '2026-12'
+    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
+    expect(r.ok && r.almacen).toStrictEqual(a)
+  })
+
+  it('un v4 con una marca inválida conserva las válidas y suelta las compras huérfanas', () => {
+    const a = almacenConDatos()
+    a.movimientos = [
+      mov({ id: 'c1', metodoPago: 'tc', tarjetaId: 't1', mes: '2026-12', pagadoCon: 'p1' }),
+      mov({ id: 'c2', metodoPago: 'tc', tarjetaId: 't1', mes: '2026-12', pagadoCon: 'p2' }),
+    ]
+    a.pagosTarjeta = [{ id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' }]
+    a.corteTarjeta = '2026-12'
+    const crudo = JSON.parse(exportarJSON(a, AHORA).contenido) as Record<string, unknown>
+    crudo.pagosTarjeta = [
+      { id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' },
+      { id: 'p2', mes: '2026-12', fecha: '2026-12-06' },
+    ]
+    const r = interpretarImportacion(JSON.stringify(crudo), AHORA)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.almacen.pagosTarjeta.map((p) => p.id)).toEqual(['p1'])
+      expect(r.almacen.movimientos.map((m) => m.pagadoCon)).toEqual(['p1', null])
+      expect(r.avisos).toContain('1 pago de tarjeta inválido se descartó')
+      expect(r.avisos).toContain('1 compra con tarjeta volvió a pendiente')
+    }
+  })
+
+  it('un v4 con pagosTarjeta completos no genera avisos ni cambios', () => {
+    const a = almacenConDatos()
+    a.movimientos = [mov({ id: 'c1', metodoPago: 'tc', tarjetaId: 't1', mes: '2026-12', pagadoCon: 'p1' })]
+    a.pagosTarjeta = [{ id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' }]
+    a.corteTarjeta = '2026-12'
+    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
+    expect(r.ok && r.avisos).toEqual([])
+    expect(r.ok && r.almacen).toStrictEqual(a)
+  })
+
+  it('un v4 no toca compras con pagadoCon "v1" ni enlazadas a un pago antiguo', () => {
+    const a = almacenConDatos()
+    a.movimientos = [
+      mov({ id: 'c1', metodoPago: 'tc', tarjetaId: 't1', pagadoCon: 'v1' }),
+      mov({ id: 'c2', metodoPago: 'tc', tarjetaId: 't1', pagadoCon: 'pa' }),
+      mov({ id: 'pa', categoriaId: 'deuda', liquidaTarjeta: '2026-11' }),
+    ]
+    a.pagosTarjeta = []
+    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
+    expect(r.ok && r.avisos).toEqual([])
+    expect(r.ok && r.almacen.movimientos.map((m) => m.pagadoCon)).toEqual(['v1', 'pa', null])
+  })
+
   it('versión más nueva', () => {
-    expect(interpretarImportacion('{"version":4}', AHORA)).toStrictEqual({
+    expect(interpretarImportacion('{"version":5}', AHORA)).toStrictEqual({
       ok: false,
       error: 'Este archivo es de una versión más nueva de la app',
     })
@@ -199,7 +293,7 @@ describe('importar v2 y categorías desconocidas', () => {
     expect(r.ok).toBe(true)
     if (r.ok) {
       expect(r.origen).toBe('v2')
-      expect(r.almacen.version).toBe(3)
+      expect(r.almacen.version).toBe(4)
       expect(r.almacen.categorias.length).toBeGreaterThan(0)
       expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
     }

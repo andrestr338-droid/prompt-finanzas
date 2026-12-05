@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Upload } from '../../lib/iconos'
 import { Confirmar, Fila } from '../../components/ui'
-import { interpretarImportacion, resumenImportacion } from '../../lib/exportar'
+import { type Importacion, interpretarImportacion, resumenImportacion } from '../../lib/exportar'
 import type { Almacen } from '../../lib/tipos'
 import { useAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
@@ -9,7 +9,7 @@ import { textoAvisosImportacion } from './avisosImportacion'
 
 interface Pendiente {
   almacen: Almacen
-  origen: 'v1' | 'v2' | 'v3'
+  origen: Extract<Importacion, { ok: true }>['origen']
   avisos: string[]
 }
 

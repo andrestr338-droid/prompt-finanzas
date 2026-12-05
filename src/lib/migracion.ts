@@ -1,5 +1,5 @@
 // Migraciones: v1 (claves fc_* en localStorage) → almacén v2 (spec v2 §5.2) → almacén v3
-// (spec v2.1 §5.2). Puras y deterministas: no generan ids ni leen el reloj.
+// (spec v2.1 §5.2) → almacén v4 (spec v2.2). Puras y deterministas: no generan ids ni leen el reloj.
 // No importa código v1: los literales de la demo están copiados en SEMILLA_V1.
 import { categoriasIniciales, mapearCategoriaV1 } from './categorias'
 import {
@@ -633,6 +633,17 @@ export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []
 
 // ---------- v2 → v3 (spec v2.1 §5.2) ----------
 
+// ---------- Almacén v3 congelado (v4 sin pagosTarjeta ni corteTarjeta) ----------
+
+export type AlmacenV3 = Omit<Almacen, 'version' | 'pagosTarjeta' | 'corteTarjeta'> & { version: 3 }
+
+// Forma mínima de un almacén v3 (no valida cada registro).
+export function esAlmacenV3(x: unknown): x is AlmacenV3 {
+  if (!esRegistro(x) || x.version !== 3 || !esRegistro(x.config)) return false
+  const colecciones = ['movimientos', 'fijos', 'deudas', 'metas', 'tarjetas', 'categorias']
+  return colecciones.every((k) => Array.isArray(x[k]))
+}
+
 // Id v2 → id de categoría inicial; un valor fuera de las cuatro (no debería) va a 'varios'.
 function categoriaIdV3(cat: string): { id: string; desconocida: boolean } {
   return CATEGORIAS_V2.includes(cat)
@@ -640,7 +651,7 @@ function categoriaIdV3(cat: string): { id: string; desconocida: boolean } {
     : { id: 'varios', desconocida: true }
 }
 
-export function migrarV2aV3(a: AlmacenV2, avisos: string[]): Almacen {
+export function migrarV2aV3(a: AlmacenV2, avisos: string[]): AlmacenV3 {
   const presupuestoDe = (c: string): number | null => {
     const p = a.presupuestos.find((x) => x.categoria === c)
     return p && p.montoMensual > 0 ? p.montoMensual : null
@@ -680,7 +691,32 @@ export function migrarV2aV3(a: AlmacenV2, avisos: string[]): Almacen {
   }
 }
 
-// Cadena completa v1 → v2 → v3 (la que usan la carga inicial y "Rehacer migración").
+// Corte de la regla nueva de tarjeta: el primer mes posterior a todo lo ya liquidado, y nunca
+// antes del mes actual. Así ningún mes con datos cambia de cifras al migrar.
+export function calcularCorteTarjeta(
+  movimientos: Pick<Movimiento, 'liquidaTarjeta'>[],
+  ahora: Date,
+): Mes {
+  let corte = mesActual(ahora)
+  for (const m of movimientos) {
+    if (m.liquidaTarjeta === null) continue
+    const siguiente = sumarMeses(m.liquidaTarjeta, 1)
+    if (compararMes(siguiente, corte) > 0) corte = siguiente
+  }
+  return corte
+}
+
+// v3 → v4: solo añade los dos campos nuevos; no toca ningún movimiento.
+export function migrarV3aV4(a: AlmacenV3, ahora: Date): Almacen {
+  return {
+    ...a,
+    version: 4,
+    pagosTarjeta: [],
+    corteTarjeta: calcularCorteTarjeta(a.movimientos, ahora),
+  }
+}
+
+// Cadena completa v1 → v2 → v3 → v4 (la que usan la carga inicial y "Rehacer migración").
 export function migrarCompleto(datos: DatosV1, ahora: Date, avisos: string[] = []): Almacen {
-  return migrarV2aV3(migrarDesdeV1(datos, ahora, avisos), avisos)
+  return migrarV3aV4(migrarV2aV3(migrarDesdeV1(datos, ahora, avisos), avisos), ahora)
 }

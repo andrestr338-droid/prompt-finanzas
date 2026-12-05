@@ -12,15 +12,18 @@ import {
   gastadoPorCategoria,
   resumenSobrePresupuesto,
   itemsTarjetaDelMes,
-  pendienteTarjetaPorCategoria,
-  resumenPendienteTarjeta,
+  esMesAntiguo,
+  gastadoPorCategoriaYMetodo,
+  tarjetasConCompras,
+  tarjetasSinPagar,
+  tarjetasSinPagarPorCategoria,
   montoActualMeta,
   movimientosDelMes,
   pagoDe,
   saldoDeuda,
   totalesMes,
 } from './selectores'
-import type { Categoria, Deuda, Fijo, Meta, Movimiento, Tarjeta } from './tipos'
+import type { Categoria, Deuda, Fijo, Meta, Movimiento, PagoTarjeta, Tarjeta } from './tipos'
 
 let n = 0
 function mov(p: Partial<Movimiento> = {}): Movimiento {
@@ -71,8 +74,8 @@ describe('movimientosDelMes / totalesMes', () => {
     const m = mov({ fecha: '2026-11-02', mes: '2026-10', monto: 5000 })
     expect(movimientosDelMes([m], '2026-11')).toEqual([])
     expect(movimientosDelMes([m], '2026-10')).toEqual([m])
-    expect(totalesMes([m], '2026-11')).toEqual({ ingresos: 0, gastos: 0, saldo: 0 })
-    expect(totalesMes([m], '2026-10').gastos).toBe(5000)
+    expect(totalesMes([m], '2026-11', '2026-12')).toEqual({ ingresos: 0, gastos: 0, saldo: 0 })
+    expect(totalesMes([m], '2026-10', '2026-12').gastos).toBe(5000)
   })
 
   it('suma ingresos y gastos y calcula saldo', () => {
@@ -80,7 +83,7 @@ describe('movimientosDelMes / totalesMes', () => {
       mov({ tipo: 'ingreso', categoriaId: null, monto: 3000000 }),
       mov({ monto: 200000 }),
     ]
-    expect(totalesMes(movs, '2026-11')).toEqual({
+    expect(totalesMes(movs, '2026-11', '2026-12')).toEqual({
       ingresos: 3000000,
       gastos: 200000,
       saldo: 2800000,
@@ -105,7 +108,7 @@ describe('movimientosDelMes / totalesMes', () => {
         liquidaTarjeta: '2026-11',
       }),
     ]
-    expect(totalesMes(movs, '2026-11').gastos).toBe(118000)
+    expect(totalesMes(movs, '2026-11', '2026-12').gastos).toBe(118000)
     expect(gastadoPorCategoria(movs, '2026-11', categoriasIniciales())).toEqual({
       varios: 118000,
       casa: 0,
@@ -142,6 +145,7 @@ describe('itemsTarjetaDelMes', () => {
       [sinTarjeta, pendiente, pagado, pago, otraTarjeta],
       [t1, t2],
       '2026-11',
+      [],
     )
     expect(grupos.map((g) => g.tarjeta?.id ?? null)).toEqual(['t2', 't1', null])
     const g1 = grupos[1]!
@@ -476,61 +480,97 @@ describe('v2.1.1: pago de tarjeta fuera de presupuestos', () => {
   })
 })
 
-describe('pendienteTarjetaPorCategoria', () => {
-  it('suma solo compras con tarjeta sin pagar del mes, por categoría', () => {
+describe('totalesMes por régimen (corte 2026-12)', () => {
+  const movs = [
+    mov({ mes: '2026-11', monto: 100, metodoPago: 'tc', tarjetaId: 't1' }),
+    mov({ mes: '2026-11', monto: 50 }),
+    mov({ mes: '2026-12', fecha: '2026-12-03', monto: 300, metodoPago: 'tc', tarjetaId: 't1' }),
+    mov({ mes: '2026-12', fecha: '2026-12-03', monto: 20 }),
+    mov({ mes: '2026-12', fecha: '2026-12-10', monto: 100, categoriaId: 'deuda' }),
+    mov({ mes: '2026-12', fecha: '2026-12-01', tipo: 'ingreso', categoriaId: null, monto: 1000 }),
+  ]
+  it('noviembre (antiguo): excluye la compra con tarjeta', () => {
+    expect(totalesMes(movs, '2026-11', '2026-12').gastos).toBe(50)
+  })
+  it('diciembre (nuevo): suma todos los gastos, compras con tarjeta incluidas', () => {
+    expect(totalesMes(movs, '2026-12', '2026-12')).toEqual({ ingresos: 1000, gastos: 420, saldo: 580 })
+  })
+  it('esMesAntiguo', () => {
+    expect(esMesAntiguo('2026-12', '2026-11')).toBe(true)
+    expect(esMesAntiguo('2026-12', '2026-12')).toBe(false)
+    expect(esMesAntiguo('2026-12', '2027-01')).toBe(false)
+  })
+})
+
+describe('gastadoPorCategoriaYMetodo', () => {
+  it('parte efectivo/tarjeta por categoría, excluye pagos antiguos e ignora ingresos', () => {
     const movs = [
-      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 30000 }),
-      mov({ categoriaId: 'casa', metodoPago: 'tc', tarjetaId: 't1', monto: 12000 }),
-      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 20000, pagadoCon: 'p1' }),
-      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 9000, pagadoCon: 'v1' }),
-      mov({ categoriaId: 'varios', metodoPago: 'tc', tarjetaId: 't1', monto: 4000, mes: '2026-10' }),
-      mov({ categoriaId: 'varios', monto: 7000 }),
-      mov({ categoriaId: 'zzz', metodoPago: 'tc', tarjetaId: 't1', monto: 1000 }),
+      mov({ categoriaId: 'varios', monto: 50 }),
+      mov({ categoriaId: 'varios', monto: 100, metodoPago: 'tc', tarjetaId: 't1' }),
+      mov({ categoriaId: 'deuda', monto: 500, tarjetaId: 't1', liquidaTarjeta: '2026-10' }),
+      mov({ tipo: 'ingreso', categoriaId: null, monto: 9000 }),
+      mov({ categoriaId: 'varios', monto: 7, mes: '2026-10' }),
     ]
-    expect(pendienteTarjetaPorCategoria(movs, '2026-11', categoriasIniciales())).toEqual({
-      varios: 30000,
-      casa: 12000,
-      ahorro: 0,
-      deuda: 0,
-    })
+    const cats = categoriasIniciales()
+    const r = gastadoPorCategoriaYMetodo(movs, '2026-11', cats)
+    expect(r.varios).toEqual({ efectivo: 50, tarjeta: 100 })
+    expect(r.deuda).toEqual({ efectivo: 0, tarjeta: 0 })
+    expect(Object.keys(r).sort()).toEqual(cats.map((c) => c.id).sort())
+    const total = gastadoPorCategoria(movs, '2026-11', cats)
+    for (const c of cats) expect(r[c.id]!.efectivo + r[c.id]!.tarjeta).toBe(total[c.id])
   })
 })
 
-describe('datosGrafica: pendiente de tarjeta', () => {
-  it('Varios con 700000 gastado y 175000 pendiente: alturaPendiente 0.25', () => {
-    const cs = [cat('varios', 0, 1000000)]
-    const cols = datosGrafica(cs, { varios: 700000 }, {
-      incluirSinPresupuesto: false,
-      pendiente: { varios: 175000 },
+describe('tarjetas del mes', () => {
+  const t3: Tarjeta = { id: 't3', nombre: 'Amex' }
+  const visa: Tarjeta = { id: 't1', nombre: 'Visa' }
+  const master: Tarjeta = { id: 't2', nombre: 'Master' }
+  const tarjetas = [visa, master, t3]
+  const compra = (p: Partial<Movimiento>) => mov({ metodoPago: 'tc', ...p })
+  const movs = [
+    compra({ tarjetaId: 't1', categoriaId: 'varios' }),
+    compra({ tarjetaId: 't2', categoriaId: 'casa', pagadoCon: 'v1' }),
+    compra({ tarjetaId: null, categoriaId: 'ahorro' }),
+    compra({ tarjetaId: 'borrada', categoriaId: 'deuda' }),
+  ]
+  it('tarjetasConCompras: en el orden de tarjetas', () => {
+    expect(tarjetasConCompras(movs, tarjetas, '2026-11')).toEqual([visa, master])
+  })
+  it('tarjetasSinPagar: ignora tarjetaId null o desconocido', () => {
+    expect(tarjetasSinPagar(movs, tarjetas, '2026-11')).toEqual([visa])
+  })
+  it('tarjetasSinPagarPorCategoria', () => {
+    expect(tarjetasSinPagarPorCategoria(movs, tarjetas, '2026-11', categoriasIniciales())).toEqual({
+      varios: [visa],
+      casa: [],
+      ahorro: [],
+      deuda: [],
     })
-    expect(cols[0]).toMatchObject({ pendiente: 175000, alturaPendiente: 0.25 })
   })
-  it('sin pendiente: 0 (también sin gasto)', () => {
-    const cs = [cat('a', 0, 100000), cat('b', 1, 100000)]
-    const cols = datosGrafica(cs, { a: 5000 }, { incluirSinPresupuesto: false })
-    expect(cols.map((c) => [c.pendiente, c.alturaPendiente])).toEqual([
-      [0, 0],
-      [0, 0],
-    ])
-  })
-  it('sin presupuesto y Otras llevan pendiente; Otras suma las agrupadas', () => {
-    const cs = Array.from({ length: 10 }, (_, i) => cat(`u${i}`, i, null))
-    const g = Object.fromEntries(cs.map((c) => [c.id, 100]))
-    const pendiente = { u0: 50, u8: 20, u9: 40 }
-    const cols = datosGrafica(cs, g, { incluirSinPresupuesto: true, maxColumnas: 8, pendiente })
-    expect(cols[0]).toMatchObject({ pendiente: 50, alturaPendiente: 0.5 })
-    expect(cols[7]).toMatchObject({ etiqueta: 'Otras', pendiente: 60, alturaPendiente: 0.2 })
+  it('sin compras con tarjeta: [] en las tres', () => {
+    const solo = [mov()]
+    expect(tarjetasConCompras(solo, tarjetas, '2026-11')).toEqual([])
+    expect(tarjetasSinPagar(solo, tarjetas, '2026-11')).toEqual([])
+    expect(
+      Object.values(tarjetasSinPagarPorCategoria(solo, tarjetas, '2026-11', categoriasIniciales())),
+    ).toEqual([[], [], [], []])
   })
 })
 
-describe('resumenPendienteTarjeta', () => {
-  it('suma el pendiente de las columnas', () => {
-    const cs = [cat('a', 0, 100000), cat('b', 1, 100000), cat('c', 2, 100000)]
-    const cols = datosGrafica(cs, { a: 50000, b: 40000 }, {
-      incluirSinPresupuesto: false,
-      pendiente: { a: 10000, b: 15000 },
-    })
-    expect(resumenPendienteTarjeta(cols)).toBe(25000)
-    expect(resumenPendienteTarjeta([])).toBe(0)
+describe('itemsTarjetaDelMes con pagosTarjeta', () => {
+  it('pagos del grupo: solo los de esa tarjeta y mes, en el orden del array; "Sin tarjeta" no tiene pagos', () => {
+    const movs = [
+      mov({ metodoPago: 'tc', tarjetaId: 't1' }),
+      mov({ metodoPago: 'tc', tarjetaId: null }),
+    ]
+    const p1: PagoTarjeta = { id: 'a', tarjetaId: 't1', mes: '2026-11', fecha: '2026-11-20' }
+    const p2: PagoTarjeta = { id: 'b', tarjetaId: 't2', mes: '2026-11', fecha: '2026-11-21' }
+    const p3: PagoTarjeta = { id: 'c', tarjetaId: 't1', mes: '2026-10', fecha: '2026-10-21' }
+    const p4: PagoTarjeta = { id: 'd', tarjetaId: 't1', mes: '2026-11', fecha: '2026-11-25' }
+    const grupos = itemsTarjetaDelMes(movs, [t1, t2], '2026-11', [p1, p2, p3, p4])
+    const visa = grupos.find((g) => g.tarjeta?.id === 't1')!
+    const sin = grupos.find((g) => g.tarjeta === null)!
+    expect(visa.pagos).toEqual([p1, p4])
+    expect(sin.pagos).toEqual([])
   })
 })

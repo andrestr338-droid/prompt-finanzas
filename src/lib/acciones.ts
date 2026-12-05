@@ -13,7 +13,7 @@ import type { DatosCategoria } from './categorias'
 import { esMontoValido } from './dinero'
 import { compararMes, esFechaValida, esMesValido, hoy, mesActual, mesDe, nombreMes } from './fechas'
 import type { Fecha, Mes } from './fechas'
-import { esItemTarjeta, fijoAplicaEn, pagoDe } from './selectores'
+import { esItemTarjeta, esMesAntiguo, fijoAplicaEn, pagoDe } from './selectores'
 import type {
   Almacen,
   Categoria,
@@ -22,6 +22,7 @@ import type {
   Fijo,
   Meta,
   Movimiento,
+  PagoTarjeta,
   PorcentajeAviso,
   TipoDeuda,
 } from './tipos'
@@ -640,13 +641,26 @@ export function editarTarjeta(a: Almacen, id: string, nombre: string): Almacen {
 }
 
 // Items y pagos quedan con tarjetaId null (los pendientes pasan al grupo "Sin tarjeta").
+// Las marcas de la tarjeta se borran y sus compras vuelven a pagadoCon null.
 export function eliminarTarjeta(a: Almacen, id: string): Almacen {
   buscar(a.tarjetas, id, 'No se encontró la tarjeta')
+  const marcas = new Set(a.pagosTarjeta.filter((p) => p.tarjetaId === id).map((p) => p.id))
   return {
     ...a,
     tarjetas: a.tarjetas.filter((t) => t.id !== id),
-    movimientos: a.movimientos.map((m) => (m.tarjetaId === id ? { ...m, tarjetaId: null } : m)),
+    pagosTarjeta: a.pagosTarjeta.filter((p) => p.tarjetaId !== id),
+    movimientos: a.movimientos.map((m) => {
+      const pagadoCon = m.pagadoCon !== null && marcas.has(m.pagadoCon) ? null : m.pagadoCon
+      return m.tarjetaId === id ? { ...m, tarjetaId: null, pagadoCon } : { ...m, pagadoCon }
+    }),
   }
+}
+
+// Exactamente uno de movimiento (mes antiguo: pago en Deuda) o pago (mes nuevo: marca) no es null.
+export interface ResultadoPagoTarjeta {
+  almacen: Almacen
+  movimiento: Movimiento | null
+  pago: PagoTarjeta | null
 }
 
 export function pagarTarjeta(
@@ -654,7 +668,7 @@ export function pagarTarjeta(
   tarjetaId: string,
   mes: Mes,
   ctx: Ctx = ctxPorDefecto(),
-): { almacen: Almacen; movimiento: Movimiento } {
+): ResultadoPagoTarjeta {
   const tarjeta = buscar(a.tarjetas, tarjetaId, 'No se encontró la tarjeta')
   exigirMes(mes)
   const pendientes = a.movimientos.filter(
@@ -662,6 +676,16 @@ export function pagarTarjeta(
   )
   if (pendientes.length === 0) {
     falla(`No hay compras pendientes de ${tarjeta.nombre} en ${nombreMes(mes)}`)
+  }
+  const ids = new Set(pendientes.map((m) => m.id))
+  if (!esMesAntiguo(a.corteTarjeta, mes)) {
+    const pago: PagoTarjeta = { id: ctx.nuevoId(), tarjetaId, mes, fecha: hoy(ctx.ahora) }
+    const movimientos = a.movimientos.map((m) => (ids.has(m.id) ? { ...m, pagadoCon: pago.id } : m))
+    return {
+      almacen: { ...a, movimientos, pagosTarjeta: [...a.pagosTarjeta, pago] },
+      movimiento: null,
+      pago,
+    }
   }
   const movimiento = movimientoNuevo(
     ctx,
@@ -679,11 +703,20 @@ export function pagarTarjeta(
     },
     { liquidaTarjeta: mes },
   )
-  const ids = new Set(pendientes.map((m) => m.id))
   const movimientos = a.movimientos.map((m) =>
     ids.has(m.id) ? { ...m, pagadoCon: movimiento.id } : m,
   )
-  return { almacen: { ...a, movimientos: [...movimientos, movimiento] }, movimiento }
+  return { almacen: { ...a, movimientos: [...movimientos, movimiento] }, movimiento, pago: null }
+}
+
+// Quita una marca de pago de tarjeta; sus compras vuelven a pendientes.
+export function deshacerPagoTarjeta(a: Almacen, pagoId: string): Almacen {
+  buscar(a.pagosTarjeta, pagoId, 'No se encontró el pago')
+  return {
+    ...a,
+    pagosTarjeta: a.pagosTarjeta.filter((p) => p.id !== pagoId),
+    movimientos: a.movimientos.map((m) => (m.pagadoCon === pagoId ? { ...m, pagadoCon: null } : m)),
+  }
 }
 
 // ---------- categorías ----------

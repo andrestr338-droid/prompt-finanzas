@@ -64,7 +64,6 @@ export default function GraficaPresupuestos({
                 color={cat?.color ?? 'gris'}
                 alturaTarro={c.alturaTarro}
                 alturaAgua={c.alturaAgua}
-                alturaPendiente={c.alturaPendiente}
                 factorExceso={factorExceso}
                 excedido={c.excedido}
                 alerta={c.alerta}
@@ -90,7 +89,6 @@ export default function GraficaPresupuestos({
               <Tarro
                 alturaTarro={c.alturaTarro}
                 alturaAgua={c.alturaAgua}
-                alturaPendiente={c.alturaPendiente}
                 excedido={c.excedido}
                 alerta={c.alerta}
                 sinPresupuesto={sinPresupuesto}

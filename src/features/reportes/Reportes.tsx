@@ -22,6 +22,8 @@ export default function Reportes() {
   const tarjetas = useAlmacen((s) => s.tarjetas)
   const categorias = useAlmacen((s) => s.categorias)
   const avisosDisparados = useAlmacen((s) => s.avisosDisparados)
+  const pagosTarjeta = useAlmacen((s) => s.pagosTarjeta)
+  const corteTarjeta = useAlmacen((s) => s.corteTarjeta)
   const config = useAlmacen((s) => s.config)
   const version = useAlmacen((s) => s.version)
 
@@ -36,9 +38,23 @@ export default function Reportes() {
         tarjetas,
         categorias,
         avisosDisparados,
+        pagosTarjeta,
+        corteTarjeta,
         config,
       }),
-    [version, movimientos, fijos, deudas, metas, tarjetas, categorias, avisosDisparados, config],
+    [
+      version,
+      movimientos,
+      fijos,
+      deudas,
+      metas,
+      tarjetas,
+      categorias,
+      avisosDisparados,
+      pagosTarjeta,
+      corteTarjeta,
+      config,
+    ],
   )
   const reporte = useMemo(() => generarReporte(almacen, mes), [almacen, mes])
 

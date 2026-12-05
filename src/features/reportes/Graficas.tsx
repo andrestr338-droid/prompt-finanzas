@@ -59,7 +59,7 @@ export default function Graficas({ mes, almacen }: GraficasProps) {
   const serie = useMemo(
     () =>
       ultimosMeses(mes, 6).map((m) => {
-        const t = totalesMes(almacen.movimientos, m)
+        const t = totalesMes(almacen.movimientos, m, almacen.corteTarjeta)
         return {
           mes: nombreMes(m, { corto: true }),
           ingresos: t.ingresos,
@@ -67,7 +67,7 @@ export default function Graficas({ mes, almacen }: GraficasProps) {
           saldo: t.saldo,
         }
       }),
-    [almacen.movimientos, mes],
+    [almacen.movimientos, almacen.corteTarjeta, mes],
   )
 
   const categorias = useMemo(() => {

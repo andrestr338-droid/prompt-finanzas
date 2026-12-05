@@ -2,7 +2,7 @@
 // Todo lo mensual filtra por `movimiento.mes`, nunca por `fecha`.
 import { compararMes, sumarMeses } from './fechas'
 import type { Fecha, Mes } from './fechas'
-import type { Categoria, Deuda, Fijo, Meta, Movimiento, Pago, Tarjeta } from './tipos'
+import type { Categoria, Deuda, Fijo, Meta, Movimiento, Pago, PagoTarjeta, Tarjeta } from './tipos'
 
 export function movimientosDelMes(movs: Movimiento[], mes: Mes): Movimiento[] {
   return movs.filter((m) => m.mes === mes)
@@ -14,19 +14,29 @@ export function esItemTarjeta(m: Movimiento): boolean {
 
 const suma = (movs: Movimiento[]): number => movs.reduce((acc, m) => acc + m.monto, 0)
 
-// `gastos` excluye items de tarjeta: su efecto en caja es el movimiento de pago.
+// Meses anteriores al corte conservan el régimen antiguo (la tarjeta cuenta cuando se paga).
+export function esMesAntiguo(corte: Mes, mes: Mes): boolean {
+  return compararMes(mes, corte) < 0
+}
+
+// Dos regímenes. Mes antiguo (anterior al corte): `gastos` excluye los items de tarjeta y cuenta
+// el movimiento de pago (`liquidaTarjeta`), que es su efecto en caja. Mes nuevo: las compras con
+// tarjeta cuentan el día de la compra: todos los gastos del mes cuentan, compras con tarjeta incluidas;
+// no hay movimientos de pago en meses nuevos.
 export function totalesMes(
   movs: Movimiento[],
   mes: Mes,
+  corte: Mes,
 ): { ingresos: number; gastos: number; saldo: number } {
   const delMes = movimientosDelMes(movs, mes)
+  const antiguo = esMesAntiguo(corte, mes)
   const ingresos = suma(delMes.filter((m) => m.tipo === 'ingreso'))
-  const gastos = suma(delMes.filter((m) => m.tipo === 'gasto' && !esItemTarjeta(m)))
+  const gastos = suma(delMes.filter((m) => m.tipo === 'gasto' && (!antiguo || !esItemTarjeta(m))))
   return { ingresos, gastos, saldo: ingresos - gastos }
 }
 
-// Para presupuestos: SÍ incluye items de tarjeta (pendientes o pagados) y excluye los pagos de
-// tarjeta (`liquidaTarjeta`), que solo mueven la plata. Una clave por categoría; ids desconocidos se ignoran.
+// Para presupuestos, en cualquier régimen: SÍ incluye items de tarjeta (pendientes o pagados) y
+// excluye los pagos de tarjeta antiguos (`liquidaTarjeta`), que solo mueven la plata. Una clave por categoría; ids desconocidos se ignoran.
 export function gastadoPorCategoria(
   movs: Movimiento[],
   mes: Mes,
@@ -47,25 +57,60 @@ export function gastadoPorCategoria(
   return total
 }
 
-// Compras con tarjeta aún sin pagar (`pagadoCon === null`) del mes, por categoría.
-export function pendienteTarjetaPorCategoria(
+// Como `gastadoPorCategoria`, partido por método: tarjeta (`metodoPago === 'tc'`) y el resto.
+export function gastadoPorCategoriaYMetodo(
   movs: Movimiento[],
   mes: Mes,
   categorias: Categoria[],
-): Record<string, number> {
-  const total: Record<string, number> = {}
-  for (const c of categorias) total[c.id] = 0
+): Record<string, { efectivo: number; tarjeta: number }> {
+  const total: Record<string, { efectivo: number; tarjeta: number }> = {}
+  for (const c of categorias) total[c.id] = { efectivo: 0, tarjeta: 0 }
   for (const m of movimientosDelMes(movs, mes)) {
-    if (
-      esItemTarjeta(m) &&
-      m.pagadoCon === null &&
-      m.categoriaId !== null &&
-      Object.prototype.hasOwnProperty.call(total, m.categoriaId)
-    ) {
-      total[m.categoriaId] = (total[m.categoriaId] ?? 0) + m.monto
-    }
+    if (m.tipo !== 'gasto' || m.liquidaTarjeta !== null || m.categoriaId === null) continue
+    const t = total[m.categoriaId]
+    if (!t || !Object.prototype.hasOwnProperty.call(total, m.categoriaId)) continue
+    if (m.metodoPago === 'tc') t.tarjeta += m.monto
+    else t.efectivo += m.monto
   }
   return total
+}
+
+// Tarjetas (en el orden de `tarjetas`) que tienen alguna de `compras`; ignora compras
+// con tarjeta nula o desconocida.
+function tarjetasDeCompras(tarjetas: Tarjeta[], compras: Movimiento[]): Tarjeta[] {
+  const ids = new Set(compras.map((m) => m.tarjetaId))
+  return tarjetas.filter((t) => ids.has(t.id))
+}
+
+export function tarjetasConCompras(movs: Movimiento[], tarjetas: Tarjeta[], mes: Mes): Tarjeta[] {
+  return tarjetasDeCompras(tarjetas, movimientosDelMes(movs, mes).filter(esItemTarjeta))
+}
+
+export function tarjetasSinPagar(movs: Movimiento[], tarjetas: Tarjeta[], mes: Mes): Tarjeta[] {
+  return tarjetasDeCompras(
+    tarjetas,
+    movimientosDelMes(movs, mes).filter((m) => esItemTarjeta(m) && m.pagadoCon === null),
+  )
+}
+
+// Por categoría: tarjetas con compras sin pagar del mes. Una clave por categoría.
+export function tarjetasSinPagarPorCategoria(
+  movs: Movimiento[],
+  tarjetas: Tarjeta[],
+  mes: Mes,
+  categorias: Categoria[],
+): Record<string, Tarjeta[]> {
+  const sinPagar = movimientosDelMes(movs, mes).filter(
+    (m) => esItemTarjeta(m) && m.pagadoCon === null,
+  )
+  const res: Record<string, Tarjeta[]> = {}
+  for (const c of categorias) {
+    res[c.id] = tarjetasDeCompras(
+      tarjetas,
+      sinPagar.filter((m) => m.categoriaId === c.id),
+    )
+  }
+  return res
 }
 
 // Porcentaje usado de una categoría; sin presupuesto todo en cero.
@@ -104,9 +149,6 @@ export interface ColumnaGrafica {
   etiqueta: string
   icono: string
   gastado: number
-  // Parte de `gastado` en compras con tarjeta sin pagar; `alturaPendiente` es su fracción del agua.
-  pendiente: number
-  alturaPendiente: number
   presupuesto: number | null
   pct: number
   alturaTarro: number
@@ -118,9 +160,6 @@ export interface ColumnaGrafica {
 
 const redondear2 = (n: number): number => Math.round(n * 100) / 100
 
-const fraccionPendiente = (pendiente: number, gastado: number): number =>
-  gastado > 0 ? redondear2(Math.min(1, pendiente / gastado)) : 0
-
 // Columnas de la gráfica de tarros: presupuestadas primero, luego (opcional) las que solo gastaron.
 export function datosGrafica(
   categorias: Categoria[],
@@ -128,11 +167,9 @@ export function datosGrafica(
   opciones: {
     incluirSinPresupuesto: boolean
     maxColumnas?: number
-    pendiente?: Record<string, number>
   },
 ): ColumnaGrafica[] {
   const maxColumnas = opciones.maxColumnas ?? 8
-  const pendienteDe = opciones.pendiente ?? {}
   const ordenadas = [...categorias].sort((a, b) => a.orden - b.orden)
   const tienePresupuesto = (c: Categoria): boolean => c.presupuesto !== null && c.presupuesto > 0
   const con = ordenadas.filter(tienePresupuesto)
@@ -146,7 +183,6 @@ export function datosGrafica(
 
   const columnasCon: ColumnaGrafica[] = con.map((c) => {
     const g = gastado[c.id] ?? 0
-    const p = pendienteDe[c.id] ?? 0
     const presupuesto = c.presupuesto ?? 0
     const e = estadoCategoria(c, g)
     return {
@@ -154,8 +190,6 @@ export function datosGrafica(
       etiqueta: c.nombre,
       icono: c.icono,
       gastado: g,
-      pendiente: p,
-      alturaPendiente: fraccionPendiente(p, g),
       presupuesto,
       pct: e.pct,
       alturaTarro: redondear2(Math.max(0.4, presupuesto / maxValor)),
@@ -167,14 +201,11 @@ export function datosGrafica(
   })
   const columnaSin = (c: Categoria): ColumnaGrafica => {
     const g = gastado[c.id] ?? 0
-    const p = pendienteDe[c.id] ?? 0
     return {
       categoria: c,
       etiqueta: c.nombre,
       icono: c.icono,
       gastado: g,
-      pendiente: p,
-      alturaPendiente: fraccionPendiente(p, g),
       presupuesto: null,
       pct: 0,
       alturaTarro: redondear2(Math.max(0.25, g / maxValor)),
@@ -199,14 +230,11 @@ export function datosGrafica(
   const quedan = new Set(porGasto.slice(0, caben).map((c) => c.id))
   const agrupadas = porGasto.slice(caben)
   const suma = agrupadas.reduce((s, c) => s + (gastado[c.id] ?? 0), 0)
-  const pendienteOtras = agrupadas.reduce((s, c) => s + (pendienteDe[c.id] ?? 0), 0)
   const otras: ColumnaGrafica = {
     categoria: null,
     etiqueta: 'Otras',
     icono: 'receipt',
     gastado: suma,
-    pendiente: pendienteOtras,
-    alturaPendiente: fraccionPendiente(pendienteOtras, suma),
     presupuesto: null,
     pct: 0,
     alturaTarro: redondear2(Math.min(1, Math.max(0.25, suma / maxValor))),
@@ -218,11 +246,6 @@ export function datosGrafica(
   return [...columnasCon, ...sin.filter((c) => quedan.has(c.id)).map(columnaSin), otras]
 }
 
-// Total de compras con tarjeta sin pagar en las columnas visibles de la gráfica.
-export function resumenPendienteTarjeta(columnas: ColumnaGrafica[]): number {
-  return columnas.reduce((s, c) => s + c.pendiente, 0)
-}
-
 export interface GrupoTarjeta {
   tarjeta: Tarjeta | null
   pendientes: Movimiento[]
@@ -230,12 +253,15 @@ export interface GrupoTarjeta {
   totalPendiente: number
   totalPagado: number
   pago: Movimiento | null
+  // Marcas de pago de esa tarjeta y mes, en el orden del array (vacío en "Sin tarjeta").
+  pagos: PagoTarjeta[]
 }
 
 export function itemsTarjetaDelMes(
   movs: Movimiento[],
   tarjetas: Tarjeta[],
   mes: Mes,
+  pagosTarjeta: PagoTarjeta[],
 ): GrupoTarjeta[] {
   const delMes = movimientosDelMes(movs, mes)
   const items = delMes.filter(esItemTarjeta)
@@ -252,6 +278,10 @@ export function itemsTarjetaDelMes(
       totalPendiente: suma(pendientes),
       totalPagado: suma(pagados),
       pago: movs.find((m) => m.liquidaTarjeta === mes && m.tarjetaId === tarjetaId) ?? null,
+      pagos:
+        tarjetaId === null
+          ? []
+          : pagosTarjeta.filter((p) => p.tarjetaId === tarjetaId && p.mes === mes),
     })
   }
   return grupos.sort((a, b) => {

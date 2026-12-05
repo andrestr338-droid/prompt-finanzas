@@ -72,6 +72,7 @@ const meta: Meta = {
 
 function almacen(): Almacen {
   const a = almacenVacio()
+  a.corteTarjeta = '2026-12'
   a.deudas = [deuda]
   a.fijos = [fijoDeuda()]
   a.metas = [meta]
@@ -130,6 +131,7 @@ describe('generarReporte', () => {
 
   it('cuota tildada de 450.000 con cuotasDeudaMes 482.000: pendiente 32.000, sin doble conteo', () => {
     const a = almacenVacio()
+    a.corteTarjeta = '2026-12'
     a.deudas = [{ ...deuda, cuotaMensual: 450_000, cuotaManejo: 32_000 }]
     a.fijos = [fijoDeuda({ monto: 482_000 })]
     a.movimientos = [
@@ -145,6 +147,7 @@ describe('generarReporte', () => {
 
   it('cuotasDeudaMes sale de los fijos de deuda vigentes en el mes, no de las cuotas actuales', () => {
     const a = almacenVacio()
+    a.corteTarjeta = '2026-12'
     a.deudas = [
       deuda,
       { ...deuda, id: 'd2', nombre: 'Pagada', cuotaMensual: 300_000, cuotaManejo: 0 },
@@ -243,6 +246,7 @@ describe('generarTextoReporte', () => {
 
 describe('pagos de tarjeta en el reporte (v2.1.1)', () => {
   const a = almacenVacio()
+  a.corteTarjeta = '2026-12'
   a.tarjetas = [{ id: 't1', nombre: 'Visa' }]
   a.movimientos = [
     mov({ monto: 20_000 }),
@@ -275,5 +279,98 @@ describe('pagos de tarjeta en el reporte (v2.1.1)', () => {
     const texto = generarTextoReporte(r)
     expect(texto).toMatch(/Pagos de tarjeta\s+\$ 100\.000/)
     expect(texto).toMatch(/TOTAL PAGADO EN DEUDA\s+\$ 100\.000\s+\(cuotas y pagos de tarjeta\)/)
+  })
+})
+
+describe('reporte por régimen (v2.2)', () => {
+  function almacenCorte(): Almacen {
+    const a = almacenVacio()
+    a.corteTarjeta = '2026-12'
+    a.tarjetas = [
+      { id: 't1', nombre: 'Visa' },
+      { id: 't2', nombre: 'Master' },
+    ]
+    a.deudas = [deuda]
+    a.fijos = [fijoDeuda()]
+    const compraAntigua = (p: Partial<Movimiento> = {}) =>
+      mov({ monto: 50_000, metodoPago: 'tc', tarjetaId: 't1', ...p })
+    const compraNueva = (p: Partial<Movimiento> = {}) =>
+      mov({
+        monto: 50_000,
+        metodoPago: 'tc',
+        tarjetaId: 't1',
+        mes: '2026-12',
+        fecha: '2026-12-03',
+        ...p,
+      })
+    a.movimientos = [
+      mov({ tipo: 'ingreso', monto: 1_000_000, categoriaId: null, tipoIngreso: 'fijo' }),
+      compraAntigua(),
+      mov({
+        tipo: 'ingreso',
+        monto: 1_000_000,
+        categoriaId: null,
+        tipoIngreso: 'fijo',
+        mes: '2026-12',
+        fecha: '2026-12-01',
+      }),
+      mov({ monto: 20_000, mes: '2026-12', fecha: '2026-12-02' }),
+      compraNueva(),
+      compraNueva({ tarjetaId: 't2', pagadoCon: 'x' }),
+      mov({
+        monto: 60_000,
+        categoriaId: 'deuda',
+        deudaId: 'd1',
+        mes: '2026-12',
+        fecha: '2026-12-04',
+      }),
+    ]
+    return a
+  }
+
+  it('mes antiguo: antiguo === true; el texto trae "Compras con tarjeta", "Pagos de tarjeta" y "TOTAL GASTOS (caja)"', () => {
+    const a = almacenCorte()
+    a.movimientos.push(
+      mov({ monto: 50_000, categoriaId: 'deuda', tarjetaId: 't1', liquidaTarjeta: '2026-11' }),
+    )
+    const r = generarReporte(a, '2026-11')
+    expect(r.antiguo).toBe(true)
+    const t = generarTextoReporte(r)
+    expect(t).toContain('Compras con tarjeta')
+    expect(t).toContain('Pagos de tarjeta')
+    expect(t).toContain('TOTAL GASTOS (caja)')
+    expect(t).toContain('Gastos (caja)')
+  })
+
+  it('mes nuevo: antiguo === false; gastos incluye las compras con tarjeta; el texto no trae "Compras con tarjeta" ni "Pagos de tarjeta" ni "(caja)"', () => {
+    const r = generarReporte(almacenCorte(), '2026-12')
+    expect(r.antiguo).toBe(false)
+    expect(r.gastos).toBe(20_000 + 50_000 + 50_000 + 60_000)
+    const t = generarTextoReporte(r)
+    expect(t).not.toContain('Compras con tarjeta')
+    expect(t).not.toContain('Pagos de tarjeta')
+    expect(t).not.toContain('(caja)')
+    expect(t).toContain('TOTAL GASTOS')
+  })
+
+  it('tarjetasSinPagar === ["Visa"] y el texto trae "Por pagar" y "(Visa)"; sin pendientes no hay "TARJETAS PENDIENTES"', () => {
+    const a = almacenCorte()
+    const r = generarReporte(a, '2026-12')
+    expect(r.tarjetasSinPagar).toEqual(['Visa'])
+    const t = generarTextoReporte(r)
+    expect(t).toContain('Por pagar')
+    expect(t).toContain('(Visa)')
+    a.movimientos = a.movimientos.map((m) =>
+      m.pagadoCon === null && m.metodoPago === 'tc' ? { ...m, pagadoCon: 'x' } : m,
+    )
+    const r2 = generarReporte(a, '2026-12')
+    expect(r2.tarjetasSinPagar).toEqual([])
+    expect(generarTextoReporte(r2)).not.toContain('TARJETAS PENDIENTES')
+  })
+
+  it('mes nuevo: "TOTAL PAGADO EN DEUDA" sin la nota "(cuotas y pagos de tarjeta)"', () => {
+    const t = generarTextoReporte(generarReporte(almacenCorte(), '2026-12'))
+    expect(t).toContain('TOTAL PAGADO EN DEUDA')
+    expect(t).not.toContain('(cuotas y pagos de tarjeta)')
   })
 })

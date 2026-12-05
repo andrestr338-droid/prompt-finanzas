@@ -43,6 +43,8 @@ const CAMPOS_DATOS = [
   'tarjetas',
   'categorias',
   'avisosDisparados',
+  'pagosTarjeta',
+  'corteTarjeta',
   'config',
 ] as const satisfies readonly (keyof Almacen)[]
 
@@ -74,7 +76,7 @@ type NombreAccion =
   | 'agregarTarjeta'
   | 'editarTarjeta'
   | 'eliminarTarjeta'
-  | 'pagarTarjeta'
+  | 'deshacerPagoTarjeta'
   | 'actualizarConfig'
 
 export interface OpcionesAviso {
@@ -86,6 +88,8 @@ export type AccionesAlmacen = {
   [K in Exclude<NombreAccion, 'corregirSaldoDeuda'>]: SinAlmacen<(typeof acc)[K]>
 } & {
   // true si se aplicó; false si la acción falló (el toast ya avisó).
+  // Mes nuevo → { movimiento: null, pago }; mes antiguo → { movimiento, pago: null }. undefined si falló.
+  pagarTarjeta(tarjetaId: string, mes: Mes, ctx?: acc.Ctx): acc.ResultadoPagoTarjeta | undefined
   corregirSaldoDeuda(...args: Parameters<SinAlmacen<typeof acc.corregirSaldoDeuda>>): boolean
   agregarCategoria(datos: DatosCategoria): boolean
   editarCategoria(id: string, datos: DatosCategoria): boolean
@@ -117,6 +121,8 @@ export function almacenActual(estado: Almacen): Almacen {
     tarjetas: estado.tarjetas,
     categorias: estado.categorias,
     avisosDisparados: estado.avisosDisparados,
+    pagosTarjeta: estado.pagosTarjeta,
+    corteTarjeta: estado.corteTarjeta,
     config: estado.config,
   }
 }
@@ -285,9 +291,10 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       const r = intentar(() => acc.pagarTarjeta(antes, tarjetaId, mes, ctx))
       if (!r) return undefined
       set(r.almacen)
-      // El "Pago tarjeta" no cuenta en ningún presupuesto (v2.1.1): no mueve tarros ni dispara avisos.
-      return r.movimiento
+      // Ni la marca (mes nuevo) ni el pago antiguo cuentan en presupuestos: no mueven tarros ni disparan avisos.
+      return r
     },
+    deshacerPagoTarjeta: (...args) => ejecutar(acc.deshacerPagoTarjeta, args),
     actualizarConfig: (...args) => ejecutar(acc.actualizarConfig, args),
 
     agregarCategoria: (...args) => ejecutar(acc.agregarCategoria, args),

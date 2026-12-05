@@ -7,3 +7,4 @@ dist/
 coverage/
 test/fixtures/v1-real.json
 .gstack/
+test/fixtures/real/

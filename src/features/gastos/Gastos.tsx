@@ -7,9 +7,11 @@ import {
   agruparPorFecha,
   datosGrafica,
   gastadoPorCategoria,
+  gastadoPorCategoriaYMetodo,
   movimientosDelMes,
-  pendienteTarjetaPorCategoria,
-  resumenPendienteTarjeta,
+  tarjetasConCompras,
+  tarjetasSinPagar,
+  tarjetasSinPagarPorCategoria,
   totalesMes,
 } from '../../lib/selectores'
 import { formatCOP } from '../../lib/dinero'
@@ -23,6 +25,8 @@ import FiltrosCategoria from './FiltrosCategoria'
 import type { Movimiento } from '../../lib/tipos'
 import { conFiltros, filtrarMovimientos, parsearFiltros, type FiltroGastos } from './filtro'
 import PanelTarjetas from './PanelTarjetas'
+import AvisoTarjetas from './AvisoDeTarjetas'
+import { avisoTarjetas } from './avisoTarjetas'
 
 // Movimientos visibles del mes, filtrados (ver filtrarMovimientos) y agrupados por fecha.
 function gruposDelMes(movimientos: Movimiento[], mes: Mes, f: FiltroGastos) {
@@ -36,6 +40,7 @@ export default function Gastos() {
   const movimientos = useAlmacen((s) => s.movimientos)
   const tarjetas = useAlmacen((s) => s.tarjetas)
   const categorias = useAlmacen((s) => s.categorias)
+  const corteTarjeta = useAlmacen((s) => s.corteTarjeta)
 
   const crudo = parsearFiltros(params)
   // Una categoría desconocida en la URL se trata como ausente.
@@ -63,16 +68,33 @@ export default function Gastos() {
     () => gastadoPorCategoria(movimientos, mes, categorias),
     [movimientos, mes, categorias],
   )
-  const pendiente = useMemo(
-    () => pendienteTarjetaPorCategoria(movimientos, mes, categorias),
+  const columnas = useMemo(
+    () => datosGrafica(categorias, gastado, { incluirSinPresupuesto: true }),
+    [categorias, gastado],
+  )
+  const porMetodo = useMemo(
+    () => gastadoPorCategoriaYMetodo(movimientos, mes, categorias),
     [movimientos, mes, categorias],
   )
-  const columnas = useMemo(
-    () => datosGrafica(categorias, gastado, { incluirSinPresupuesto: true, pendiente }),
-    [categorias, gastado, pendiente],
+  const avisoGlobal = useMemo(
+    () =>
+      avisoTarjetas(
+        tarjetasSinPagar(movimientos, tarjetas, mes),
+        tarjetasConCompras(movimientos, tarjetas, mes),
+      ),
+    [movimientos, tarjetas, mes],
   )
-  const totalPendiente = resumenPendienteTarjeta(columnas)
-  const totales = totalesMes(movimientos, mes)
+  const avisoCategoria = useMemo(() => {
+    if (cat === null) return null
+    const sinPagar = tarjetasSinPagarPorCategoria(movimientos, tarjetas, mes, categorias)[cat] ?? []
+    const conCompras = tarjetasConCompras(
+      movimientosDelMes(movimientos, mes).filter((m) => m.categoriaId === cat),
+      tarjetas,
+      mes,
+    )
+    return avisoTarjetas(sinPagar, conCompras)
+  }, [movimientos, tarjetas, mes, categorias, cat])
+  const totales = totalesMes(movimientos, mes, corteTarjeta)
 
   const grupos = useMemo(
     () => gruposDelMes(movimientos, mes, { filtro, cat }),
@@ -82,6 +104,7 @@ export default function Gastos() {
   const nombreDelMes = nombreMes(mes, { conAño: false }).toLowerCase()
   const esTarjetas = filtro === 'tarjetas'
   const esIngresos = filtro === 'ingresos'
+  const split = cat !== null && (porMetodo[cat]?.tarjeta ?? 0) > 0 ? porMetodo[cat] : null
   const nuevo = (tipo: 'gasto' | 'ingreso') =>
     conFiltros(conMes(`/gastos/nuevo?tipo=${tipo}`), { filtro, cat })
 
@@ -107,21 +130,29 @@ export default function Gastos() {
           />
         )}
 
-        {esTarjetas || esIngresos ? null : (
+        {cat === null && !esTarjetas && !esIngresos ? (
+          <AvisoTarjetas
+            aviso={avisoGlobal}
+            to={conFiltros(conMes('/gastos'), { filtro: 'tarjetas', cat: null })}
+            className="mt-2"
+          />
+        ) : null}
+        {split ? (
           <>
-            <GraficaPresupuestos
-              compacta
-              columnas={columnas}
-              onTocar={(id) => elegir({ filtro: 'gastos', cat: id })}
-              className="mt-4"
-            />
-            {totalPendiente > 0 ? (
-              <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] text-text-2">
-                <CreditCard size={16} strokeWidth={1.75} aria-hidden="true" />
-                {`De esto, ${formatCOP(totalPendiente)} en tarjeta sin pagar`}
-              </p>
-            ) : null}
+            <p className="tabular mt-2 text-center text-[13px] text-text-2">
+              Efectivo {formatCOP(split.efectivo)} · Tarjeta {formatCOP(split.tarjeta)}
+            </p>
+            <AvisoTarjetas aviso={avisoCategoria} />
           </>
+        ) : null}
+
+        {esTarjetas || esIngresos ? null : (
+          <GraficaPresupuestos
+            compacta
+            columnas={columnas}
+            onTocar={(id) => elegir({ filtro: 'gastos', cat: id })}
+            className="mt-4"
+          />
         )}
 
         {esTarjetas ? (
