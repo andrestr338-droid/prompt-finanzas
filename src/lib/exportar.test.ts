@@ -197,6 +197,52 @@ describe('interpretarImportacion', () => {
     expect(r.ok && r.almacen).toStrictEqual(a)
   })
 
+  it('un v4 con una marca inválida conserva las válidas y suelta las compras huérfanas', () => {
+    const a = almacenConDatos()
+    a.movimientos = [
+      mov({ id: 'c1', metodoPago: 'tc', tarjetaId: 't1', mes: '2026-12', pagadoCon: 'p1' }),
+      mov({ id: 'c2', metodoPago: 'tc', tarjetaId: 't1', mes: '2026-12', pagadoCon: 'p2' }),
+    ]
+    a.pagosTarjeta = [{ id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' }]
+    a.corteTarjeta = '2026-12'
+    const crudo = JSON.parse(exportarJSON(a, AHORA).contenido) as Record<string, unknown>
+    crudo.pagosTarjeta = [
+      { id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' },
+      { id: 'p2', mes: '2026-12', fecha: '2026-12-06' },
+    ]
+    const r = interpretarImportacion(JSON.stringify(crudo), AHORA)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.almacen.pagosTarjeta.map((p) => p.id)).toEqual(['p1'])
+      expect(r.almacen.movimientos.map((m) => m.pagadoCon)).toEqual(['p1', null])
+      expect(r.avisos).toContain('1 pago de tarjeta inválido se descartó')
+      expect(r.avisos).toContain('1 compra con tarjeta volvió a pendiente')
+    }
+  })
+
+  it('un v4 con pagosTarjeta completos no genera avisos ni cambios', () => {
+    const a = almacenConDatos()
+    a.movimientos = [mov({ id: 'c1', metodoPago: 'tc', tarjetaId: 't1', mes: '2026-12', pagadoCon: 'p1' })]
+    a.pagosTarjeta = [{ id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' }]
+    a.corteTarjeta = '2026-12'
+    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
+    expect(r.ok && r.avisos).toEqual([])
+    expect(r.ok && r.almacen).toStrictEqual(a)
+  })
+
+  it('un v4 no toca compras con pagadoCon "v1" ni enlazadas a un pago antiguo', () => {
+    const a = almacenConDatos()
+    a.movimientos = [
+      mov({ id: 'c1', metodoPago: 'tc', tarjetaId: 't1', pagadoCon: 'v1' }),
+      mov({ id: 'c2', metodoPago: 'tc', tarjetaId: 't1', pagadoCon: 'pa' }),
+      mov({ id: 'pa', categoriaId: 'deuda', liquidaTarjeta: '2026-11' }),
+    ]
+    a.pagosTarjeta = []
+    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
+    expect(r.ok && r.avisos).toEqual([])
+    expect(r.ok && r.almacen.movimientos.map((m) => m.pagadoCon)).toEqual(['v1', 'pa', null])
+  })
+
   it('versión más nueva', () => {
     expect(interpretarImportacion('{"version":5}', AHORA)).toStrictEqual({
       ok: false,

@@ -213,9 +213,34 @@ function validarAlmacenV3oV4(
   if (x.version === 3) {
     return { almacen: migrarV3aV4(almacenV3 as unknown as AlmacenV3, ahora), avisos, origen: 'v3' }
   }
+  const crudos: unknown[] = Array.isArray(x.pagosTarjeta) ? x.pagosTarjeta : []
+  const pagosTarjeta = crudos.filter(esPagoTarjeta)
+  const descartadas = crudos.length - pagosTarjeta.length
+  const idsPago = new Set(pagosTarjeta.map((p) => p.id))
+  for (const m of almacenV3.movimientos) if (m.liquidaTarjeta !== null) idsPago.add(m.id)
+  let sueltas = 0
+  almacenV3.movimientos = almacenV3.movimientos.map((m) => {
+    if (m.pagadoCon === null || m.pagadoCon === 'v1' || idsPago.has(m.pagadoCon)) return m
+    sueltas++
+    return { ...m, pagadoCon: null }
+  })
+  if (descartadas > 0) {
+    avisos.push(
+      descartadas === 1
+        ? '1 pago de tarjeta inválido se descartó'
+        : `${descartadas} pagos de tarjeta inválidos se descartaron`,
+    )
+  }
+  if (sueltas > 0) {
+    avisos.push(
+      sueltas === 1
+        ? '1 compra con tarjeta volvió a pendiente'
+        : `${sueltas} compras con tarjeta volvieron a pendientes`,
+    )
+  }
   const almacen: Almacen = {
     ...almacenV3,
-    pagosTarjeta: Array.isArray(x.pagosTarjeta) && x.pagosTarjeta.every(esPagoTarjeta) ? x.pagosTarjeta : [],
+    pagosTarjeta,
     corteTarjeta:
       typeof x.corteTarjeta === 'string' && esMesValido(x.corteTarjeta)
         ? x.corteTarjeta
