@@ -33,8 +33,10 @@ function FilaMovimiento({ movimiento: m, tarjetas, to }: FilaMovimientoProps) {
   if (m.mes !== mesDe(m.fecha)) partes.push(`pagado el ${diaYMes(m.fecha)}`)
   if (m.metodoPago === 'tc') {
     const nombre = tarjetas.find((t) => t.id === m.tarjetaId)?.nombre
-    if (nombre) partes.push(nombre)
+    const estado = m.pagadoCon === null ? 'sin pagar' : 'pagada'
+    partes.push(nombre ? `${nombre} · ${estado}` : estado)
   }
+  if (m.liquidaTarjeta !== null) partes.push('Antiguo')
   return (
     <Fila
       icono={icono}

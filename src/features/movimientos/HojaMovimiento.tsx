@@ -39,17 +39,20 @@ function notasDe(m: Movimiento, e: EstadoAlmacen): string[] {
   const meta = m.metaId === null ? undefined : e.metas.find((x) => x.id === m.metaId)
   if (meta) notas.push(`Aporte a ${meta.nombre}`)
   if (esItemTarjeta(m) && m.pagadoCon !== null) {
-    const pago = e.movimientos.find((x) => x.id === m.pagadoCon)
+    const marca = e.pagosTarjeta.find((x) => x.id === m.pagadoCon)
+    const pago = marca ? undefined : e.movimientos.find((x) => x.id === m.pagadoCon)
     notas.push(
-      pago
-        ? `Pagado en el pago de tarjeta del ${diaYMes(pago.fecha)}. Para cambiarlo o borrarlo, borra primero ese pago.`
-        : 'Pagado en la versión anterior de la app',
+      marca
+        ? `Pagado el ${diaYMes(marca.fecha)}. Para cambiarlo o borrarlo, deshaz ese pago en Tarjetas.`
+        : pago
+          ? `Pagado en el pago de tarjeta del ${diaYMes(pago.fecha)}. Para cambiarlo o borrarlo, borra primero ese pago.`
+          : 'Pagado en la versión anterior de la app',
     )
   }
   if (m.liquidaTarjeta !== null) {
     const tarjeta = e.tarjetas.find((t) => t.id === m.tarjetaId)?.nombre ?? 'Tarjeta'
     notas.push(
-      `Pago de tarjeta ${tarjeta} — ${nombreMes(m.liquidaTarjeta)}: al borrarlo sus compras vuelven a pendientes`,
+      `Antiguo · Pago de tarjeta ${tarjeta} — ${nombreMes(m.liquidaTarjeta)}: al borrarlo sus compras vuelven a pendientes`,
     )
   }
   return notas

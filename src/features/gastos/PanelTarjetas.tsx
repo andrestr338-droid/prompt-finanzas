@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp, CreditCard } from '../../lib/iconos'
-import { BotonPrimario, Confirmar, EstadoVacio, Tarjeta } from '../../components/ui'
+import { BotonPrimario, BotonSecundario, Confirmar, EstadoVacio, Tarjeta } from '../../components/ui'
 import { formatCOP } from '../../lib/dinero'
 import { formatFechaCorta, nombreMes, type Mes } from '../../lib/fechas'
-import { itemsTarjetaDelMes, type GrupoTarjeta } from '../../lib/selectores'
+import { esMesAntiguo, itemsTarjetaDelMes, type GrupoTarjeta } from '../../lib/selectores'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
@@ -12,7 +12,15 @@ import { conFiltro } from './filtro'
 
 const microEtiqueta = 'text-xs font-medium uppercase tracking-wide text-text-3'
 
-function GrupoTarjetaVista({ grupo, mes }: { grupo: GrupoTarjeta; mes: Mes }) {
+function GrupoTarjetaVista({
+  grupo,
+  mes,
+  antiguo,
+}: {
+  grupo: GrupoTarjeta
+  mes: Mes
+  antiguo: boolean
+}) {
   const { conMes } = useMes()
   const tarjetas = useAlmacen((s) => s.tarjetas)
   const [confirmando, setConfirmando] = useState(false)
@@ -21,11 +29,26 @@ function GrupoTarjetaVista({ grupo, mes }: { grupo: GrupoTarjeta; mes: Mes }) {
   const nombreDelMes = nombreMes(mes, { conAño: false }).toLowerCase()
   const Chevron = verPagados ? ChevronUp : ChevronDown
 
+  const ultimo = grupo.pagos[grupo.pagos.length - 1]
+  const fechaPago = antiguo ? grupo.pago?.fecha : ultimo?.fecha
+  const n = grupo.pendientes.length
+  const textoConfirmar = antiguo
+    ? `Se registra un gasto de Deuda por ${formatCOP(grupo.totalPendiente)} en ${nombreDelMes}`
+    : `Se marcan como pagadas ${n === 1 ? '1 compra' : `${n} compras`} por ${formatCOP(grupo.totalPendiente)}. No se crea ningún gasto.`
+
+  const deshacer = () => {
+    if (!ultimo) return
+    useAlmacen.getState().deshacerPagoTarjeta(ultimo.id)
+    if (!useAlmacen.getState().pagosTarjeta.some((p) => p.id === ultimo.id)) {
+      useToasts.getState().mostrar('Pago deshecho')
+    }
+  }
+
   const pagar = () => {
     setConfirmando(false)
     if (!tarjeta) return
-    const pago = useAlmacen.getState().pagarTarjeta(tarjeta.id, mes)
-    if (pago) useToasts.getState().mostrar('Tarjeta pagada')
+    const r = useAlmacen.getState().pagarTarjeta(tarjeta.id, mes)
+    if (r) useToasts.getState().mostrar('Tarjeta pagada')
   }
 
   return (
@@ -67,11 +90,16 @@ function GrupoTarjetaVista({ grupo, mes }: { grupo: GrupoTarjeta; mes: Mes }) {
           <Confirmar
             abierta={confirmando}
             titulo={`Pagar ${tarjeta.nombre}`}
-            texto={`Se registra un gasto de Deuda por ${formatCOP(grupo.totalPendiente)} en ${nombreDelMes}`}
+            texto={textoConfirmar}
             etiquetaConfirmar="Pagar tarjeta"
             onConfirmar={pagar}
             onCancelar={() => setConfirmando(false)}
           />
+          {antiguo ? (
+            <p className="mt-2 text-[13px] text-text-2">
+              Mes antiguo: pagar crea el gasto en Deuda, como antes
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -104,10 +132,13 @@ function GrupoTarjetaVista({ grupo, mes }: { grupo: GrupoTarjeta; mes: Mes }) {
               {formatCOP(grupo.totalPagado)}
             </span>
           </div>
-          {grupo.pago ? (
-            <p className="mt-1 text-sm text-text-2">
-              Pagada el {formatFechaCorta(grupo.pago.fecha)}
-            </p>
+          {fechaPago ? (
+            <p className="mt-1 text-sm text-text-2">Pagada el {formatFechaCorta(fechaPago)}</p>
+          ) : null}
+          {!antiguo && grupo.pagos.length > 0 ? (
+            <BotonSecundario className="mt-2" onClick={deshacer}>
+              Deshacer
+            </BotonSecundario>
           ) : null}
         </div>
       ) : null}
@@ -119,6 +150,8 @@ export default function PanelTarjetas({ mes }: { mes: Mes }) {
   const movimientos = useAlmacen((s) => s.movimientos)
   const tarjetas = useAlmacen((s) => s.tarjetas)
   const pagosTarjeta = useAlmacen((s) => s.pagosTarjeta)
+  const corteTarjeta = useAlmacen((s) => s.corteTarjeta)
+  const antiguo = esMesAntiguo(corteTarjeta, mes)
   const grupos = itemsTarjetaDelMes(movimientos, tarjetas, mes, pagosTarjeta)
   const nombreDelMes = nombreMes(mes, { conAño: false }).toLowerCase()
 
@@ -127,7 +160,7 @@ export default function PanelTarjetas({ mes }: { mes: Mes }) {
       <EstadoVacio
         icono={CreditCard}
         titulo={`Sin gastos con tarjeta en ${nombreDelMes}`}
-        texto="Las compras con tarjeta aparecen aquí hasta que las pagues."
+        texto="Las compras con tarjeta aparecen aquí; al pagar la tarjeta quedan marcadas como pagadas."
       />
     )
   }
@@ -135,7 +168,7 @@ export default function PanelTarjetas({ mes }: { mes: Mes }) {
   return (
     <div className="flex flex-col gap-3">
       {grupos.map((g) => (
-        <GrupoTarjetaVista key={g.tarjeta?.id ?? 'sin-tarjeta'} grupo={g} mes={mes} />
+        <GrupoTarjetaVista key={g.tarjeta?.id ?? 'sin-tarjeta'} grupo={g} mes={mes} antiguo={antiguo} />
       ))}
     </div>
   )
