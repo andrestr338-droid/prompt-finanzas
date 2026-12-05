@@ -13,10 +13,11 @@ export default function PlanMetas({ metas }: { metas: MetaConActual[] }) {
   const { mesActual } = useMes()
   const movimientos = useAlmacen((s) => s.movimientos)
   const fijos = useAlmacen((s) => s.fijos)
+  const corteTarjeta = useAlmacen((s) => s.corteTarjeta)
 
   const { ingresos, gastos } = useMemo(
-    () => totalesMes(movimientos, mesActual),
-    [movimientos, mesActual],
+    () => totalesMes(movimientos, mesActual, corteTarjeta),
+    [movimientos, mesActual, corteTarjeta],
   )
   const cuotasDeuda = useMemo(() => cuotasDeudaDelMes(fijos, mesActual), [fijos, mesActual])
   const { distribucion, disponible } = useMemo(

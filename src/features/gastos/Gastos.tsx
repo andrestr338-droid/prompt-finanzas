@@ -8,11 +8,8 @@ import {
   datosGrafica,
   gastadoPorCategoria,
   movimientosDelMes,
-  pendienteTarjetaPorCategoria,
-  resumenPendienteTarjeta,
   totalesMes,
 } from '../../lib/selectores'
-import { formatCOP } from '../../lib/dinero'
 import { categoriaPorId } from '../../lib/categorias'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
@@ -36,6 +33,7 @@ export default function Gastos() {
   const movimientos = useAlmacen((s) => s.movimientos)
   const tarjetas = useAlmacen((s) => s.tarjetas)
   const categorias = useAlmacen((s) => s.categorias)
+  const corteTarjeta = useAlmacen((s) => s.corteTarjeta)
 
   const crudo = parsearFiltros(params)
   // Una categoría desconocida en la URL se trata como ausente.
@@ -63,16 +61,11 @@ export default function Gastos() {
     () => gastadoPorCategoria(movimientos, mes, categorias),
     [movimientos, mes, categorias],
   )
-  const pendiente = useMemo(
-    () => pendienteTarjetaPorCategoria(movimientos, mes, categorias),
-    [movimientos, mes, categorias],
-  )
   const columnas = useMemo(
-    () => datosGrafica(categorias, gastado, { incluirSinPresupuesto: true, pendiente }),
-    [categorias, gastado, pendiente],
+    () => datosGrafica(categorias, gastado, { incluirSinPresupuesto: true }),
+    [categorias, gastado],
   )
-  const totalPendiente = resumenPendienteTarjeta(columnas)
-  const totales = totalesMes(movimientos, mes)
+  const totales = totalesMes(movimientos, mes, corteTarjeta)
 
   const grupos = useMemo(
     () => gruposDelMes(movimientos, mes, { filtro, cat }),
@@ -108,20 +101,12 @@ export default function Gastos() {
         )}
 
         {esTarjetas || esIngresos ? null : (
-          <>
-            <GraficaPresupuestos
-              compacta
-              columnas={columnas}
-              onTocar={(id) => elegir({ filtro: 'gastos', cat: id })}
-              className="mt-4"
-            />
-            {totalPendiente > 0 ? (
-              <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] text-text-2">
-                <CreditCard size={16} strokeWidth={1.75} aria-hidden="true" />
-                {`De esto, ${formatCOP(totalPendiente)} en tarjeta sin pagar`}
-              </p>
-            ) : null}
-          </>
+          <GraficaPresupuestos
+            compacta
+            columnas={columnas}
+            onTocar={(id) => elegir({ filtro: 'gastos', cat: id })}
+            className="mt-4"
+          />
         )}
 
         {esTarjetas ? (

@@ -118,7 +118,8 @@ function GrupoTarjetaVista({ grupo, mes }: { grupo: GrupoTarjeta; mes: Mes }) {
 export default function PanelTarjetas({ mes }: { mes: Mes }) {
   const movimientos = useAlmacen((s) => s.movimientos)
   const tarjetas = useAlmacen((s) => s.tarjetas)
-  const grupos = itemsTarjetaDelMes(movimientos, tarjetas, mes)
+  const pagosTarjeta = useAlmacen((s) => s.pagosTarjeta)
+  const grupos = itemsTarjetaDelMes(movimientos, tarjetas, mes, pagosTarjeta)
   const nombreDelMes = nombreMes(mes, { conAño: false }).toLowerCase()
 
   if (grupos.length === 0) {

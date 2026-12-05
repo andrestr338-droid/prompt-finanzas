@@ -51,7 +51,7 @@ export interface Reporte {
 }
 
 export function generarReporte(a: Almacen, mes: Mes): Reporte {
-  const { ingresos, gastos, saldo } = totalesMes(a.movimientos, mes)
+  const { ingresos, gastos, saldo } = totalesMes(a.movimientos, mes, a.corteTarjeta)
   const gastosPorCategoria = gastadoPorCategoria(a.movimientos, mes, a.categorias)
   const delMes = movimientosDelMes(a.movimientos, mes)
 
