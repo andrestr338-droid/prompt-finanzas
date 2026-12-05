@@ -24,7 +24,7 @@
 
 ## Review Focus
 
-1. Un pago antiguo hecho después de migrar (pagar la Visa de noviembre el 10 de diciembre, corte `2026-12`): el movimiento queda en Deuda con `mes = '2026-12'`, `liquidaTarjeta = '2026-11'`, y `totalesMes` de diciembre lo suma como gasto normal; las compras de noviembre siguen fuera del total de noviembre. (Tests en Task 2 y Task 3.)
+1. Un pago antiguo hecho después de migrar (pagar la Visa de noviembre el 10 de diciembre, corte `2026-12`): el movimiento queda en Deuda exactamente como hoy, con `fecha '2026-12-10'`, `mes = '2026-11'` y `liquidaTarjeta = '2026-11'`; cuenta en el total de noviembre (régimen antiguo) y no en el de diciembre. (Test en Task 3; corregido en ejecución: la primera versión decía `mes = '2026-12'`.)
 2. Dos pagos de la misma tarjeta en un mes nuevo (compra registrada después de pagar): el segundo marca solo la compra nueva; `deshacerPagoTarjeta` del segundo deja la primera marcada. (Task 3.)
 3. Un almacén v3 que ya tiene un pago del mes actual (Andrés pagó la tarjeta de diciembre antes de actualizar): el corte pasa a `2027-01` y diciembre sigue siendo antiguo; nada se duplica. (Task 1.)
 4. Borrar una tarjeta con marcas: sus `PagoTarjeta` desaparecen y las compras quedan `pagadoCon = null` y `tarjetaId = null` (grupo "Sin tarjeta"), sin referencias colgando. (Task 3.)
@@ -304,7 +304,7 @@ it('mes nuevo: segundo pago marca solo la compra posterior; deshacer el segundo 
 it('deshacerPagoTarjeta borra la marca y vuelve a pendientes; id desconocido → ErrorAccion', ...)
 it('un item marcado por un PagoTarjeta no se puede borrar ni cambiar monto/mes/tarjeta (mismos mensajes de hoy)', ...)
 it('eliminarTarjeta borra sus pagosTarjeta y deja pagadoCon null y tarjetaId null en sus compras', ...)
-it('pago antiguo hecho en un mes nuevo: corte 2026-12, pagar noviembre con ctx del 2026-12-10 → movimiento mes "2026-12", fecha "2026-12-10", liquidaTarjeta "2026-11"', ...)
+it('pago antiguo hecho en un mes nuevo: corte 2026-12, pagar noviembre con ctx del 2026-12-10 → movimiento mes "2026-11", fecha "2026-12-10", liquidaTarjeta "2026-11"; cuenta en totalesMes de noviembre y no en el de diciembre', ...)
 ```
 Los tests existentes que desestructuran `{ almacen, movimiento }` y usan `movimiento.monto` necesitan `expect(movimiento).not.toBeNull()` antes (o `movimiento!`).
 

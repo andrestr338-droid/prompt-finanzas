@@ -46,9 +46,10 @@ configurar nada extra en cada una. Y no quiere que el historial viejo se mueva: 
 - `esMesAntiguo(a, mes) = compararMes(mes, a.corteTarjeta) < 0`. El régimen lo decide **el mes del movimiento**
   (`m.mes`), nunca la fecha de hoy: una compra de noviembre registrada tarde en diciembre es antigua.
 - Un pago antiguo hecho después de la actualización (p. ej. pagar la Visa de noviembre el 10 de diciembre) crea el
-  movimiento en Deuda con fecha de hoy, `mes` = mes del pago (diciembre) y `liquidaTarjeta` = noviembre, igual que
-  hoy. En diciembre (nuevo) ese movimiento cuenta como gasto normal: las compras de noviembre nunca contaron, así
-  que la plata se cuenta una vez.
+  movimiento en Deuda exactamente como hoy: `fecha` = hoy, `mes` = noviembre (el mes de la tarjeta pagada) y
+  `liquidaTarjeta` = noviembre. Cuenta en el total de noviembre (régimen antiguo: la plata entra al pagar) y no en el
+  de diciembre, así que se cuenta una sola vez. **[Corregido durante la ejecución: la primera versión decía `mes` =
+  diciembre, que cambiaba el comportamiento antiguo.]**
 - No se expone en Ajustes ni se puede cambiar desde la UI.
 
 ## 4. Modelo y selectores **[Claude]**
