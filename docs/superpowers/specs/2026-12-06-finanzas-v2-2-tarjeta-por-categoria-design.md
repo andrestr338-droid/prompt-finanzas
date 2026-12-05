@@ -82,7 +82,8 @@ configurar nada extra en cada una. Y no quiere que el historial viejo se mueva: 
   `almacen.tarjetas`), `tarjetasConCompras(movs, tarjetas, mes): Tarjeta[]` y
   `tarjetasSinPagarPorCategoria(movs, tarjetas, mes, categorias): Record<string, Tarjeta[]>`. Valen igual para
   meses antiguos y nuevos (dependen de `pagadoCon`, no del régimen).
-- `gruposTarjeta` añade `pagos: PagoTarjeta[]` (del mes nuevo) junto al `pago: Movimiento | null` antiguo.
+- `itemsTarjetaDelMes(movs, tarjetas, mes, pagosTarjeta)` añade a cada grupo `pagos: PagoTarjeta[]` (del mes nuevo)
+  junto al `pago: Movimiento | null` antiguo. `almacenVacio(ahora = new Date())` fija `corteTarjeta = mesActual(ahora)`.
 - `pendienteTarjetaPorCategoria`, `resumenPendienteTarjeta`, `alturaPendiente` y la prop `pendiente` de
   `datosGrafica`/`ColumnaGrafica` se eliminan (código y tests). La columna "Otras" suma Efectivo y Tarjeta de las
   agrupadas y no lleva aviso propio.
@@ -95,21 +96,25 @@ configurar nada extra en cada una. Y no quiere que el historial viejo se mueva: 
 
 ## 5. Pantallas **[Claude, con el look de DESIGN.md]**
 
-- **Tarro / columna de cada categoría** (Inicio y Gastos): agua sin franja, en todos los meses. Debajo del tarro, en
-  vez de una cifra, dos líneas cuando hay tarjeta ese mes: `Efectivo $ 120.000` y `Tarjeta $ 80.000`, y en 13 px
-  `--text-2` el aviso de la regla 3 para esa categoría. Sin tarjeta: una sola cifra como hoy.
-- **Lista de Gastos con `?cat`**: las compras con tarjeta se muestran con su chip "Visa · sin pagar" o "Visa ·
+- **Tarro / columna de cada categoría** (Inicio y Gastos): agua sin franja, en todos los meses; la cifra bajo el
+  tarro sigue siendo el total de la categoría (las columnas miden ~60 px: no caben dos líneas con etiqueta). La
+  partición se ve al tocar la categoría: en **Gastos con `?cat`**, bajo el total del mes, una línea de 13 px
+  `--text-2` `Efectivo $ 120.000 · Tarjeta $ 80.000` (solo si la categoría tiene compras con tarjeta ese mes) y
+  debajo el aviso de la regla 3 para esa categoría. **[Claude: ajuste de §5 al ancho real de las columnas]**
+- **Lista de Gastos con `?cat`**: las compras con tarjeta llevan en el subtítulo "Visa · sin pagar" o "Visa ·
   pagada". Sin `?cat`, siguen fuera de la lista (viven en Tarjetas). Los pagos antiguos (Deuda) siguen en la lista
-  con chip **Antiguo** junto a "Pago tarjeta Visa — noviembre"; en meses nuevos no aparece ninguna línea de pago
-  nueva.
-- **Arriba de la pestaña Gastos**: una tira de 13 px con el aviso global (`Sin pagar: Visa, Master` en `--aviso`
-  / `Tarjetas pagadas` en `--text-2`), que al tocarla abre el panel Tarjetas.
+  con la etiqueta **Antiguo** en el subtítulo de "Pago tarjeta Visa — noviembre"; en meses nuevos no aparece ninguna
+  línea de pago nueva.
+- **Aviso global**: una línea de 13 px con icono de tarjeta (`Sin pagar: Visa, Master` en `--alert` / `Tarjetas
+  pagadas` en `--text-2`) bajo el total de la pestaña Gastos y bajo la gráfica de Inicio (donde estaba "De esto…"),
+  que al tocarla abre el panel Tarjetas. **[Claude: también en Inicio, para "saber de un vistazo"]**
 - **Panel Tarjetas** (`PanelTarjetas.tsx`): por tarjeta y mes, total de compras y botón **Pagar**. Mes nuevo: Pagar
   crea la marca sin abrir ningún formulario; si está pagada, `Pagada el 5 de diciembre` con **Deshacer** (solo el
   último pago). Mes antiguo: nota de 13 px `Mes antiguo: pagar crea el gasto en Deuda, como antes` y el
   comportamiento actual (Pagar crea el movimiento; se deshace borrando ese movimiento desde su hoja).
-- **Hoja de un movimiento**: el caso "Pago de tarjeta" se conserva para los antiguos, con el chip **Antiguo** y el
-  texto actual.
+- **Hoja de un movimiento**: el caso "Pago de tarjeta" se conserva para los antiguos, con `Antiguo · ` delante del
+  texto actual; una compra marcada por un pago nuevo dice "Pagado el 5 dic. Para cambiarlo o borrarlo, deshaz ese
+  pago en Tarjetas."
 - **Estado financiero** (`EstadoFinanciero.tsx`): deja de restar aparte las compras con tarjeta del mes actual (ya
   están en `gastos`) y muestra `Por pagar: $ X (Visa, Master)` solo como información.
 - **Inicio › Últimos movimientos**: vuelve a incluir las compras con tarjeta.
