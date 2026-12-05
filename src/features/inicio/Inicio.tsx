@@ -19,18 +19,22 @@ import { formatCOP } from '../../lib/dinero'
 import { nombreMes } from '../../lib/fechas'
 import {
   datosGrafica,
-  esItemTarjeta,
   fijosAtrasados,
   fijosDelMes,
   gastadoPorCategoria,
   movimientosDelMes,
   resumenSobrePresupuesto,
+  tarjetasConCompras,
+  tarjetasSinPagar,
   totalesMes,
 } from '../../lib/selectores'
 import RedireccionAtajo from '../../routes/RedireccionAtajo'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
+import AvisoTarjetas from '../gastos/AvisoDeTarjetas'
+import { avisoTarjetas } from '../gastos/avisoTarjetas'
 import FilaMovimiento from '../gastos/FilaMovimiento'
+import { conFiltros } from '../gastos/filtro'
 import GraficaPresupuestos from '../presupuestos/GraficaPresupuestos'
 import BannerInstalar from './BannerInstalar'
 import BloqueSaldo from './BloqueSaldo'
@@ -60,6 +64,11 @@ export default function Inicio() {
     ? `${unica.nombre}: ${formatCOP((gastado[unica.id] ?? 0) - (unica.presupuesto ?? 0))} sobre el presupuesto`
     : `${formatCOP(totalSobre)} sobre presupuesto en ${excedidas.length} categorías`
 
+  const avisoGlobal = avisoTarjetas(
+    tarjetasSinPagar(movimientos, tarjetas, mes),
+    tarjetasConCompras(movimientos, tarjetas, mes),
+  )
+
   const verCategoria = (id: string) => {
     const [ruta, consulta = ''] = conMes('/gastos').split('?')
     const params = new URLSearchParams(consulta)
@@ -68,7 +77,6 @@ export default function Inicio() {
   }
 
   const ultimos = movimientosDelMes(movimientos, mes)
-    .filter((m) => !esItemTarjeta(m))
     .sort((a, b) => (a.creadoEn < b.creadoEn ? 1 : a.creadoEn > b.creadoEn ? -1 : 0))
     .slice(0, 5)
 
@@ -106,6 +114,12 @@ export default function Inicio() {
             {textoSobre}
           </p>
         ) : null}
+
+        <AvisoTarjetas
+          aviso={avisoGlobal}
+          to={conFiltros(conMes('/gastos'), { filtro: 'tarjetas', cat: null })}
+          className={excedidas.length > 0 ? 'mt-1.5' : 'mt-3'}
+        />
 
         <div className="my-4 flex flex-col gap-2">
           {masAntiguo ? (
