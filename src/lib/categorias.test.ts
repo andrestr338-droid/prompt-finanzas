@@ -158,10 +158,12 @@ describe('validarCategoria', () => {
 })
 
 describe('almacenVacio', () => {
-  it('versión 3, categorías iniciales y config por defecto', () => {
+  it('versión 4, categorías iniciales, tarjeta sin pagos y config por defecto', () => {
     const a = almacenVacio()
-    expect(a.version).toBe(3)
-    expect(VERSION_ALMACEN).toBe(3)
+    expect(a.version).toBe(4)
+    expect(VERSION_ALMACEN).toBe(4)
+    expect(almacenVacio(new Date(2026, 11, 6)).corteTarjeta).toBe('2026-12')
+    expect(a.pagosTarjeta).toEqual([])
     expect(a.movimientos).toEqual([])
     expect(a.fijos).toEqual([])
     expect(a.deudas).toEqual([])

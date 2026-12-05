@@ -12,3 +12,5 @@ Cada archivo es un objeto `DatosV1` (`{ fc_*: valor ya parseado }`), es decir lo
 
 `v1-real.json` (el respaldo exportado del iPhone de Andrés) vive solo en el PC: está en
 `.gitignore` y **nunca** se versiona.
+
+`real/` (en `.gitignore`): respaldos JSON reales exportados por la app, para `src/lib/migracion-real.test.ts`; nunca se versionan.

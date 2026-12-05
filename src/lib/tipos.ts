@@ -1,7 +1,7 @@
-// Tipos del almacén v3 (spec v2.1 §5.1). Dinero en pesos enteros; ids con crypto.randomUUID().
+// Tipos del almacén v4 (spec v2.2; v3 en spec v2.1 §5.1). Dinero en pesos enteros; ids con crypto.randomUUID().
 // Ciclo con categorias.ts: seguro, categoriasIniciales solo se llama dentro de almacenVacio().
 import { categoriasIniciales } from './categorias'
-import type { Fecha, Mes } from './fechas'
+import { type Fecha, type Mes, mesActual } from './fechas'
 
 // Categorías libres (spec v2.1 §5.1): entidades del usuario con presupuesto y avisos propios.
 export type ColorCategoria = 'gris' | 'amarillo' | 'durazno' | 'rosa' | 'menta' | 'azul' | 'cian'
@@ -108,7 +108,15 @@ export interface Config {
   tema: 'oscuro' | 'claro' | 'auto'
 }
 
-export const VERSION_ALMACEN = 3 as const
+// Marca de "tarjeta pagada" de un mes (v4): vale para los meses desde corteTarjeta.
+export interface PagoTarjeta {
+  id: string
+  tarjetaId: string
+  mes: Mes
+  fecha: Fecha
+}
+
+export const VERSION_ALMACEN = 4 as const
 
 export interface Almacen {
   version: typeof VERSION_ALMACEN
@@ -119,10 +127,12 @@ export interface Almacen {
   tarjetas: Tarjeta[]
   categorias: Categoria[]
   avisosDisparados: Record<Mes, Record<string, PorcentajeAviso[]>> // porcentajes ya avisados, por mes y categoría
+  pagosTarjeta: PagoTarjeta[]
+  corteTarjeta: Mes // desde este mes la tarjeta cuenta el día de la compra; antes, al pagarla
   config: Config
 }
 
-export function almacenVacio(): Almacen {
+export function almacenVacio(ahora: Date = new Date()): Almacen {
   return {
     version: VERSION_ALMACEN,
     movimientos: [],
@@ -132,6 +142,8 @@ export function almacenVacio(): Almacen {
     tarjetas: [],
     categorias: categoriasIniciales(),
     avisosDisparados: {},
+    pagosTarjeta: [],
+    corteTarjeta: mesActual(ahora),
     config: {
       nombreUsuario: '',
       ingresoMensualRef: 0,

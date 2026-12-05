@@ -1,5 +1,5 @@
-// Exportar (JSON y CSV) e importar (v3, v2 y respaldo v1). Funciones puras salvo compartirODescargar.
-import { hoy } from './fechas'
+// Exportar (JSON y CSV) e importar (v4, v3, v2 y respaldo v1). Funciones puras salvo compartirODescargar.
+import { esMesValido, hoy } from './fechas'
 import {
   CATEGORIA_VARIOS,
   categoriasIniciales,
@@ -7,9 +7,17 @@ import {
   nombreCategoria,
   normalizarAvisos,
 } from './categorias'
-import { esAlmacenV2, esRespaldoV1, migrarCompleto, migrarV2aV3 } from './migracion'
+import {
+  type AlmacenV3,
+  calcularCorteTarjeta,
+  esAlmacenV2,
+  esRespaldoV1,
+  migrarCompleto,
+  migrarV2aV3,
+  migrarV3aV4,
+} from './migracion'
 import { esItemTarjeta } from './selectores'
-import { type Almacen, almacenVacio, type Categoria, VERSION_ALMACEN } from './tipos'
+import { type Almacen, almacenVacio, type Categoria, type PagoTarjeta, VERSION_ALMACEN } from './tipos'
 
 export interface Archivo {
   nombre: string
@@ -27,7 +35,7 @@ export type Importacion =
   | {
       ok: true
       almacen: Almacen
-      origen: 'v1' | 'v2' | 'v3'
+      origen: 'v1' | 'v2' | 'v3' | 'v4'
       avisos: string[]
       resumen: ResumenImportacion
     }
@@ -145,12 +153,23 @@ function reponerCategoriasSistema(categorias: Categoria[]): {
   return { categorias: [...categorias, ...nuevas], repuso: true }
 }
 
+function esPagoTarjeta(e: unknown): e is PagoTarjeta {
+  return (
+    esObjeto(e) &&
+    typeof e.id === 'string' &&
+    typeof e.tarjetaId === 'string' &&
+    typeof e.mes === 'string' &&
+    typeof e.fecha === 'string'
+  )
+}
+
 // Forma mínima: arrays presentes, config objeto, elementos con id. Normaliza categorías y reasigna a Varios
-// los movimientos/fijos con categoriaId desconocido (nunca falla por eso).
-function validarAlmacenV3(
+// los movimientos/fijos con categoriaId desconocido (nunca falla por eso). Acepta v3 (se migra) y v4.
+function validarAlmacenV3oV4(
   x: Record<string, unknown>,
-): { almacen: Almacen; avisos: string[] } | null {
-  if (x.version !== VERSION_ALMACEN || !esObjeto(x.config)) return null
+  ahora: Date,
+): { almacen: Almacen; avisos: string[]; origen: 'v3' | 'v4' } | null {
+  if ((x.version !== 3 && x.version !== VERSION_ALMACEN) || !esObjeto(x.config)) return null
   for (const clave of MIEMBROS_ARRAY) {
     const lista = x[clave]
     if (!Array.isArray(lista)) return null
@@ -167,22 +186,22 @@ function validarAlmacenV3(
   const repuestas = reponerCategoriasSistema(categorias)
   const resto = { ...x }
   delete resto.exportadoEn
-  const almacen = {
+  const almacenV3 = {
     ...(resto as unknown as Almacen),
     categorias: categorias.length > 0 ? repuestas.categorias : categoriasIniciales(),
     avisosDisparados: esObjeto(x.avisosDisparados) ? x.avisosDisparados : {},
     config: { ...almacenVacio().config, ...x.config },
   } as Almacen
-  const ids = new Set(almacen.categorias.map((c) => c.id))
+  const ids = new Set(almacenV3.categorias.map((c) => c.id))
   const desconocida = (id: string | null) => id !== null && !ids.has(id)
   let movs = 0
   let fijos = 0
-  almacen.movimientos = almacen.movimientos.map((m) => {
+  almacenV3.movimientos = almacenV3.movimientos.map((m) => {
     if (!desconocida(m.categoriaId)) return m
     movs++
     return { ...m, categoriaId: CATEGORIA_VARIOS }
   })
-  almacen.fijos = almacen.fijos.map((f) => {
+  almacenV3.fijos = almacenV3.fijos.map((f) => {
     if (!desconocida(f.categoriaId)) return f
     fijos++
     return { ...f, categoriaId: CATEGORIA_VARIOS }
@@ -191,7 +210,18 @@ function validarAlmacenV3(
   if (categorias.length > 0 && repuestas.repuso) avisos.push(AVISO_CATEGORIAS_REPUESTAS)
   if (movs > 0) avisos.push(textoReasignados(movs, 'movimiento', 'movimientos'))
   if (fijos > 0) avisos.push(textoReasignados(fijos, 'fijo', 'fijos'))
-  return { almacen, avisos }
+  if (x.version === 3) {
+    return { almacen: migrarV3aV4(almacenV3 as unknown as AlmacenV3, ahora), avisos, origen: 'v3' }
+  }
+  const almacen: Almacen = {
+    ...almacenV3,
+    pagosTarjeta: Array.isArray(x.pagosTarjeta) && x.pagosTarjeta.every(esPagoTarjeta) ? x.pagosTarjeta : [],
+    corteTarjeta:
+      typeof x.corteTarjeta === 'string' && esMesValido(x.corteTarjeta)
+        ? x.corteTarjeta
+        : calcularCorteTarjeta(almacenV3.movimientos, ahora),
+  }
+  return { almacen, avisos, origen: 'v4' }
 }
 
 function resumenDe(a: Almacen): ResumenImportacion {
@@ -217,16 +247,16 @@ export function interpretarImportacion(texto: string, ahora: Date): Importacion 
   }
   if (esAlmacenV2(x)) {
     const avisos: string[] = []
-    const almacen = migrarV2aV3(x, avisos)
+    const almacen = migrarV3aV4(migrarV2aV3(x, avisos), ahora)
     return { ok: true, origen: 'v2', almacen, avisos, resumen: resumenDe(almacen) }
   }
   if (esObjeto(x)) {
     if (typeof x.version === 'number' && x.version > VERSION_ALMACEN) {
       return { ok: false, error: 'Este archivo es de una versión más nueva de la app' }
     }
-    const r = validarAlmacenV3(x)
+    const r = validarAlmacenV3oV4(x, ahora)
     if (r) {
-      return { ok: true, origen: 'v3', almacen: r.almacen, avisos: r.avisos, resumen: resumenDe(r.almacen) }
+      return { ok: true, origen: r.origen, almacen: r.almacen, avisos: r.avisos, resumen: resumenDe(r.almacen) }
     }
   }
   return { ok: false, error: 'El archivo no tiene el formato de FinanzasCOP' }

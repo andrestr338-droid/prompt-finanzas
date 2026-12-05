@@ -8,16 +8,20 @@ import {
   CLAVES_V1,
   type DatosV1,
   esAlmacenV2,
+  esAlmacenV3,
   esRespaldoV1,
   hayDatosV1,
   leerDatosV1,
+  calcularCorteTarjeta,
   migrarCompleto,
   migrarDesdeV1,
   migrarV2aV3,
+  migrarV3aV4,
 } from './migracion'
 import { almacenVacio } from './tipos'
 
 const AHORA = new Date(2026, 10, 27, 10, 30, 0)
+const DIC = new Date(2026, 11, 6, 10, 0)
 const pura = puraJson as DatosV1
 const mezclada = mezcladaJson as DatosV1
 const vacio = vacioJson as DatosV1
@@ -167,7 +171,7 @@ describe('migrarDesdeV1: demo mezclada con datos reales', () => {
   })
 
   it('presupuesto v3: pasa a las categorías; ahorro y deuda sin presupuesto', () => {
-    expect(almacen.version).toBe(3)
+    expect(almacen.version).toBe(4)
     expect(almacen).not.toHaveProperty('presupuestos')
     expect(almacen.categorias.map((c) => [c.id, c.presupuesto])).toEqual([
       ['varios', 700000],
@@ -494,7 +498,7 @@ describe('migrarDesdeV1: casos sueltos', () => {
 
   it('vacío → almacén vacío', () => {
     const { almacen, avisos } = migrar(vacio)
-    expect(almacen).toEqual(almacenVacio())
+    expect(almacen).toEqual(almacenVacio(AHORA))
     expect(avisos).toEqual([])
   })
 
@@ -553,7 +557,7 @@ describe('esRespaldoV1', () => {
 
   it('un respaldo con claves null migra igual que si faltaran', () => {
     const datos: DatosV1 = { fc_transacciones: null, fc_config: null }
-    expect(migrarCompleto(datos, AHORA)).toEqual(almacenVacio())
+    expect(migrarCompleto(datos, AHORA)).toEqual(almacenVacio(AHORA))
   })
 })
 
@@ -568,7 +572,7 @@ describe.skipIf(real === undefined)('respaldo real (solo local, fuera de git)', 
     const datos = esRespaldoV1(real) ? real.datos : (real as DatosV1)
     const avisos: string[] = []
     const almacen = migrarCompleto(datos, AHORA, avisos)
-    expect(almacen.version).toBe(3)
+    expect(almacen.version).toBe(4)
     expect(almacen.categorias).toHaveLength(4)
     expect(almacen.categorias.find((c) => c.id === 'varios')?.presupuesto).toBe(700000)
     expect(almacen.movimientos).toHaveLength(752)
@@ -749,5 +753,39 @@ describe('esAlmacenV2', () => {
     expect(esAlmacenV2({ ...almacenV2(), config: null })).toBe(false)
     expect(esAlmacenV2(null)).toBe(false)
     expect(esAlmacenV2([])).toBe(false)
+  })
+})
+
+describe('calcularCorteTarjeta', () => {
+  it.each([
+    [[], '2026-12'],
+    [[{ liquidaTarjeta: '2026-10' }, { liquidaTarjeta: null }], '2026-12'],
+    [[{ liquidaTarjeta: '2026-11' }], '2026-12'],
+    [[{ liquidaTarjeta: '2026-12' }], '2027-01'],
+    [[{ liquidaTarjeta: '2027-02' }, { liquidaTarjeta: '2026-12' }], '2027-03'],
+  ])('%j → %s', (movs, esperado) => {
+    expect(calcularCorteTarjeta(movs, DIC)).toBe(esperado)
+  })
+})
+
+describe('migrarV3aV4', () => {
+  it('añade pagosTarjeta vacío y corteTarjeta sin tocar ningún movimiento', () => {
+    const v3 = migrarV2aV3(migrarDesdeV1(mezclada, AHORA), []) // trae un pago con liquidaTarjeta '2026-10'
+    const v4 = migrarV3aV4(v3, DIC)
+    expect(v4.version).toBe(4)
+    expect(v4.pagosTarjeta).toEqual([])
+    expect(v4.corteTarjeta).toBe('2026-12')
+    expect(v4.movimientos).toStrictEqual(v3.movimientos)
+    expect(v4.fijos).toStrictEqual(v3.fijos)
+    expect(v4.avisosDisparados).toStrictEqual(v3.avisosDisparados)
+  })
+  it('migrarCompleto termina en v4', () => {
+    expect(migrarCompleto(mezclada, AHORA).version).toBe(4)
+  })
+  it('esAlmacenV3 reconoce un v3 y rechaza un v4 y un v2', () => {
+    const v3 = migrarV2aV3(migrarDesdeV1(mezclada, AHORA), [])
+    expect(esAlmacenV3(v3)).toBe(true)
+    expect(esAlmacenV3(migrarV3aV4(v3, DIC))).toBe(false)
+    expect(esAlmacenV3(migrarDesdeV1(mezclada, AHORA))).toBe(false)
   })
 })

@@ -43,6 +43,8 @@ const CAMPOS_DATOS = [
   'tarjetas',
   'categorias',
   'avisosDisparados',
+  'pagosTarjeta',
+  'corteTarjeta',
   'config',
 ] as const satisfies readonly (keyof Almacen)[]
 
@@ -117,6 +119,8 @@ export function almacenActual(estado: Almacen): Almacen {
     tarjetas: estado.tarjetas,
     categorias: estado.categorias,
     avisosDisparados: estado.avisosDisparados,
+    pagosTarjeta: estado.pagosTarjeta,
+    corteTarjeta: estado.corteTarjeta,
     config: estado.config,
   }
 }

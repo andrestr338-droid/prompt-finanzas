@@ -36,7 +36,7 @@ function mov(parcial: Partial<Movimiento>): Movimiento {
 }
 
 function almacenConDatos(): Almacen {
-  const a = almacenVacio()
+  const a = almacenVacio(AHORA)
   a.tarjetas = [{ id: 't1', nombre: 'Visa Bancolombia' }]
   a.movimientos = [
     mov({ id: 'm1' }),
@@ -84,7 +84,14 @@ describe('exportarJSON', () => {
     expect(r.nombre).toBe('finanzas-cop-2026-11-27.json')
     const parsed = JSON.parse(r.contenido) as Record<string, unknown>
     expect(parsed.exportadoEn).toBe(AHORA.toISOString())
-    expect(parsed.version).toBe(3)
+    expect(parsed.version).toBe(4)
+  })
+
+  it('exportarJSON incluye pagosTarjeta y corteTarjeta', () => {
+    const a = almacenConDatos()
+    const parsed = JSON.parse(exportarJSON(a, AHORA).contenido) as Record<string, unknown>
+    expect(parsed.corteTarjeta).toBe(a.corteTarjeta)
+    expect(parsed.pagosTarjeta).toEqual([])
   })
 })
 
@@ -132,25 +139,66 @@ describe('interpretarImportacion', () => {
     expect(r.ok).toBe(true)
     if (r.ok) {
       expect(r.origen).toBe('v1')
-      expect(r.almacen.version).toBe(3)
+      expect(r.almacen.version).toBe(4)
       expect(r.resumen.movimientos).toBe(r.almacen.movimientos.length)
     }
   })
 
-  it('JSON v3 exportado vuelve igual, sin exportadoEn', () => {
+  it('JSON v4 exportado vuelve igual, sin exportadoEn', () => {
     const a = almacenConDatos()
     const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
     expect(r.ok).toBe(true)
     if (r.ok) {
-      expect(r.origen).toBe('v3')
+      expect(r.origen).toBe('v4')
       expect(r.almacen).toStrictEqual(a)
       expect('exportadoEn' in r.almacen).toBe(false)
       expect(r.resumen).toStrictEqual({ movimientos: 6, fijos: 0, deudas: 0, metas: 0 })
     }
   })
 
+  it('importar un JSON v3 → origen v3, version 4, corteTarjeta "2026-11" y pagosTarjeta []', () => {
+    const { pagosTarjeta, corteTarjeta, ...resto } = almacenConDatos()
+    expect(pagosTarjeta).toEqual([])
+    expect(corteTarjeta).toBe('2026-11')
+    const r = interpretarImportacion(JSON.stringify({ ...resto, version: 3 }), AHORA)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.origen).toBe('v3')
+      expect(r.almacen.version).toBe(4)
+      expect(r.almacen.corteTarjeta).toBe('2026-11')
+      expect(r.almacen.pagosTarjeta).toEqual([])
+    }
+  })
+
+  it('un v4 con corteTarjeta inválido o sin pagosTarjeta se normaliza con `ahora`', () => {
+    const base = JSON.parse(JSON.stringify(almacenConDatos())) as Record<string, unknown>
+    const sinPagos = { ...base }
+    delete sinPagos.pagosTarjeta
+    const r1 = interpretarImportacion(JSON.stringify({ ...sinPagos, corteTarjeta: 'ayer' }), AHORA)
+    const r2 = interpretarImportacion(
+      JSON.stringify({ ...base, corteTarjeta: 5, pagosTarjeta: [{ id: 1 }, 'x'] }),
+      AHORA,
+    )
+    for (const r of [r1, r2]) {
+      expect(r.ok).toBe(true)
+      if (r.ok) {
+        expect(r.origen).toBe('v4')
+        expect(r.almacen.corteTarjeta).toBe('2026-11')
+        expect(r.almacen.pagosTarjeta).toEqual([])
+      }
+    }
+  })
+
+  it('un v4 con pagosTarjeta válidos los conserva', () => {
+    const a = almacenConDatos()
+    a.pagosTarjeta = [{ id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' }]
+    a.corteTarjeta = '2026-12'
+    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
+    expect(r.ok && r.almacen).toStrictEqual(a)
+  })
+
   it('versión más nueva', () => {
-    expect(interpretarImportacion('{"version":4}', AHORA)).toStrictEqual({
+    expect(interpretarImportacion('{"version":5}', AHORA)).toStrictEqual({
       ok: false,
       error: 'Este archivo es de una versión más nueva de la app',
     })
@@ -199,7 +247,7 @@ describe('importar v2 y categorías desconocidas', () => {
     expect(r.ok).toBe(true)
     if (r.ok) {
       expect(r.origen).toBe('v2')
-      expect(r.almacen.version).toBe(3)
+      expect(r.almacen.version).toBe(4)
       expect(r.almacen.categorias.length).toBeGreaterThan(0)
       expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
     }
