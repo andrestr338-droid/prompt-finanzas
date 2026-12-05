@@ -695,7 +695,7 @@ export function pagarTarjeta(
       categoriaId: CATEGORIA_DEUDA,
       descripcion: `Pago tarjeta ${tarjeta.nombre} — ${nombreMes(mes)}`,
       fecha: hoy(ctx.ahora),
-      mes: mesDe(hoy(ctx.ahora)), // el pago cae en el mes en que se hace; liquidaTarjeta dice cuál liquida
+      mes,
       metodoPago: 'efectivo',
       tarjetaId,
       tipoIngreso: null,

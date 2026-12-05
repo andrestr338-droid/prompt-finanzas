@@ -36,7 +36,7 @@ import type { Ctx, DatosMovimiento } from './acciones'
 import type { DatosCategoria } from './categorias'
 import { hoy } from './fechas'
 import type { Mes } from './fechas'
-import { montoActualMeta, saldoDeuda } from './selectores'
+import { montoActualMeta, saldoDeuda, totalesMes } from './selectores'
 import { almacenVacio } from './tipos'
 import type { Almacen, Categoria, Deuda, Fijo, Meta, Movimiento } from './tipos'
 
@@ -806,15 +806,18 @@ describe('tarjetas', () => {
     ])
   })
 
-  it('pago antiguo hecho en un mes nuevo: movimiento en el mes de hoy, liquidaTarjeta el mes pagado', () => {
+  it('pago antiguo hecho en un mes nuevo: conserva el mes de la tarjeta, fecha de hoy', () => {
     const ctx = crearCtx(new Date(2026, 11, 10, 10, 0), 'p')
-    const { movimiento, pago } = pagarTarjeta(conPendientes('2026-12'), 't1', '2026-11', ctx)
+    const { almacen, movimiento, pago } = pagarTarjeta(conPendientes('2026-12'), 't1', '2026-11', ctx)
     expect(pago).toBeNull()
+    expect(movimiento).not.toBeNull()
     expect(movimiento).toMatchObject({
-      mes: '2026-12',
+      mes: '2026-11',
       fecha: '2026-12-10',
       liquidaTarjeta: '2026-11',
     })
+    expect(totalesMes(almacen.movimientos, '2026-11', '2026-12').gastos).toBe(63000)
+    expect(totalesMes(almacen.movimientos, '2026-12', '2026-12').gastos).toBe(0)
   })
 
   it('un item pagado solo permite editar descripción y categoría, y no se puede borrar', () => {
