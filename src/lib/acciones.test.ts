@@ -25,6 +25,7 @@ import {
   eliminarMovimiento,
   eliminarTarjeta,
   fijarAvisosPorDefecto,
+  deshacerPagoTarjeta,
   pagarTarjeta,
   reordenarCategorias,
   sincronizarFijosConDeudas,
@@ -34,6 +35,7 @@ import {
 import type { Ctx, DatosMovimiento } from './acciones'
 import type { DatosCategoria } from './categorias'
 import { hoy } from './fechas'
+import type { Mes } from './fechas'
 import { montoActualMeta, saldoDeuda } from './selectores'
 import { almacenVacio } from './tipos'
 import type { Almacen, Categoria, Deuda, Fijo, Meta, Movimiento } from './tipos'
@@ -292,7 +294,7 @@ describe('tildarFijo / destildarFijo', () => {
 
   it('destildar un fijo cuyo movimiento ya está en un pago de tarjeta lanza y no cambia nada', () => {
     const tildado = tildarFijo(
-      almacenCon({ fijos: [fijo()], tarjetas: [visa] }),
+      almacenCon({ fijos: [fijo()], tarjetas: [visa], corteTarjeta: '2026-12' }),
       'f1',
       '2026-11',
       crearCtx(),
@@ -654,8 +656,8 @@ describe('metas', () => {
 })
 
 describe('tarjetas', () => {
-  const conPendientes = (): Almacen => {
-    const a = almacenCon({ tarjetas: [visa] })
+  const conPendientes = (corteTarjeta: Mes = '2026-12'): Almacen => {
+    const a = almacenCon({ tarjetas: [visa], corteTarjeta })
     const r1 = agregarMovimiento(
       a,
       gasto({ monto: 28000, metodoPago: 'tc', tarjetaId: 't1' }),
@@ -685,9 +687,10 @@ describe('tarjetas', () => {
 
   it('pagarTarjeta crea el pago por la suma de pendientes y los marca pagados', () => {
     const a = conPendientes()
-    const { almacen, movimiento } = inmutable(a, (x) =>
+    const { almacen, movimiento, pago } = inmutable(a, (x) =>
       pagarTarjeta(x, 't1', '2026-11', crearCtx(AHORA, 'p')),
     )
+    expect(pago).toBeNull()
     expect(movimiento).toStrictEqual({
       id: 'p1',
       tipo: 'gasto',
@@ -725,7 +728,7 @@ describe('tarjetas', () => {
     )
     expect(nueva.movimiento.pagadoCon).toBeNull()
     const segundo = pagarTarjeta(nueva.almacen, 't1', '2026-11', crearCtx(AHORA, 'q'))
-    expect(segundo.movimiento.monto).toBe(9000)
+    expect(segundo.movimiento?.monto).toBe(9000)
   })
 
   it('eliminar el pago devuelve los items a pendientes', () => {
@@ -735,6 +738,83 @@ describe('tarjetas', () => {
       ['i1', null],
       ['j1', null],
     ])
+  })
+
+  it('mes nuevo: pagarTarjeta crea la marca y no crea movimiento', () => {
+    const { almacen, movimiento, pago } = inmutable(conPendientes('2026-11'), (x) =>
+      pagarTarjeta(x, 't1', '2026-11', crearCtx(AHORA, 'p')),
+    )
+    expect(movimiento).toBeNull()
+    expect(pago).toStrictEqual({ id: 'p1', tarjetaId: 't1', mes: '2026-11', fecha: '2026-11-27' })
+    expect(almacen.pagosTarjeta).toStrictEqual([pago])
+    expect(almacen.movimientos).toHaveLength(2)
+    expect(almacen.movimientos.map((m) => m.pagadoCon)).toStrictEqual(['p1', 'p1'])
+  })
+
+  it('mes nuevo sin pendientes → ErrorAccion', () => {
+    const a = almacenCon({ tarjetas: [visa], corteTarjeta: '2026-11' })
+    expect(() => pagarTarjeta(a, 't1', '2026-11', crearCtx())).toThrow(ErrorAccion)
+    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    expect(() => pagarTarjeta(almacen, 't1', '2026-11', crearCtx(AHORA, 'q'))).toThrow(ErrorAccion)
+  })
+
+  it('mes nuevo: segundo pago marca solo la compra posterior; deshacer el segundo deja la primera marcada', () => {
+    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    const nueva = agregarMovimiento(
+      almacen,
+      gasto({ monto: 9000, metodoPago: 'tc', tarjetaId: 't1' }),
+      crearCtx(AHORA, 'k'),
+    )
+    const segundo = pagarTarjeta(nueva.almacen, 't1', '2026-11', crearCtx(AHORA, 'q'))
+    expect(segundo.pago?.id).toBe('q1')
+    expect(segundo.almacen.pagosTarjeta.map((p) => p.id)).toStrictEqual(['p1', 'q1'])
+    expect(segundo.almacen.movimientos.map((m) => [m.id, m.pagadoCon])).toStrictEqual([
+      ['i1', 'p1'],
+      ['j1', 'p1'],
+      ['k1', 'q1'],
+    ])
+    const r = inmutable(segundo.almacen, (x) => deshacerPagoTarjeta(x, 'q1'))
+    expect(r.pagosTarjeta.map((p) => p.id)).toStrictEqual(['p1'])
+    expect(r.movimientos.map((m) => m.pagadoCon)).toStrictEqual(['p1', 'p1', null])
+  })
+
+  it('deshacerPagoTarjeta borra la marca y vuelve a pendientes; id desconocido → ErrorAccion', () => {
+    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    const r = inmutable(almacen, (x) => deshacerPagoTarjeta(x, 'p1'))
+    expect(r.pagosTarjeta).toStrictEqual([])
+    expect(r.movimientos.map((m) => m.pagadoCon)).toStrictEqual([null, null])
+    expect(() => deshacerPagoTarjeta(almacen, 'nope')).toThrow('No se encontró el pago')
+  })
+
+  it('un item marcado por un PagoTarjeta no se puede borrar ni cambiar monto/mes/tarjeta', () => {
+    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    expect(() => editarMovimiento(almacen, 'i1', { monto: 1 })).toThrow(
+      'Ya está incluido en un pago de tarjeta',
+    )
+    expect(() => editarMovimiento(almacen, 'i1', { mes: '2026-10' })).toThrow(ErrorAccion)
+    expect(() => editarMovimiento(almacen, 'i1', { tarjetaId: null })).toThrow(ErrorAccion)
+    expect(() => eliminarMovimiento(almacen, 'i1')).toThrow('Ya está incluido en un pago de tarjeta')
+  })
+
+  it('eliminarTarjeta borra sus pagosTarjeta y deja pagadoCon null y tarjetaId null en sus compras', () => {
+    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    const r = inmutable(almacen, (x) => eliminarTarjeta(x, 't1'))
+    expect(r.pagosTarjeta).toStrictEqual([])
+    expect(r.movimientos.map((m) => [m.tarjetaId, m.pagadoCon])).toStrictEqual([
+      [null, null],
+      [null, null],
+    ])
+  })
+
+  it('pago antiguo hecho en un mes nuevo: movimiento en el mes de hoy, liquidaTarjeta el mes pagado', () => {
+    const ctx = crearCtx(new Date(2026, 11, 10, 10, 0), 'p')
+    const { movimiento, pago } = pagarTarjeta(conPendientes('2026-12'), 't1', '2026-11', ctx)
+    expect(pago).toBeNull()
+    expect(movimiento).toMatchObject({
+      mes: '2026-12',
+      fecha: '2026-12-10',
+      liquidaTarjeta: '2026-11',
+    })
   })
 
   it('un item pagado solo permite editar descripción y categoría, y no se puede borrar', () => {

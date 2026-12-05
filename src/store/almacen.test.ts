@@ -400,6 +400,7 @@ describe('avisos de presupuesto', () => {
     iniciarConComida()
     const e = useAlmacen.getState()
     useAlmacen.setState({
+      corteTarjeta: '2026-12', // noviembre en régimen antiguo: el pago es un movimiento en Deuda
       categorias: e.categorias.map((c) => (c.id === 'deuda' ? { ...c, presupuesto: 500000 } : c)),
     })
     useAlmacen.getState().agregarTarjeta('Visa')
@@ -409,6 +410,41 @@ describe('avisos de presupuesto', () => {
     useAlmacen.getState().pagarTarjeta(tarjetaId, MES)
     expect(useAvisos.getState().actual).toBeNull()
     expect(useAlmacen.getState().avisosDisparados['2026-11']?.['deuda']).toBeUndefined()
+  })
+
+  it('pagarTarjeta en mes nuevo con Deuda presupuestada → marca sin aviso ni movimiento', () => {
+    iniciarConComida()
+    const e = useAlmacen.getState()
+    useAlmacen.setState({
+      corteTarjeta: MES,
+      categorias: e.categorias.map((c) => (c.id === 'deuda' ? { ...c, presupuesto: 500000 } : c)),
+    })
+    useAlmacen.getState().agregarTarjeta('Visa')
+    const tarjetaId = useAlmacen.getState().tarjetas[0]?.id ?? ''
+    useAlmacen.getState().agregarMovimiento(gasto(450000, { metodoPago: 'tc', tarjetaId }))
+    const r = useAlmacen.getState().pagarTarjeta(tarjetaId, MES)
+    expect(r?.movimiento).toBeNull()
+    expect(r?.pago).toMatchObject({ tarjetaId, mes: MES })
+    expect(useAvisos.getState().actual).toBeNull()
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['deuda']).toBeUndefined()
+  })
+
+  it('mes nuevo: la marca se guarda en fc_v2 y deshacerPagoTarjeta la quita', () => {
+    const s = new StorageFalso()
+    iniciarConComida(s)
+    useAlmacen.setState({ corteTarjeta: MES })
+    useAlmacen.getState().agregarTarjeta('Visa')
+    const tarjetaId = useAlmacen.getState().tarjetas[0]?.id ?? ''
+    useAlmacen.getState().agregarMovimiento(gasto(450000, { metodoPago: 'tc', tarjetaId }))
+    const r = useAlmacen.getState().pagarTarjeta(tarjetaId, MES)
+    const pagoId = r?.pago?.id ?? ''
+    expect(pagoId).not.toBe('')
+    expect(useAlmacen.getState().movimientos[0]?.pagadoCon).toBe(pagoId)
+    vi.advanceTimersByTime(200)
+    expect(leerV2(s)?.pagosTarjeta).toHaveLength(1)
+    useAlmacen.getState().deshacerPagoTarjeta(pagoId)
+    expect(useAlmacen.getState().pagosTarjeta).toStrictEqual([])
+    expect(useAlmacen.getState().movimientos[0]?.pagadoCon).toBeNull()
   })
 
   it('con el interruptor apagado el aviso flotante sale igual y onAviso no se llama', () => {
