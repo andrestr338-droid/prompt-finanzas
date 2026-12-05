@@ -92,7 +92,7 @@ export default function EstadoFinanciero({ reporte }: { reporte: Reporte }) {
         <Linea key={l.id} label={l.nombre} monto={l.monto} />
       ))}
       <Sep />
-      {reporte.comprasTarjeta > 0 ? (
+      {reporte.antiguo && reporte.comprasTarjeta > 0 ? (
         <>
           <Linea
             label="Compras con tarjeta (no salen de caja)"
@@ -102,12 +102,24 @@ export default function EstadoFinanciero({ reporte }: { reporte: Reporte }) {
           <Sep />
         </>
       ) : null}
-      <Linea label="TOTAL GASTOS (caja)" monto={reporte.gastos} fuerte />
+      <Linea
+        label={reporte.antiguo ? 'TOTAL GASTOS (caja)' : 'TOTAL GASTOS'}
+        monto={reporte.gastos}
+        fuerte
+      />
 
       {reporte.tarjetaPendiente > 0 ? (
         <>
           <Titulo>Tarjetas pendientes</Titulo>
-          <Linea label="Por pagar" monto={reporte.tarjetaPendiente} />
+          <Linea
+            label="Por pagar"
+            monto={reporte.tarjetaPendiente}
+            nota={
+              reporte.tarjetasSinPagar.length > 0
+                ? `(${reporte.tarjetasSinPagar.join(', ')})`
+                : undefined
+            }
+          />
         </>
       ) : null}
 
@@ -130,7 +142,11 @@ export default function EstadoFinanciero({ reporte }: { reporte: Reporte }) {
 
       <Titulo>Resultado del mes</Titulo>
       <Linea label="Ingresos" monto={reporte.ingresos} />
-      <Linea label="Gastos (caja)" monto={reporte.gastos} prefijo="− " />
+      <Linea
+        label={reporte.antiguo ? 'Gastos (caja)' : 'Gastos'}
+        monto={reporte.gastos}
+        prefijo="− "
+      />
       <Linea label="Deuda pendiente de pagar" monto={reporte.deudaPendienteMes} prefijo="− " />
       <Sep />
       <div className="flex items-baseline justify-between gap-3 py-1.5">
