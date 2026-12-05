@@ -486,13 +486,13 @@ describe('totalesMes por régimen (corte 2026-12)', () => {
     mov({ mes: '2026-11', monto: 50 }),
     mov({ mes: '2026-12', fecha: '2026-12-03', monto: 300, metodoPago: 'tc', tarjetaId: 't1' }),
     mov({ mes: '2026-12', fecha: '2026-12-03', monto: 20 }),
-    mov({ mes: '2026-12', fecha: '2026-12-10', monto: 100, categoriaId: 'deuda', tarjetaId: 't1', liquidaTarjeta: '2026-11' }),
+    mov({ mes: '2026-12', fecha: '2026-12-10', monto: 100, categoriaId: 'deuda' }),
     mov({ mes: '2026-12', fecha: '2026-12-01', tipo: 'ingreso', categoriaId: null, monto: 1000 }),
   ]
   it('noviembre (antiguo): excluye la compra con tarjeta', () => {
     expect(totalesMes(movs, '2026-11', '2026-12').gastos).toBe(50)
   })
-  it('diciembre (nuevo): suma compras con tarjeta y el pago antiguo con fecha en diciembre', () => {
+  it('diciembre (nuevo): suma todos los gastos, compras con tarjeta incluidas', () => {
     expect(totalesMes(movs, '2026-12', '2026-12')).toEqual({ ingresos: 1000, gastos: 420, saldo: 580 })
   })
   it('esMesAntiguo', () => {

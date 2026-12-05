@@ -21,7 +21,8 @@ export function esMesAntiguo(corte: Mes, mes: Mes): boolean {
 
 // Dos regímenes. Mes antiguo (anterior al corte): `gastos` excluye los items de tarjeta y cuenta
 // el movimiento de pago (`liquidaTarjeta`), que es su efecto en caja. Mes nuevo: las compras con
-// tarjeta cuentan el día de la compra; un pago antiguo con fecha en este mes cuenta como gasto normal.
+// tarjeta cuentan el día de la compra: todos los gastos del mes cuentan, compras con tarjeta incluidas;
+// no hay movimientos de pago en meses nuevos.
 export function totalesMes(
   movs: Movimiento[],
   mes: Mes,

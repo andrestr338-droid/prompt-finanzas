@@ -74,8 +74,7 @@ configurar nada extra en cada una. Y no quiere que el historial viejo se mueva: 
   `avisosDisparados` no se toca y `gastadoPorCategoria` no cambia, así que la migración no vuelve a disparar
   avisos de porcentaje.
 - `totalesMes(movs, mes, corte)`: mes antiguo → igual que hoy (excluye compras con tarjeta, incluye pagos). Mes
-  nuevo → `gastos` = todos los gastos del mes (compras con tarjeta incluidas; un pago antiguo con fecha en este mes
-  es un gasto normal). `saldo = ingresos − gastos`.
+  nuevo → `gastos` = todos los gastos del mes (compras con tarjeta incluidas). `saldo = ingresos − gastos`.
 - `gastadoPorCategoria` **no cambia** (ya incluye compras con tarjeta y excluye pagos). Nueva
   `gastadoPorCategoriaYMetodo(movs, mes, categorias): Record<string, { efectivo: number; tarjeta: number }>`
   (efectivo + tarjeta = gastado; excluye pagos antiguos como `gastadoPorCategoria`).
@@ -89,8 +88,7 @@ configurar nada extra en cada una. Y no quiere que el historial viejo se mueva: 
   `datosGrafica`/`ColumnaGrafica` se eliminan (código y tests). La columna "Otras" suma Efectivo y Tarjeta de las
   agrupadas y no lleva aviso propio.
 - **Reporte mensual**: mes antiguo → igual que hoy (línea "Pagos de tarjeta", cuadre actual). Mes nuevo → sin esa
-  línea; las compras con tarjeta entran en su categoría; el "servicio de deuda" queda con cuotas de préstamo (y
-  pagos antiguos si los hay con fecha en ese mes). El cuadre del reporte se reconstruye con `totalesMes(…, corte)`.
+  línea; las compras con tarjeta entran en su categoría; el "servicio de deuda" queda con cuotas de préstamo. El cuadre del reporte se reconstruye con `totalesMes(…, corte)`.
 - **Exportar/importar** (JSON y CSV): el JSON incluye `corteTarjeta` y `pagosTarjeta`; el CSV conserva el estado
   `'pago'` para los pagos antiguos y añade nada nuevo (las marcas no son movimientos).
 - `package.json` → `2.2.0`.
