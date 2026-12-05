@@ -48,6 +48,7 @@ Al importar un respaldo, `src/lib/migracion.ts` convierte el JSON de la v1 al es
 - **Tema claro**: oscuro, claro o automático (según el sistema), en Ajustes.
 - **Migración v3**: un almacén v2 guardado se copia íntegro en `fc_v2_respaldo_v3` y se migra al esquema v3 (categorías por id) al abrir la app; los respaldos v1 y v2 se pueden seguir importando.
 - v2.1.1: el pago de tarjeta no cuenta en presupuestos; las compras pendientes se ven como franja clara en el tarro.
+- v2.2.0: cada categoría muestra Efectivo y Tarjeta; pagar la tarjeta solo marca las compras (meses desde el corte); lo anterior al corte queda como estaba, con etiqueta Antiguo.
 
 ## Sistema de diseño
 
