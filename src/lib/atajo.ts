@@ -75,7 +75,8 @@ export function leerDesdeTexto(entrada: string): ParametrosAtajo | null {
     .find((l) => l !== '')
   if (linea === undefined) return null
   const corte = linea.indexOf('?')
-  if (corte !== -1 || /^https?:\/\//i.test(linea)) {
+  const conClave = new RegExp(`(^|[?&])(${CLAVES_ATAJO.join('|')})=`).test(linea)
+  if (/^(https?:|\/|\?)/i.test(linea) || conClave) {
     const consulta = corte === -1 ? '' : (linea.slice(corte + 1).split('#')[0] ?? '')
     const params = new URLSearchParams(consulta)
     return CLAVES_ATAJO.some((k) => params.has(k)) ? leerParametros(params) : null
@@ -98,6 +99,12 @@ export function queryDeParametros(p: ParametrosAtajo): string {
   if (p.cat !== null) q.set('cat', p.cat)
   if (p.auto) q.set('auto', '1')
   return q.toString()
+}
+
+// Desde la hoja ya abierta (/nuevo o /gastos/nuevo) se reemplaza la entrada para que la pila no
+// quede con una hoja vacía a la que volver; desde otra pantalla (Inicio) se apila.
+export function destinoPegar(pathnameActual: string, query: string): { to: string; replace: boolean } {
+  return { to: `/nuevo?${query}`, replace: /\/nuevo\/?$/.test(pathnameActual) }
 }
 
 export function aplicarParametros(

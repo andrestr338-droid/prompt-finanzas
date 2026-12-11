@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { ClipboardPaste } from '../lib/iconos'
 import { useMes } from '../routes/useMes'
 import { useToasts } from '../store/toasts'
@@ -8,6 +8,7 @@ import { BotonRedondo } from './ui'
 // abre /nuevo con esos parámetros, el mismo camino (y la misma confirmación) que el enlace.
 export default function BotonPegar() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { conMes } = useMes()
   if (!navigator.clipboard?.readText) return null
 
@@ -15,11 +16,12 @@ export default function BotonPegar() {
     const toasts = useToasts.getState()
     try {
       const texto = await navigator.clipboard.readText()
-      const { leerDesdeTexto, queryDeParametros } = await import('../lib/atajo')
+      const { destinoPegar, leerDesdeTexto, queryDeParametros } = await import('../lib/atajo')
       const p = leerDesdeTexto(texto)
       if (p === null) return toasts.mostrar('El portapapeles no trae un gasto')
       // `pegado` avisa a la hoja ya abierta que llegó un enlace nuevo.
-      void navigate(conMes(`/nuevo?${queryDeParametros(p)}`), { state: { pegado: Date.now() } })
+      const { to, replace } = destinoPegar(pathname, queryDeParametros(p))
+      void navigate(conMes(to), { replace, state: { pegado: Date.now() } })
     } catch {
       toasts.mostrar('No pude leer el portapapeles. Pégalo en la descripción')
     }

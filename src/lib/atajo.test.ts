@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aplicarParametros, leerDesdeTexto, leerParametros, queryDeParametros } from './atajo'
+import { aplicarParametros, destinoPegar, leerDesdeTexto, leerParametros, queryDeParametros } from './atajo'
 import { interpretarFrase } from './voz'
 import type { Categoria, Movimiento, Tarjeta } from './tipos'
 
@@ -162,5 +162,21 @@ describe('queryDeParametros', () => {
   it('voz cruda se conserva', () => {
     const p = leerDesdeTexto('cuarenta mil en almuerzo')!
     expect(queryDeParametros(p)).toBe('voz=cuarenta+mil+en+almuerzo&auto=1')
+  })
+})
+
+describe('leerDesdeTexto con signo de pregunta', () => {
+  it('una frase con ? sigue siendo frase', () => {
+    expect(leerDesdeTexto('cuanto? 40 mil')).toMatchObject({ voz: 'cuanto? 40 mil', auto: true })
+  })
+})
+
+describe('destinoPegar', () => {
+  it('desde Inicio apila', () => {
+    expect(destinoPegar('/', 'voz=x')).toEqual({ to: '/nuevo?voz=x', replace: false })
+  })
+  it('desde la hoja abierta reemplaza', () => {
+    expect(destinoPegar('/nuevo', 'voz=x').replace).toBe(true)
+    expect(destinoPegar('/gastos/nuevo', 'voz=x').replace).toBe(true)
   })
 })
