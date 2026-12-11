@@ -126,3 +126,19 @@ export function formatFechaChip(fecha: Fecha): string {
   const { y, m, d } = partesFecha(fecha)
   return `${pad(d)}/${pad(m)}/${pad(y % 100)}`
 }
+
+// Cuántos días tiene el mes (28..31).
+export function ultimoDiaDelMes(mes: Mes): number {
+  const { y, m } = partesMes(mes)
+  return diasEnMes(y, m)
+}
+
+// Fecha del `dia` del mes; un día que el mes no tiene (31 en abril) cae en su último día.
+export function fechaDe(mes: Mes, dia: number): Fecha {
+  return `${mes}-${pad(Math.min(Math.max(1, Math.trunc(dia)), ultimoDiaDelMes(mes)))}`
+}
+
+// '2026-11-05' → '5 nov'
+export function formatDiaMes(fecha: Fecha): string {
+  return `${Number(fecha.slice(8, 10))} ${nombreMes(mesDe(fecha), { corto: true }).toLowerCase()}`
+}

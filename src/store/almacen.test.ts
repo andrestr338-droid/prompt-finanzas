@@ -620,6 +620,41 @@ describe('toasts', () => {
   })
 })
 
+describe('fijos automáticos en el store', () => {
+  const datos = { nombre: 'Arriendo', monto: 1200000, categoriaId: 'varios', desde: '2026-10' }
+
+  it('agregar un fijo automático registra el mes y avisa con "Ver" → /fijos', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    useAlmacen.getState().agregarFijo({ ...datos, automatico: true, dia: 5 })
+    const e = useAlmacen.getState()
+    expect(e.fijos[0]!.automaticoDesde).toBe(MES)
+    expect(e.fijos[0]!.pagos).toMatchObject([{ mes: MES, fecha: '2026-11-05', automatico: true }])
+    expect(e.movimientos).toHaveLength(1)
+    expect(useToasts.getState().actual).toMatchObject({
+      mensaje: 'Se registró 1 fijo: Arriendo',
+      accion: { texto: 'Ver', to: '/fijos' },
+    })
+  })
+
+  it('registrarAutomaticos(hoy) devuelve cuántos registró y no duplica', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    useAlmacen.getState().agregarFijo({ ...datos, automatico: true, dia: 28 })
+    expect(useAlmacen.getState().movimientos).toHaveLength(0)
+    expect(useAlmacen.getState().registrarAutomaticos('2026-11-28')).toBe(1)
+    expect(useAlmacen.getState().registrarAutomaticos('2026-11-28')).toBe(0)
+    expect(useAlmacen.getState().movimientos).toHaveLength(1)
+  })
+
+  it('al arrancar registra los pendientes', () => {
+    const s = new StorageFalso()
+    iniciarAlmacen(s, AHORA, opciones)
+    useAlmacen.getState().agregarFijo({ ...datos, automatico: true, dia: 28 })
+    vi.advanceTimersByTime(5000)
+    iniciarAlmacen(s, new Date(2026, 10, 29, 9, 0), opciones)
+    expect(useAlmacen.getState().movimientos).toHaveLength(1)
+  })
+})
+
 describe('listas múltiples', () => {
   it('crearLista activa la nueva, vacía y con las categorías iniciales; la otra conserva sus datos', () => {
     iniciarAlmacen(new StorageFalso(), AHORA, opciones)

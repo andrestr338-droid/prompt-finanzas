@@ -4,8 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMatches, useParams, useSearchParams } from 'react-router'
 import { Confirmar, Hoja } from '../../components/ui'
 import type { DatosMovimiento } from '../../lib/acciones'
-import { hoy, mesDe, nombreMes } from '../../lib/fechas'
-import type { Fecha } from '../../lib/fechas'
+import { formatDiaMes, hoy, nombreMes } from '../../lib/fechas'
 import { esItemTarjeta } from '../../lib/selectores'
 import type { Movimiento, Tarjeta } from '../../lib/tipos'
 import { useCerrarHoja } from '../../routes/useCerrarHoja'
@@ -17,11 +16,6 @@ import { formDesdeMovimiento, formInicial } from './useFormularioMovimiento'
 
 // Campos que no se pueden cambiar en un item ya pagado o en un pago de tarjeta.
 const CAMPOS_BLOQUEADOS = ['monto', 'mes', 'metodoPago', 'tarjetaId'] as const
-
-// '2026-11-05' → '5 nov'
-function diaYMes(fecha: Fecha): string {
-  return `${Number(fecha.slice(8, 10))} ${nombreMes(mesDe(fecha), { corto: true }).toLowerCase()}`
-}
 
 function estaBloqueado(m: Movimiento): boolean {
   return (esItemTarjeta(m) && m.pagadoCon !== null) || m.liquidaTarjeta !== null
@@ -43,9 +37,9 @@ function notasDe(m: Movimiento, e: EstadoAlmacen): string[] {
     const pago = marca ? undefined : e.movimientos.find((x) => x.id === m.pagadoCon)
     notas.push(
       marca
-        ? `Pagado el ${diaYMes(marca.fecha)}. Para cambiarlo o borrarlo, deshaz ese pago en Tarjetas.`
+        ? `Pagado el ${formatDiaMes(marca.fecha)}. Para cambiarlo o borrarlo, deshaz ese pago en Tarjetas.`
         : pago
-          ? `Pagado en el pago de tarjeta del ${diaYMes(pago.fecha)}. Para cambiarlo o borrarlo, borra primero ese pago.`
+          ? `Pagado en el pago de tarjeta del ${formatDiaMes(pago.fecha)}. Para cambiarlo o borrarlo, borra primero ese pago.`
           : 'Pagado en la versión anterior de la app',
     )
   }

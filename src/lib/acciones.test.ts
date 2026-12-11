@@ -385,13 +385,16 @@ describe('fijos manuales', () => {
     expect(ok.fijos[0]).toMatchObject({
       automatico: true,
       dia: 15,
-      automaticoDesde: null,
+      automaticoDesde: '2026-11',
       omitidos: [],
     })
-    for (const dia of [null, 0, 32, 1.5]) {
+    expect(() =>
+      agregarFijo(almacenVacio(), { ...base, automatico: true, dia: null }, crearCtx()),
+    ).toThrow('Elige el día del mes')
+    for (const dia of [0, 32, 40, 1.5]) {
       expect(() =>
         agregarFijo(almacenVacio(), { ...base, automatico: true, dia }, crearCtx()),
-      ).toThrow('Elige un día del mes entre 1 y 31')
+      ).toThrow('Elige un día entre 1 y 31')
     }
     const manual = agregarFijo(almacenVacio(), { ...base, dia: 9 }, crearCtx())
     expect(manual.fijos[0]).toMatchObject({ automatico: false, dia: null })
@@ -400,8 +403,38 @@ describe('fijos manuales', () => {
   it('editarFijo puede activar el automático con su día', () => {
     const a = almacenCon({ fijos: [fijo()] })
     expect(() => editarFijo(a, 'f1', { automatico: true })).toThrow(ErrorAccion)
-    const r = editarFijo(a, 'f1', { automatico: true, dia: 3 })
-    expect(r.fijos[0]).toMatchObject({ automatico: true, dia: 3 })
+    expect(() => editarFijo(a, 'f1', { automatico: true, dia: 40 })).toThrow(
+      'Elige un día entre 1 y 31',
+    )
+    const r = editarFijo(a, 'f1', { automatico: true, dia: 3 }, crearCtx())
+    expect(r.fijos[0]).toMatchObject({ automatico: true, dia: 3, automaticoDesde: '2026-11' })
+    // Desactivar deja automaticoDesde como está; reactivar no lo pisa.
+    const off = editarFijo(r, 'f1', { automatico: false }, crearCtx(new Date(2027, 0, 5)))
+    expect(off.fijos[0]).toMatchObject({ automatico: false, dia: null, automaticoDesde: '2026-11' })
+    const on = editarFijo(off, 'f1', { automatico: true, dia: 4 }, crearCtx(new Date(2027, 0, 5)))
+    expect(on.fijos[0]!.automaticoDesde).toBe('2026-11')
+  })
+
+  it('destildar un pago automático omite el mes (ordenado, sin repetidos); uno manual no', () => {
+    const conPago = (automatico: boolean) =>
+      tildarFijo(
+        almacenCon({ fijos: [fijo({ omitidos: ['2026-12'] })] }),
+        'f1',
+        '2026-11',
+        crearCtx(),
+        { automatico },
+      )
+    const auto = destildarFijo(conPago(true), 'f1', '2026-11')
+    expect(auto.fijos[0]!.omitidos).toEqual(['2026-11', '2026-12'])
+    const manual = destildarFijo(conPago(false), 'f1', '2026-11')
+    expect(manual.fijos[0]!.omitidos).toEqual(['2026-12'])
+  })
+
+  it('tildar a mano un mes omitido lo quita de omitidos', () => {
+    const a = almacenCon({ fijos: [fijo({ omitidos: ['2026-11', '2026-12'] })] })
+    const r = tildarFijo(a, 'f1', '2026-11', crearCtx())
+    expect(r.fijos[0]!.omitidos).toEqual(['2026-12'])
+    expect(r.fijos[0]!.pagos[0]!.automatico).toBe(false)
   })
 
   it('agregarFijo crea origen manual, hasta null y sin pagos', () => {

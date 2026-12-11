@@ -40,7 +40,7 @@ export interface Ctx {
   nuevoId: () => string
 }
 
-function ctxPorDefecto(): Ctx {
+export function ctxPorDefecto(): Ctx {
   return { ahora: new Date(), nuevoId: () => crypto.randomUUID() }
 }
 
@@ -271,9 +271,8 @@ function validarFijo(a: Almacen, f: Fijo): Fijo {
   }
   // Automático: el día del mes es obligatorio (1..31); si no, no hay día.
   if (f.automatico) {
-    if (f.dia === null || !Number.isInteger(f.dia) || f.dia < 1 || f.dia > 31) {
-      falla('Elige un día del mes entre 1 y 31')
-    }
+    if (f.dia === null) falla('Elige el día del mes')
+    if (!Number.isInteger(f.dia) || f.dia < 1 || f.dia > 31) falla('Elige un día entre 1 y 31')
   } else if (f.dia !== null) {
     return { ...f, nombre, dia: null }
   }
@@ -293,7 +292,8 @@ export function agregarFijo(a: Almacen, datos: DatosFijo, ctx: Ctx = ctxPorDefec
     pagos: [],
     automatico: datos.automatico ?? false,
     dia: datos.dia ?? null,
-    automaticoDesde: null,
+    // Al activar el automático solo se registra de aquí en adelante, no el pasado.
+    automaticoDesde: datos.automatico ? mesActual(ctx.ahora) : null,
     omitidos: [],
   })
   return { ...a, fijos: [...a.fijos, fijo] }
@@ -303,6 +303,7 @@ export function editarFijo(
   a: Almacen,
   id: string,
   cambios: Partial<DatosFijo & Pick<Fijo, 'hasta'>>,
+  ctx: Ctx = ctxPorDefecto(),
 ): Almacen {
   const f = buscar(a.fijos, id, 'No se encontró el fijo')
   const c = tomar(cambios, [
@@ -320,7 +321,12 @@ export function editarFijo(
   if (f.origen === 'deuda' && soloDeLaDeuda) {
     falla('Este fijo viene de una deuda: cambia el nombre o la cuota desde la deuda')
   }
-  return { ...a, fijos: reemplazar(a.fijos, id, () => validarFijo(a, { ...f, ...c })) }
+  const siguiente = { ...f, ...c }
+  // Al activar el automático se fija desde cuándo; al desactivar queda como está.
+  if (siguiente.automatico && siguiente.automaticoDesde === null) {
+    siguiente.automaticoDesde = mesActual(ctx.ahora)
+  }
+  return { ...a, fijos: reemplazar(a.fijos, id, () => validarFijo(a, siguiente)) }
 }
 
 export function terminarFijo(a: Almacen, id: string, hasta: Mes): Almacen {
@@ -344,7 +350,19 @@ export function eliminarFijo(a: Almacen, id: string): Almacen {
   }
 }
 
-export function tildarFijo(a: Almacen, id: string, mes: Mes, ctx: Ctx = ctxPorDefecto()): Almacen {
+export interface OpcionesTildar {
+  // Registro hecho por la app (fijo automático): marca el pago y usa la fecha del día elegido.
+  automatico?: boolean
+  fecha?: Fecha
+}
+
+export function tildarFijo(
+  a: Almacen,
+  id: string,
+  mes: Mes,
+  ctx: Ctx = ctxPorDefecto(),
+  opciones: OpcionesTildar = {},
+): Almacen {
   const f = buscar(a.fijos, id, 'No se encontró el fijo')
   exigirMes(mes)
   if (!fijoAplicaEn(f, mes)) falla(`${f.nombre} no aplica en ${nombreMes(mes)}`)
@@ -356,7 +374,7 @@ export function tildarFijo(a: Almacen, id: string, mes: Mes, ctx: Ctx = ctxPorDe
     deudaId = d.id
     abonoCapital = Math.max(0, f.monto - d.cuotaManejo)
   }
-  const fecha = hoy(ctx.ahora)
+  const fecha = opciones.fecha ?? hoy(ctx.ahora)
   const movimiento = movimientoNuevo(
     ctx,
     {
@@ -373,11 +391,16 @@ export function tildarFijo(a: Almacen, id: string, mes: Mes, ctx: Ctx = ctxPorDe
     },
     { fijoId: f.id, deudaId, abonoCapital },
   )
-  const pago: Pago = { mes, movimientoId: movimiento.id, fecha, automatico: false }
+  const pago: Pago = { mes, movimientoId: movimiento.id, fecha, automatico: opciones.automatico ?? false }
   return {
     ...a,
     movimientos: [...a.movimientos, movimiento],
-    fijos: reemplazar(a.fijos, id, (x) => ({ ...x, pagos: [...x.pagos, pago] })),
+    // Pagarlo a mano en un mes que se había omitido lo vuelve a la normalidad.
+    fijos: reemplazar(a.fijos, id, (x) => ({
+      ...x,
+      pagos: [...x.pagos, pago],
+      omitidos: x.omitidos.filter((m) => m !== mes),
+    })),
   }
 }
 
@@ -397,6 +420,9 @@ export function destildarFijo(a: Almacen, id: string, mes: Mes): Almacen {
     fijos: reemplazar(base.fijos, id, (x) => ({
       ...x,
       pagos: x.pagos.filter((p) => p.mes !== mes),
+      // Deshacer un registro automático lo omite: la app no lo vuelve a registrar solo.
+      omitidos:
+        pago.automatico && !x.omitidos.includes(mes) ? [...x.omitidos, mes].sort() : x.omitidos,
     })),
   }
 }

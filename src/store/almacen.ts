@@ -11,11 +11,12 @@ import {
 } from '../lib/categorias'
 import type { DatosCategoria } from '../lib/categorias'
 import { MENSAJE_LISTA_ACTIVA, MENSAJE_LISTA_ULTIMA } from '../lib/exportar'
-import { mesActual } from '../lib/fechas'
-import type { Mes } from '../lib/fechas'
+import { hoy as hoyLocal, mesActual } from '../lib/fechas'
+import type { Fecha, Mes } from '../lib/fechas'
 import { muestraAvisos } from '../lib/modo'
 import { mensajeAviso, podarAvisosDisparados, porcentajesCruzados } from '../lib/presupuestos'
 import { notificarPresupuesto } from '../lib/notificaciones'
+import { registrarAutomaticos as registrarAutomaticosPuro, textoRegistrados } from '../lib/recurrentes'
 import { gastadoPorCategoria } from '../lib/selectores'
 import {
   almacenVacio,
@@ -119,6 +120,9 @@ export type AccionesAlmacen = {
   fijarAvisosPorDefecto(avisos: PorcentajeAviso[]): boolean
   // "Probar un aviso" (Ajustes): mismo camino que un aviso real, sin marcar avisosDisparados.
   probarAviso(): void
+  // Registra los fijos automáticos que ya tocan (hoy por defecto). Devuelve cuántos registró y,
+  // si fueron alguno, avisa con un toast con 'Ver' → /fijos.
+  registrarAutomaticos(hoy?: Fecha): number
 }
 
 export interface EstadoAlmacen extends Almacen, AccionesAlmacen {
@@ -176,6 +180,8 @@ let storageActual: Storage | null = null
 let persistor: Persistor | null = null
 let desuscribir: (() => void) | null = null
 let onAviso: ((titulo: string, cuerpo: string, opciones: OpcionesAviso) => void) | undefined
+
+let oyenteVisibilidad = false
 
 // iniciarAlmacen registra aquí notificarPresupuesto (lib/notificaciones).
 export function registrarOnAviso(
@@ -313,8 +319,24 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       )
     },
     eliminarMovimiento: (...args) => ejecutar(acc.eliminarMovimiento, args),
-    agregarFijo: (...args) => ejecutar(acc.agregarFijo, args),
-    editarFijo: (...args) => ejecutar(acc.editarFijo, args),
+    agregarFijo: (...args) => {
+      ejecutar(acc.agregarFijo, args)
+      if (actual().fijos.some((f) => f.automatico)) get().registrarAutomaticos()
+    },
+    editarFijo: (...args) => {
+      ejecutar(acc.editarFijo, args)
+      if (actual().fijos.some((f) => f.id === args[0] && f.automatico)) get().registrarAutomaticos()
+    },
+    registrarAutomaticos: (fecha) => {
+      const antes = actual()
+      const r = intentar(() => registrarAutomaticosPuro(antes, fecha ?? hoyLocal()))
+      if (!r || r.registrados.length === 0) return 0
+      set(r.almacen)
+      useToasts
+        .getState()
+        .mostrar(textoRegistrados(r.registrados), 'normal', { texto: 'Ver', to: '/fijos' })
+      return r.registrados.length
+    },
     terminarFijo: (...args) => ejecutar(acc.terminarFijo, args),
     eliminarFijo: (...args) => ejecutar(acc.eliminarFijo, args),
     tildarFijo: (id, mes, ctx) => {
@@ -498,5 +520,15 @@ export function iniciarAlmacen(
     if (CAMPOS_DATOS.some((k) => estado[k] !== previo[k]))
       p.programar(almacenActual(estado), estado.otrasListas)
   })
+  // Fijos automáticos: al arrancar y cada vez que la app vuelve a estar visible (un solo oyente).
+  useAlmacen.getState().registrarAutomaticos(hoyLocal(ahora))
+  if (!oyenteVisibilidad && typeof document !== 'undefined') {
+    oyenteVisibilidad = true
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && useAlmacen.getState().cargado) {
+        useAlmacen.getState().registrarAutomaticos()
+      }
+    })
+  }
   return r
 }

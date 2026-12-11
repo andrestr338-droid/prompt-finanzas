@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   compararMes,
+  fechaDe,
+  formatDiaMes,
+  ultimoDiaDelMes,
   esFechaValida,
   esMesValido,
   formatFechaChip,
@@ -102,5 +105,14 @@ describe('fechas', () => {
   it('formatFechaChip', () => {
     expect(formatFechaChip('2026-11-30')).toBe('30/11/26')
     expect(formatFechaChip('2027-01-05')).toBe('05/01/27')
+  })
+
+  it('ultimoDiaDelMes, fechaDe y formatDiaMes', () => {
+    expect(ultimoDiaDelMes('2026-02')).toBe(28)
+    expect(ultimoDiaDelMes('2028-02')).toBe(29)
+    expect(ultimoDiaDelMes('2026-04')).toBe(30)
+    expect(fechaDe('2026-02', 31)).toBe('2026-02-28')
+    expect(fechaDe('2026-12', 5)).toBe('2026-12-05')
+    expect(formatDiaMes('2026-12-05')).toBe('5 dic')
   })
 })

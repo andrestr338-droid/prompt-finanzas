@@ -2,7 +2,7 @@ import { memo, useState } from 'react'
 import { Link } from 'react-router'
 import { Confirmar } from '../../components/ui'
 import { formatCOP } from '../../lib/dinero'
-import { formatFechaCorta, type Mes } from '../../lib/fechas'
+import { formatDiaMes, formatFechaCorta, type Mes } from '../../lib/fechas'
 import { categoriaPorId, nombreCategoria } from '../../lib/categorias'
 import { Check } from '../../lib/iconos'
 import { pagoDe } from '../../lib/selectores'
@@ -32,7 +32,13 @@ function FilaFijo({ fijo, mes, pagado, deudaExiste }: FilaFijoProps) {
   const partes: string[] = []
   if (fijo.origen === 'deuda') partes.push(deudaExiste ? 'Cuota de deuda' : 'Deuda eliminada')
   else partes.push(nombreCategoria(categorias, fijo.categoriaId))
-  if (pagado && pago) partes.push(`Pagado el ${formatFechaCorta(pago.fecha)}`)
+  if (pagado && pago) {
+    partes.push(
+      pago.automatico
+        ? `Registrado solo el ${formatDiaMes(pago.fecha)}`
+        : `Pagado el ${formatFechaCorta(pago.fecha)}`,
+    )
+  }
 
   const destildar = () => {
     setConfirmando(false)
