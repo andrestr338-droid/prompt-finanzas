@@ -7,6 +7,7 @@ import {
   CampoTexto,
   Confirmar,
   Hoja,
+  SelectorIcono,
   Toggle,
 } from '../../components/ui'
 import { MENSAJES_CATEGORIA, categoriaPorId } from '../../lib/categorias'
@@ -16,7 +17,7 @@ import { useAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
 import ChipsPorcentaje from './ChipsPorcentaje'
 import SelectorColor from './SelectorColor'
-import SelectorIcono from './SelectorIcono'
+import { CLASES_COLOR } from './clasesColor'
 import { fraseUso, useFormularioCategoria, type ModoCategoria } from './useFormularioCategoria'
 
 const ERRORES_NOMBRE: string[] = [MENSAJES_CATEGORIA.nombre, MENSAJES_CATEGORIA.repetido]
@@ -67,7 +68,15 @@ function FormularioCategoria({ modo, id, onCerrar }: FormularioProps) {
 
       <div>
         <span className="mb-2 block text-sm text-text-2">Icono</span>
-        <SelectorIcono valor={form.icono} color={form.color} onCambiar={(icono) => set({ icono })} />
+        <SelectorIcono
+          valor={form.icono}
+          claseElegido={
+            tema === 'claro'
+              ? `${CLASES_COLOR[form.color].fondo} ${CLASES_COLOR[form.color].tinta}`
+              : undefined
+          }
+          onCambiar={(icono) => set({ icono })}
+        />
       </div>
 
       {tema === 'claro' ? (

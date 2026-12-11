@@ -68,6 +68,11 @@ export default function Reportes() {
     <>
       <Pantalla cabecera={<CabeceraMes />}>
         <div className="flex flex-col gap-5">
+          {listas.length > 1 ? (
+            <h1 className="truncate text-[22px] font-semibold text-text">
+              Reportes · {listas.find((l) => l.id === listaActiva)?.nombre}
+            </h1>
+          ) : null}
           <EstadoFinanciero reporte={reporte} />
 
           {reporte.presupuestoVsReal.length > 0 ? (

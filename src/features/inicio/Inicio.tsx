@@ -15,6 +15,7 @@ import {
   Pantalla,
   Tarjeta,
 } from '../../components/ui'
+import PildoraLista from '../listas/PildoraLista'
 import { formatCOP } from '../../lib/dinero'
 import { nombreMes } from '../../lib/fechas'
 import {
@@ -86,6 +87,7 @@ export default function Inicio() {
       <Pantalla
         cabecera={
           <CabeceraMes
+            izquierda={<PildoraLista />}
             acciones={
               <>
                 <BotonRedondo icono={ChartNoAxesColumn} etiqueta="Reportes" to={conMes('/reportes')} />

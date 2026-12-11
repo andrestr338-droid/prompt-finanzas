@@ -10,6 +10,8 @@ import HojaDeuda from '../features/deudas/HojaDeuda'
 import HojaMeta from '../features/metas/HojaMeta'
 import HojaAportar from '../features/metas/HojaAportar'
 import HojaTarjetas from '../features/ajustes/HojaTarjetas'
+import HojaLista from '../features/listas/HojaLista'
+import HojaListas from '../features/listas/HojaListas'
 import HojaCategoria from '../features/categorias/HojaCategoria'
 import RedirigirCategorias from './RedirigirCategorias'
 
@@ -39,6 +41,9 @@ export function hojasComunes(): RouteObject[] {
     { path: 'nuevo', handle: HOJA, element: <HojaMovimiento modo="nuevo" /> },
     { path: 'movimientos/:id', handle: HOJA, element: <HojaMovimiento modo="editar" /> },
     { path: 'mes', handle: HOJA, element: <HojaMes /> },
+    { path: 'listas', handle: HOJA, element: <HojaListas /> },
+    { path: 'listas/nueva', handle: HOJA, element: <HojaLista modo="nueva" /> },
+    { path: 'listas/:id', handle: HOJA, element: <HojaLista modo="editar" /> },
   ]
 }
 
