@@ -2,15 +2,16 @@ import { useRef, useState } from 'react'
 import { Upload } from '../../lib/iconos'
 import { Confirmar, Fila } from '../../components/ui'
 import { type Importacion, interpretarImportacion, resumenImportacion } from '../../lib/exportar'
-import type { Almacen } from '../../lib/tipos'
+import type { AlmacenArchivo } from '../../lib/tipos'
 import { useAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
 import { textoAvisosImportacion } from './avisosImportacion'
 
 interface Pendiente {
-  almacen: Almacen
-  origen: Extract<Importacion, { ok: true }>['origen']
+  archivo: AlmacenArchivo
+  origen: Extract<Importacion, { tipo: 'ok' }>['origen']
   avisos: string[]
+  resumen: Extract<Importacion, { tipo: 'ok' }>['resumen']
 }
 
 // Fila "Importar JSON": elige archivo, lo interpreta y pide confirmación antes de reemplazar.
@@ -28,16 +29,16 @@ export default function ImportarRespaldo() {
       return
     }
     const r = interpretarImportacion(texto, new Date())
-    if (!r.ok) {
-      useToasts.getState().mostrar(r.error, 'alerta')
+    if (r.tipo === 'error') {
+      useToasts.getState().mostrar(r.mensaje, 'alerta')
       return
     }
-    setPendiente({ almacen: r.almacen, origen: r.origen, avisos: r.avisos })
+    setPendiente({ archivo: r.archivo, origen: r.origen, avisos: r.avisos, resumen: r.resumen })
   }
 
   const confirmar = () => {
     if (!pendiente) return
-    const ok = useAlmacen.getState().reemplazarAlmacen(pendiente.almacen)
+    const ok = useAlmacen.getState().reemplazarAlmacen(pendiente.archivo)
     setPendiente(null)
     if (!ok) return
     // Los avisos (p. ej. "3 movimientos sin categoría pasaron a Varios") se ven también después.
@@ -48,12 +49,17 @@ export default function ImportarRespaldo() {
 
   const avisosPendientes = pendiente ? textoAvisosImportacion(pendiente.avisos) : null
   const texto = pendiente
-    ? `${pendiente.origen === 'v1' ? 'Respaldo de la versión anterior: ' : ''}${resumenImportacion(pendiente.almacen)}.${avisosPendientes ? ` ${avisosPendientes}.` : ''} Reemplaza todo lo que tienes ahora. Se guarda una copia de seguridad.`
+    ? `${pendiente.origen === 'v1' ? 'Respaldo de la versión anterior: ' : ''}${resumenImportacion(pendiente.resumen)}.${avisosPendientes ? ` ${avisosPendientes}.` : ''} Reemplaza todo lo que tienes ahora. Se guarda una copia de seguridad.`
     : undefined
 
   return (
     <>
-      <Fila icono={Upload} titulo="Importar JSON" onClick={() => entrada.current?.click()} chevron />
+      <Fila
+        icono={Upload}
+        titulo="Importar JSON"
+        onClick={() => entrada.current?.click()}
+        chevron
+      />
       <input
         ref={entrada}
         type="file"

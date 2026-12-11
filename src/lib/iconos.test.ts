@@ -13,7 +13,7 @@ describe('iconoCategoria', () => {
 })
 
 describe('NOMBRE_ICONO', () => {
-  it('las 20 claves de ICONOS_CATEGORIA, en orden', () => {
+  it('las 22 claves de ICONOS_CATEGORIA, en orden', () => {
     expect(Object.keys(ICONOS_CATEGORIA)).toEqual([
       'receipt',
       'home',
@@ -35,6 +35,8 @@ describe('NOMBRE_ICONO', () => {
       'graduation-cap',
       'piggy-bank',
       'credit-card',
+      'user',
+      'briefcase',
     ])
   })
 

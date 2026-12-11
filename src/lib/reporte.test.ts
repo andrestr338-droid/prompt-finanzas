@@ -54,6 +54,10 @@ function fijoDeuda(p: Partial<Fijo> = {}): Fijo {
     desde: '2026-01',
     hasta: null,
     pagos: [],
+    automatico: false,
+    dia: null,
+    automaticoDesde: null,
+    omitidos: [],
     ...p,
   }
 }

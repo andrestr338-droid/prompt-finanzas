@@ -26,11 +26,15 @@ export default function Reportes() {
   const corteTarjeta = useAlmacen((s) => s.corteTarjeta)
   const config = useAlmacen((s) => s.config)
   const version = useAlmacen((s) => s.version)
+  const listas = useAlmacen((s) => s.listas)
+  const listaActiva = useAlmacen((s) => s.listaActiva)
 
   const almacen = useMemo(
     () =>
       almacenActual({
         version,
+        listas,
+        listaActiva,
         movimientos,
         fijos,
         deudas,
@@ -44,6 +48,8 @@ export default function Reportes() {
       }),
     [
       version,
+      listas,
+      listaActiva,
       movimientos,
       fijos,
       deudas,
@@ -72,7 +78,9 @@ export default function Reportes() {
                   {reporte.presupuestoVsReal.map((p) => (
                     <div key={p.categoriaId} className="flex flex-col gap-2">
                       <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-sm text-text">{nombreCategoria(reporte.categorias, p.categoriaId)}</span>
+                        <span className="text-sm text-text">
+                          {nombreCategoria(reporte.categorias, p.categoriaId)}
+                        </span>
                         <span className="tabular text-sm text-text-2">
                           {formatCOP(p.gastado)} / {formatCOP(p.presupuesto)}
                         </span>

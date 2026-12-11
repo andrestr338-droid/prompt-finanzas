@@ -106,7 +106,8 @@ export default function Ajustes() {
 
   const exportar = async (tipo: 'json' | 'csv') => {
     const a = almacenActual(useAlmacen.getState())
-    const archivo = tipo === 'json' ? exportarJSON(a, new Date()) : exportarCSV(a)
+    const otras = useAlmacen.getState().otrasListas
+    const archivo = tipo === 'json' ? exportarJSON(a, otras, new Date()) : exportarCSV(a)
     const r = await compartirODescargar(
       archivo.nombre,
       archivo.contenido,

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DatosMovimiento } from '../lib/acciones'
-import { almacenVacio } from '../lib/tipos'
-import type { Almacen, Categoria } from '../lib/tipos'
+import { categoriasIniciales } from '../lib/categorias'
+import { MENSAJE_LISTA_ACTIVA, MENSAJE_LISTA_ULTIMA } from '../lib/exportar'
+import { almacenVacio, archivoDesdeVista, vistaDesdeArchivo } from '../lib/tipos'
+import type { Almacen, AlmacenArchivo, Categoria } from '../lib/tipos'
 import { iniciarAlmacen, registrarOnAviso, useAlmacen } from './almacen'
 import { useAvisos } from './avisos'
 import { CLAVE_MIGRADO, CLAVE_RESPALDO_IMPORT, CLAVE_V2 } from './persistencia'
@@ -66,8 +68,10 @@ function gasto(monto: number, extra: Partial<DatosMovimiento> = {}): DatosMovimi
   }
 }
 
+// El fc_v2 guardado (v5) visto como la lista activa.
 function leerV2(s: Storage): Almacen | null {
-  return JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as Almacen | null
+  const a = JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as AlmacenArchivo | null
+  return a === null ? null : vistaDesdeArchivo(a)
 }
 
 const opciones = { ventana: null }
@@ -121,7 +125,7 @@ describe('iniciarAlmacen', () => {
     const s = new StorageFalso()
     const a = almacenVacio()
     const guardado: Almacen = { ...a, config: { ...a.config, nombreUsuario: 'Ana' } }
-    s.setItem(CLAVE_V2, JSON.stringify(guardado))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(guardado, {})))
     iniciarAlmacen(s, AHORA, opciones)
     expect(useAlmacen.getState().origenCarga).toBe('v2')
     expect(useAlmacen.getState().config.nombreUsuario).toBe('Ana')
@@ -233,7 +237,7 @@ describe('reemplazar, rehacer y borrar', () => {
     iniciarAlmacen(s, AHORA, opciones)
     s.escrituras = []
     const importado = { ...almacenVacio(), tarjetas: [{ id: 't1', nombre: 'Visa' }] }
-    expect(useAlmacen.getState().reemplazarAlmacen(importado)).toBe(true)
+    expect(useAlmacen.getState().reemplazarAlmacen(archivoDesdeVista(importado, {}))).toBe(true)
     expect(s.getItem(CLAVE_RESPALDO_IMPORT)).toBeNull()
     expect(useAlmacen.getState().tarjetas).toEqual(importado.tarjetas)
     vi.advanceTimersByTime(150)
@@ -245,9 +249,9 @@ describe('reemplazar, rehacer y borrar', () => {
     iniciarAlmacen(s, AHORA, opciones)
     const mov = useAlmacen.getState().agregarMovimiento(gasto(1000))
     const importado = almacenVacio()
-    expect(useAlmacen.getState().reemplazarAlmacen(importado)).toBe(true)
-    const respaldo = JSON.parse(s.getItem(CLAVE_RESPALDO_IMPORT) ?? 'null') as Almacen
-    expect(respaldo.movimientos.map((m) => m.id)).toEqual([mov?.id])
+    expect(useAlmacen.getState().reemplazarAlmacen(archivoDesdeVista(importado, {}))).toBe(true)
+    const respaldo = JSON.parse(s.getItem(CLAVE_RESPALDO_IMPORT) ?? 'null') as AlmacenArchivo
+    expect(respaldo.datos.personal?.movimientos.map((m) => m.id)).toEqual([mov?.id])
     expect(useAlmacen.getState().movimientos).toEqual([])
     vi.advanceTimersByTime(150)
     expect(leerV2(s)).toEqual(importado)
@@ -260,7 +264,9 @@ describe('reemplazar, rehacer y borrar', () => {
     vi.advanceTimersByTime(150)
     const antes = useAlmacen.getState().movimientos
     s.escrituras = []
-    expect(useAlmacen.getState().reemplazarAlmacen(almacenVacio())).toBe(false)
+    expect(useAlmacen.getState().reemplazarAlmacen(archivoDesdeVista(almacenVacio(), {}))).toBe(
+      false,
+    )
     expect(useToasts.getState().actual).toMatchObject({
       mensaje: 'No se pudo guardar la copia de seguridad. No se importó nada.',
       tipo: 'alerta',
@@ -280,7 +286,8 @@ describe('reemplazar, rehacer y borrar', () => {
     useAlmacen.getState().borrarTodo()
     expect(useAlmacen.getState().movimientos).toEqual([])
     vi.advanceTimersByTime(150)
-    expect(leerV2(s)).toEqual(almacenVacio())
+    // creadaEn de la lista depende del reloj: se compara todo lo demás.
+    expect({ ...leerV2(s), listas: [] }).toEqual({ ...almacenVacio(), listas: [] })
     expect(s.getItem('fc_transacciones')).toBe('[]')
   })
 
@@ -349,7 +356,9 @@ describe('avisos de presupuesto', () => {
     iniciarConComida()
     useAlmacen
       .getState()
-      .agregarMovimiento(gasto(600000, { categoriaId: 'comida', mes: '2026-10', fecha: '2026-10-20' }))
+      .agregarMovimiento(
+        gasto(600000, { categoriaId: 'comida', mes: '2026-10', fecha: '2026-10-20' }),
+      )
     expect(useAvisos.getState().actual).toMatchObject({ categoriaId: 'comida', mes: '2026-10' })
   })
 
@@ -358,7 +367,9 @@ describe('avisos de presupuesto', () => {
     useAlmacen.getState().agregarMovimiento(gasto(500000, { categoriaId: 'comida' }))
     const mov = useAlmacen
       .getState()
-      .agregarMovimiento(gasto(100000, { categoriaId: 'comida', mes: '2026-10', fecha: '2026-10-20' }))
+      .agregarMovimiento(
+        gasto(100000, { categoriaId: 'comida', mes: '2026-10', fecha: '2026-10-20' }),
+      )
     expect(useAvisos.getState().actual).toBeNull()
     useAlmacen.getState().editarMovimiento(mov?.id ?? '', { mes: '2026-11' })
     expect(useAvisos.getState().actual?.titulo).toBe('Comida al 80 %')
@@ -538,7 +549,9 @@ describe('categorías en el store', () => {
   it('editarCategoria devuelve si se aplicó', () => {
     iniciarConComida()
     expect(
-      useAlmacen.getState().editarCategoria('comida', { ...datos, nombre: 'Mercado', avisos: [50] }),
+      useAlmacen
+        .getState()
+        .editarCategoria('comida', { ...datos, nombre: 'Mercado', avisos: [50] }),
     ).toBe(true)
     expect(useAlmacen.getState().categorias.find((c) => c.id === 'comida')?.nombre).toBe('Mercado')
     expect(useAlmacen.getState().editarCategoria('no-existe', { ...datos, avisos: [] })).toBe(false)
@@ -586,5 +599,112 @@ describe('toasts', () => {
     expect(useToasts.getState().actual?.mensaje).toBe('Otro')
     vi.advanceTimersByTime(500)
     expect(useToasts.getState().actual).toBeNull()
+  })
+})
+
+describe('listas múltiples', () => {
+  it('crearLista activa la nueva, vacía y con las categorías iniciales; la otra conserva sus datos', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    const mov = useAlmacen.getState().agregarMovimiento(gasto(1000))
+    const id = useAlmacen.getState().crearLista({ nombre: 'Empresa', icono: 'briefcase' })
+    const e = useAlmacen.getState()
+    expect(id).toBeDefined()
+    expect(e.listaActiva).toBe(id)
+    expect(e.listas.map((l) => l.nombre)).toEqual(['Personal', 'Empresa'])
+    expect(e.listas[1]?.icono).toBe('briefcase')
+    expect(e.movimientos).toEqual([])
+    expect(e.categorias).toEqual(categoriasIniciales())
+    expect(e.otrasListas.personal?.movimientos.map((m) => m.id)).toEqual([mov?.id])
+  })
+
+  it('cambiarLista guarda la activa en otrasListas y carga la elegida', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    const mov = useAlmacen.getState().agregarMovimiento(gasto(1000))
+    const id = useAlmacen.getState().crearLista({ nombre: 'Empresa', icono: 'briefcase' }) as string
+    const otra = useAlmacen.getState().agregarMovimiento(gasto(5000))
+    expect(useAlmacen.getState().cambiarLista('personal')).toBe(true)
+    const e = useAlmacen.getState()
+    expect(e.listaActiva).toBe('personal')
+    expect(e.movimientos.map((m) => m.id)).toEqual([mov?.id])
+    expect(Object.keys(e.otrasListas)).toEqual([id])
+    expect(e.otrasListas[id]?.movimientos.map((m) => m.id)).toEqual([otra?.id])
+    expect(useAlmacen.getState().cambiarLista('no-existe')).toBe(false)
+  })
+
+  it('agregarMovimiento tras cambiar de lista cae en la nueva', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    useAlmacen.getState().agregarMovimiento(gasto(1000))
+    useAlmacen.getState().crearLista({ nombre: 'Empresa', icono: 'briefcase' })
+    useAlmacen.getState().agregarMovimiento(gasto(2000))
+    expect(useAlmacen.getState().movimientos).toHaveLength(1)
+    expect(useAlmacen.getState().otrasListas.personal?.movimientos).toHaveLength(1)
+  })
+
+  it('un nombre repetido sin distinguir mayúsculas → false y toast', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    useAlmacen.getState().crearLista({ nombre: 'Empresa', icono: 'briefcase' })
+    expect(useAlmacen.getState().crearLista({ nombre: 'empresa', icono: 'user' })).toBeUndefined()
+    expect(useToasts.getState().actual).toMatchObject({
+      mensaje: 'Ya existe una lista con ese nombre',
+      tipo: 'alerta',
+    })
+    expect(useAlmacen.getState().listas).toHaveLength(2)
+  })
+
+  it('nombre vacío o de más de 24 caracteres → rechazado', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    expect(useAlmacen.getState().crearLista({ nombre: '  ', icono: 'user' })).toBeUndefined()
+    expect(
+      useAlmacen.getState().crearLista({ nombre: 'x'.repeat(25), icono: 'user' }),
+    ).toBeUndefined()
+    expect(useAlmacen.getState().listas).toHaveLength(1)
+  })
+
+  it('editarLista cambia nombre e icono; no permite repetir el de otra', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    const id = useAlmacen.getState().crearLista({ nombre: 'Empresa', icono: 'briefcase' }) as string
+    expect(useAlmacen.getState().editarLista(id, { nombre: 'Negocio', icono: 'user' })).toBe(true)
+    expect(useAlmacen.getState().listas[1]).toMatchObject({ nombre: 'Negocio', icono: 'user' })
+    expect(useAlmacen.getState().editarLista(id, { nombre: 'PERSONAL', icono: 'user' })).toBe(false)
+    expect(useAlmacen.getState().editarLista(id, { nombre: 'negocio', icono: 'user' })).toBe(true)
+  })
+
+  it('eliminarLista: la activa → false con aviso; la última → false con aviso; otra → desaparece', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    expect(useAlmacen.getState().eliminarLista('personal')).toBe(false)
+    expect(useToasts.getState().actual).toMatchObject({ mensaje: MENSAJE_LISTA_ULTIMA })
+    const id = useAlmacen.getState().crearLista({ nombre: 'Empresa', icono: 'briefcase' }) as string
+    expect(useAlmacen.getState().eliminarLista(id)).toBe(false)
+    expect(useToasts.getState().actual).toMatchObject({ mensaje: MENSAJE_LISTA_ACTIVA })
+    expect(useAlmacen.getState().eliminarLista('personal')).toBe(true)
+    expect(useAlmacen.getState().listas.map((l) => l.id)).toEqual([id])
+    expect(useAlmacen.getState().otrasListas).toEqual({})
+  })
+
+  it('avisosDisparados viajan con su lista', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    const marcas = { '2026-11': { varios: [80 as const] } }
+    useAlmacen.setState({ avisosDisparados: marcas })
+    useAlmacen.getState().crearLista({ nombre: 'Empresa', icono: 'briefcase' })
+    expect(useAlmacen.getState().avisosDisparados).toEqual({})
+    expect(useAlmacen.getState().otrasListas.personal?.avisosDisparados).toEqual(marcas)
+    useAlmacen.getState().cambiarLista('personal')
+    expect(useAlmacen.getState().avisosDisparados).toEqual(marcas)
+  })
+
+  it('el persistor guarda todas las listas y al reiniciar vuelven', () => {
+    const s = new StorageFalso()
+    iniciarAlmacen(s, AHORA, opciones)
+    useAlmacen.getState().agregarMovimiento(gasto(1000))
+    useAlmacen.getState().crearLista({ nombre: 'Empresa', icono: 'briefcase' })
+    useAlmacen.getState().agregarMovimiento(gasto(2000))
+    vi.advanceTimersByTime(150)
+    const escrito = JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as AlmacenArchivo
+    expect(Object.keys(escrito.datos)).toHaveLength(2)
+    expect(escrito.listas).toHaveLength(2)
+    iniciarAlmacen(s, AHORA, opciones)
+    expect(useAlmacen.getState().listas).toHaveLength(2)
+    expect(useAlmacen.getState().movimientos).toHaveLength(1)
+    expect(useAlmacen.getState().otrasListas.personal?.movimientos).toHaveLength(1)
   })
 })

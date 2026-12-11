@@ -22,6 +22,7 @@ import type {
   Fijo,
   Meta,
   Movimiento,
+  Pago,
   PagoTarjeta,
   PorcentajeAviso,
   TipoDeuda,
@@ -256,7 +257,8 @@ export function eliminarMovimiento(a: Almacen, id: string): Almacen {
 
 // ---------- fijos ----------
 
-export type DatosFijo = Pick<Fijo, 'nombre' | 'monto' | 'categoriaId' | 'desde'>
+export type DatosFijo = Pick<Fijo, 'nombre' | 'monto' | 'categoriaId' | 'desde'> &
+  Partial<Pick<Fijo, 'automatico' | 'dia'>>
 
 function validarFijo(a: Almacen, f: Fijo): Fijo {
   const nombre = exigirTexto(f.nombre, 'Escribe un nombre para el fijo')
@@ -266,6 +268,14 @@ function validarFijo(a: Almacen, f: Fijo): Fijo {
   if (f.hasta !== null) {
     exigirMes(f.hasta)
     if (compararMes(f.hasta, f.desde) < 0) falla('El último mes no puede ser antes del primero')
+  }
+  // Automático: el día del mes es obligatorio (1..31); si no, no hay día.
+  if (f.automatico) {
+    if (f.dia === null || !Number.isInteger(f.dia) || f.dia < 1 || f.dia > 31) {
+      falla('Elige un día del mes entre 1 y 31')
+    }
+  } else if (f.dia !== null) {
+    return { ...f, nombre, dia: null }
   }
   return { ...f, nombre }
 }
@@ -281,6 +291,10 @@ export function agregarFijo(a: Almacen, datos: DatosFijo, ctx: Ctx = ctxPorDefec
     desde: datos.desde,
     hasta: null,
     pagos: [],
+    automatico: datos.automatico ?? false,
+    dia: datos.dia ?? null,
+    automaticoDesde: null,
+    omitidos: [],
   })
   return { ...a, fijos: [...a.fijos, fijo] }
 }
@@ -291,7 +305,15 @@ export function editarFijo(
   cambios: Partial<DatosFijo & Pick<Fijo, 'hasta'>>,
 ): Almacen {
   const f = buscar(a.fijos, id, 'No se encontró el fijo')
-  const c = tomar(cambios, ['nombre', 'monto', 'categoriaId', 'desde', 'hasta'] as const)
+  const c = tomar(cambios, [
+    'nombre',
+    'monto',
+    'categoriaId',
+    'desde',
+    'hasta',
+    'automatico',
+    'dia',
+  ] as const)
   const soloDeLaDeuda = (['nombre', 'monto', 'categoriaId'] as const).some(
     (k) => k in c && c[k] !== f[k],
   )
@@ -351,7 +373,7 @@ export function tildarFijo(a: Almacen, id: string, mes: Mes, ctx: Ctx = ctxPorDe
     },
     { fijoId: f.id, deudaId, abonoCapital },
   )
-  const pago = { mes, movimientoId: movimiento.id, fecha }
+  const pago: Pago = { mes, movimientoId: movimiento.id, fecha, automatico: false }
   return {
     ...a,
     movimientos: [...a.movimientos, movimiento],
@@ -415,6 +437,10 @@ function fijoDeDeuda(d: Deuda, desde: Mes, ctx: Ctx): Fijo {
     desde,
     hasta: null,
     pagos: [],
+    automatico: false,
+    dia: null,
+    automaticoDesde: null,
+    omitidos: [],
   }
 }
 
@@ -748,7 +774,9 @@ function sinAvisosDe(avisos: Almacen['avisosDisparados'], id: string): Almacen['
 }
 
 // Campos editables de una categoría, ya limpios (nombre sin espacios, avisos normalizados).
-function camposDe(datos: DatosCategoria): Pick<Categoria, 'nombre' | 'icono' | 'color' | 'presupuesto' | 'avisos'> {
+function camposDe(
+  datos: DatosCategoria,
+): Pick<Categoria, 'nombre' | 'icono' | 'color' | 'presupuesto' | 'avisos'> {
   return {
     nombre: datos.nombre.trim(),
     icono: datos.icono,

@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { categoriasIniciales } from '../lib/categorias'
-import { CLAVES_V1, migrarDesdeV1, migrarV2aV3 } from '../lib/migracion'
-import { almacenVacio } from '../lib/tipos'
-import type { Almacen } from '../lib/tipos'
+import { CLAVES_V1, migrarCompleto, migrarDesdeV1, migrarV2aV3 } from '../lib/migracion'
+import { almacenVacio, archivoDesdeVista, datosDeVista, datosListaVacios } from '../lib/tipos'
+import type { Almacen, AlmacenArchivo } from '../lib/tipos'
 import {
   CLAVE_MIGRADO,
   CLAVE_RESPALDO_BORRADO,
   CLAVE_RESPALDO_V3,
   CLAVE_RESPALDO_V4,
+  CLAVE_RESPALDO_V5,
   CLAVE_V2,
+  AVISO_CORRUPTO,
   CLAVE_V2_CORRUPTO,
   MENSAJE_SIN_COPIA_MIGRACION,
   borrarTodo,
@@ -118,7 +120,7 @@ describe('cargarInicial', () => {
   it('fc_v2 válido → origen v2 y no toca fc_*', () => {
     const s = new StorageFalso()
     const guardado = conNombre()
-    s.setItem(CLAVE_V2, JSON.stringify(guardado))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(guardado, {})))
     conV1(s)
     const antes = s.copia()
     s.escrituras = []
@@ -138,7 +140,7 @@ describe('cargarInicial', () => {
     expect(r.origen).toBe('migrado')
     expect(r.almacen.movimientos).toHaveLength(1)
     expect(r.almacen.config.nombreUsuario).toBe('Ana')
-    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(r.almacen)
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(archivoDesdeVista(r.almacen, r.otras))
     expect(s.getItem(CLAVE_MIGRADO)).toBe(AHORA.toISOString())
     expect(clavesV1(s)).toEqual(v1Antes)
   })
@@ -148,7 +150,9 @@ describe('cargarInicial', () => {
     const r = cargarInicial(s, AHORA)
     expect(r.origen).toBe('vacio')
     expect(r.almacen).toEqual(almacenVacio(AHORA))
-    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio(AHORA))
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(
+      archivoDesdeVista(almacenVacio(AHORA), {}),
+    )
     expect(s.getItem(CLAVE_MIGRADO)).toBeNull()
   })
 
@@ -165,7 +169,9 @@ describe('cargarInicial', () => {
       'El almacén guardado no se pudo leer; se guardó una copia en fc_v2_corrupto y se empieza vacío',
     )
     expect(s.getItem(CLAVE_MIGRADO)).toBe('2026-01-01T00:00:00.000Z')
-    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio(AHORA))
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(
+      archivoDesdeVista(almacenVacio(AHORA), {}),
+    )
     expect(clavesV1(s)).toEqual(v1Antes)
   })
 
@@ -181,7 +187,7 @@ describe('cargarInicial', () => {
 
   it('fc_v2 de otra versión → se copia íntegro en fc_v2_corrupto', () => {
     const s = new StorageFalso()
-    const crudo = JSON.stringify({ ...almacenVacio(AHORA), version: 5 })
+    const crudo = JSON.stringify({ ...almacenVacio(AHORA), version: 6 })
     s.setItem(CLAVE_V2, crudo)
     conV1(s)
     cargarInicial(s, AHORA)
@@ -235,7 +241,7 @@ describe('cargarInicial', () => {
 
   it('fc_v2 válido no crea fc_v2_corrupto', () => {
     const s = new StorageFalso()
-    s.setItem(CLAVE_V2, JSON.stringify(almacenVacio(AHORA)))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(almacenVacio(AHORA), {})))
     cargarInicial(s, AHORA)
     expect(s.getItem(CLAVE_V2_CORRUPTO)).toBeNull()
   })
@@ -271,33 +277,35 @@ describe('cargarInicial', () => {
     expect(r.almacen.movimientos).toEqual([])
   })
 
-  it('solo claves v1 → el almacén migrado y escrito ya es v4', () => {
+  it('solo claves v1 → el almacén migrado y escrito ya es v5', () => {
     const s = new StorageFalso()
     conV1(s)
     const r = cargarInicial(s, AHORA)
-    expect(r.almacen.version).toBe(4)
+    expect(r.almacen.version).toBe(5)
     expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
-    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toMatchObject({ version: 4 })
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toMatchObject({ version: 5 })
   })
 })
 
 describe('cargarInicial: fc_v2 en versión 2', () => {
   const crudoV2 = (): string => JSON.stringify(migrarDesdeV1({ fc_transacciones: TX_V1 }, AHORA))
 
-  it('migra a v4, guarda copia íntegra en fc_v2_respaldo_v3 y reescribe fc_v2 en v4', () => {
+  it('migra a v5, guarda copia íntegra en fc_v2_respaldo_v3 y fc_v2_respaldo_v5, y reescribe fc_v2 en v5', () => {
     const s = new StorageFalso()
     const crudo = crudoV2()
     s.setItem(CLAVE_V2, crudo)
     const r = cargarInicial(s, AHORA)
     expect(CLAVE_RESPALDO_V3).toBe('fc_v2_respaldo_v3')
     expect(r.origen).toBe('v2')
-    expect(r.almacen.version).toBe(4)
+    expect(r.almacen.version).toBe(5)
     expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
     expect(r.avisos).toEqual([])
     expect(s.getItem(CLAVE_RESPALDO_V3)).toBe(crudo)
-    const escrito = JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as Almacen
-    expect(escrito.version).toBe(4)
-    expect(escrito).toEqual(r.almacen)
+    expect(s.getItem(CLAVE_RESPALDO_V5)).toBe(crudo)
+    expect(r.almacen.listaActiva).toBe('personal')
+    const escrito = JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as AlmacenArchivo
+    expect(escrito.version).toBe(5)
+    expect(escrito).toEqual(archivoDesdeVista(r.almacen, r.otras))
     expect(s.getItem(CLAVE_RESPALDO_V4)).toBeNull() // nunca hubo un v3 guardado
     expect(s.getItem(CLAVE_V2_CORRUPTO)).toBeNull()
   })
@@ -328,7 +336,7 @@ describe('cargarInicial: fc_v2 en versión 2', () => {
     StorageFalso.prototype.setItem.call(s, CLAVE_V2, crudo)
     const r = cargarInicial(s, AHORA)
     expect(r.origen).toBe('v2')
-    expect(r.almacen.version).toBe(4)
+    expect(r.almacen.version).toBe(5)
     expect(r.avisos).toEqual([MENSAJE_SIN_COPIA_MIGRACION])
     expect(MENSAJE_SIN_COPIA_MIGRACION).toBe(
       'No se pudo guardar la copia de seguridad. Exporta un respaldo.',
@@ -340,11 +348,11 @@ describe('cargarInicial: fc_v2 en versión 2', () => {
     const s = storageQueFallaEn(CLAVE_RESPALDO_V3)
     s.setItem(CLAVE_V2, crudoV2())
     const r = cargarInicial(s, AHORA)
-    expect(r.almacen.version).toBe(4)
+    expect(r.almacen.version).toBe(5)
     expect(s.getItem(CLAVE_RESPALDO_V3)).toBeNull()
-    const escrito = JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as Almacen
-    expect(escrito.version).toBe(4)
-    expect(escrito).toEqual(r.almacen)
+    const escrito = JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as AlmacenArchivo
+    expect(escrito.version).toBe(5)
+    expect(escrito).toEqual(archivoDesdeVista(r.almacen, r.otras))
     expect(r.avisos).toEqual([MENSAJE_SIN_COPIA_MIGRACION])
   })
 
@@ -353,14 +361,18 @@ describe('cargarInicial: fc_v2 en versión 2', () => {
     const crudo = crudoV2()
     StorageFalso.prototype.setItem.call(s, CLAVE_V2, crudo)
     const r = cargarInicial(s, AHORA)
-    expect(r.almacen.version).toBe(4)
+    expect(r.almacen.version).toBe(5)
     expect(s.getItem(CLAVE_RESPALDO_V3)).toBe(crudo)
     expect(r.avisos).toEqual([MENSAJE_SIN_COPIA_MIGRACION])
   })
 
-  it('version 4 → sigue el camino corrupto', () => {
+  it('v5 con corteTarjeta indefinido → sigue el camino corrupto', () => {
     const s = new StorageFalso()
-    const crudo = JSON.stringify({ ...almacenVacio(AHORA), version: 5 })
+    const v5 = archivoDesdeVista(almacenVacio(AHORA), {})
+    const crudo = JSON.stringify({
+      ...v5,
+      datos: { personal: { ...v5.datos.personal, corteTarjeta: undefined } },
+    })
     s.setItem(CLAVE_V2, crudo)
     const r = cargarInicial(s, AHORA)
     expect(r.origen).toBe('vacio')
@@ -382,20 +394,21 @@ describe('cargarInicial: fc_v2 en versión 3', () => {
     migrarV2aV3(migrarDesdeV1({ fc_transacciones: TX_V1 }, AHORA), [])
   const crudoV3 = (): string => JSON.stringify(v3())
 
-  it('migra a v4, guarda copia íntegra en fc_v2_respaldo_v4 y reescribe fc_v2 en v4', () => {
+  it('migra a v5, guarda copia íntegra en fc_v2_respaldo_v4 y fc_v2_respaldo_v5, y reescribe fc_v2 en v5', () => {
     const s = new StorageFalso()
     const crudo = crudoV3()
     s.setItem(CLAVE_V2, crudo)
     const r = cargarInicial(s, AHORA)
     expect(CLAVE_RESPALDO_V4).toBe('fc_v2_respaldo_v4')
     expect(r.origen).toBe('v2')
-    expect(r.almacen.version).toBe(4)
+    expect(r.almacen.version).toBe(5)
     expect(r.almacen.corteTarjeta).toBe('2026-11')
     expect(r.almacen.pagosTarjeta).toEqual([])
     expect(r.almacen.movimientos).toEqual(v3().movimientos)
     expect(r.avisos).toEqual([])
     expect(s.getItem(CLAVE_RESPALDO_V4)).toBe(crudo)
-    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(r.almacen)
+    expect(s.getItem(CLAVE_RESPALDO_V5)).toBe(crudo)
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(archivoDesdeVista(r.almacen, r.otras))
     expect(s.getItem(CLAVE_RESPALDO_V3)).toBeNull() // no era un v2
     expect(s.getItem(CLAVE_V2_CORRUPTO)).toBeNull()
   })
@@ -424,14 +437,14 @@ describe('cargarInicial: fc_v2 en versión 3', () => {
     const crudo = crudoV3()
     StorageFalso.prototype.setItem.call(s, CLAVE_V2, crudo)
     const r = cargarInicial(s, AHORA)
-    expect(r.almacen.version).toBe(4)
+    expect(r.almacen.version).toBe(5)
     expect(r.avisos).toEqual([MENSAJE_SIN_COPIA_MIGRACION])
     expect(s.getItem(CLAVE_V2)).toBe(crudo)
   })
 
-  it('un fc_v2 con version 5 es corrupto: se copia a fc_v2_corrupto y se empieza vacío', () => {
+  it('un fc_v2 con version 6 es corrupto: se copia a fc_v2_corrupto y se empieza vacío', () => {
     const s = new StorageFalso()
-    const crudo = JSON.stringify({ ...almacenVacio(AHORA), version: 5 })
+    const crudo = JSON.stringify({ ...almacenVacio(AHORA), version: 6 })
     s.setItem(CLAVE_V2, crudo)
     const r = cargarInicial(s, AHORA)
     expect(r.origen).toBe('vacio')
@@ -464,14 +477,14 @@ describe('tieneDatos', () => {
 describe('guardar', () => {
   it('escribe fc_v2 y devuelve true', () => {
     const s = new StorageFalso()
-    expect(guardar(s, conNombre())).toBe(true)
-    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(conNombre())
+    expect(guardar(s, conNombre(), {})).toBe(true)
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(archivoDesdeVista(conNombre(), {}))
   })
 
   it('setItem lanza QuotaExceededError → false, sin excepción', () => {
     const s = new StorageLleno()
-    expect(() => guardar(s, almacenVacio(AHORA))).not.toThrow()
-    expect(guardar(s, almacenVacio(AHORA))).toBe(false)
+    expect(() => guardar(s, almacenVacio(AHORA), {})).not.toThrow()
+    expect(guardar(s, almacenVacio(AHORA), {})).toBe(false)
   })
 })
 
@@ -486,14 +499,14 @@ describe('crearPersistor', () => {
   it('dos programar en 10 ms → una sola escritura a los 150 ms, con el último almacén', () => {
     const s = new StorageFalso()
     const p = crearPersistor(s, { ventana: null })
-    p.programar(almacenVacio(AHORA))
+    p.programar(almacenVacio(AHORA), {})
     vi.advanceTimersByTime(10)
-    p.programar(conNombre())
+    p.programar(conNombre(), {})
     vi.advanceTimersByTime(149)
     expect(s.escrituras).toEqual([])
     vi.advanceTimersByTime(1)
     expect(s.escrituras).toEqual([CLAVE_V2])
-    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(conNombre())
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(archivoDesdeVista(conNombre(), {}))
     vi.advanceTimersByTime(1000)
     expect(s.escrituras).toEqual([CLAVE_V2])
     p.destruir()
@@ -502,7 +515,7 @@ describe('crearPersistor', () => {
   it('vaciar() escribe ya y cancela el temporizador', () => {
     const s = new StorageFalso()
     const p = crearPersistor(s, { ventana: null })
-    p.programar(conNombre())
+    p.programar(conNombre(), {})
     expect(p.vaciar()).toBe(true)
     expect(s.escrituras).toEqual([CLAVE_V2])
     vi.advanceTimersByTime(500)
@@ -514,7 +527,7 @@ describe('crearPersistor', () => {
 
   it('vaciar() devuelve false si guardar falla', () => {
     const p = crearPersistor(new StorageLleno(), { ventana: null })
-    p.programar(almacenVacio(AHORA))
+    p.programar(almacenVacio(AHORA), {})
     expect(p.vaciar()).toBe(false)
     p.destruir()
   })
@@ -523,7 +536,7 @@ describe('crearPersistor', () => {
     const s = new StorageFalso()
     const ventana = new VentanaFalsa()
     const p = crearPersistor(s, { ventana })
-    p.programar(conNombre())
+    p.programar(conNombre(), {})
     ventana.dispatch('pagehide')
     expect(s.escrituras).toEqual([CLAVE_V2])
     p.destruir()
@@ -534,7 +547,7 @@ describe('crearPersistor', () => {
     const ventana = new VentanaFalsa()
     vi.stubGlobal('document', { visibilityState: 'hidden' })
     const p = crearPersistor(s, { ventana })
-    p.programar(conNombre())
+    p.programar(conNombre(), {})
     ventana.dispatch('visibilitychange')
     expect(s.escrituras).toEqual([CLAVE_V2])
     p.destruir()
@@ -545,7 +558,7 @@ describe('crearPersistor', () => {
     const s = new StorageFalso()
     const ventana = new VentanaFalsa()
     const p = crearPersistor(s, { ventana })
-    p.programar(conNombre())
+    p.programar(conNombre(), {})
     p.destruir()
     ventana.dispatch('pagehide')
     vi.advanceTimersByTime(500)
@@ -559,7 +572,7 @@ describe('rehacerMigracion y borrarTodo', () => {
   it('rehacerMigracion borra fc_v2 y fc_v1_migrado y vuelve a migrar', () => {
     const s = new StorageFalso()
     conV1(s)
-    s.setItem(CLAVE_V2, JSON.stringify(almacenVacio(AHORA)))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(almacenVacio(AHORA), {})))
     s.setItem(CLAVE_MIGRADO, '2026-01-01T00:00:00.000Z')
     const v1Antes = clavesV1(s)
     const r = rehacerMigracion(s, AHORA)
@@ -573,7 +586,7 @@ describe('rehacerMigracion y borrarTodo', () => {
     const s = new StorageFalso()
     const a = almacenVacio(AHORA)
     const guardado: Almacen = { ...a, config: { ...a.config, nombreUsuario: 'Ana' } }
-    s.setItem(CLAVE_V2, JSON.stringify(guardado))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(guardado, {})))
     s.setItem(CLAVE_MIGRADO, '2026-01-01T00:00:00.000Z')
     const antes = s.copia()
     const r = rehacerMigracion(s, AHORA)
@@ -585,27 +598,31 @@ describe('rehacerMigracion y borrarTodo', () => {
   it('borrarTodo deja fc_v2 = almacenVacio(AHORA) y fc_transacciones intacta', () => {
     const s = new StorageFalso()
     conV1(s)
-    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(conNombre(), {})))
     const v1Antes = clavesV1(s)
     expect(borrarTodo(s, AHORA)).toEqual(almacenVacio(AHORA))
-    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio(AHORA))
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(
+      archivoDesdeVista(almacenVacio(AHORA), {}),
+    )
     expect(s.getItem('fc_transacciones')).toBe(JSON.stringify(TX_V1))
     expect(clavesV1(s)).toEqual(v1Antes)
   })
 
   it('borrarTodo guarda antes una copia del fc_v2 vigente', () => {
     const s = new StorageFalso()
-    s.setItem(CLAVE_V2, JSON.stringify(conDatos()))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(conDatos(), {})))
     const previo = s.getItem(CLAVE_V2)
     borrarTodo(s, AHORA)
     expect(s.getItem(CLAVE_RESPALDO_BORRADO)).toBe(previo)
-    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(almacenVacio(AHORA))
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toEqual(
+      archivoDesdeVista(almacenVacio(AHORA), {}),
+    )
   })
 
   it('rehacerMigracion guarda antes una copia del fc_v2 vigente', () => {
     const s = new StorageFalso()
     conV1(s)
-    s.setItem(CLAVE_V2, JSON.stringify(conDatos()))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(conDatos(), {})))
     const previo = s.getItem(CLAVE_V2)
     const r = rehacerMigracion(s, AHORA)
     expect(r.origen).toBe('migrado')
@@ -622,7 +639,7 @@ describe('rehacerMigracion y borrarTodo', () => {
     }
     const s = new SinCopia()
     conV1(s)
-    s.setItem(CLAVE_V2, JSON.stringify(conDatos()))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(conDatos(), {})))
     s.setItem(CLAVE_MIGRADO, '2026-01-01T00:00:00.000Z')
     const antes = s.copia()
     expect(borrarTodo(s, AHORA)).toBeNull()
@@ -636,7 +653,7 @@ describe('rehacerMigracion y borrarTodo', () => {
   it('almacén vacío → no escribe copia y borrarTodo/rehacerMigracion siguen', () => {
     const s = new StorageFalso()
     conV1(s)
-    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(conNombre(), {})))
     expect(borrarTodo(s, AHORA)).toEqual(almacenVacio(AHORA))
     expect(s.getItem(CLAVE_RESPALDO_BORRADO)).toBeNull()
     const r = rehacerMigracion(s, AHORA)
@@ -647,7 +664,7 @@ describe('rehacerMigracion y borrarTodo', () => {
 
   it('dos borrarTodo seguidos no pisan la copia con el almacén vacío', () => {
     const s = new StorageFalso()
-    s.setItem(CLAVE_V2, JSON.stringify(conDatos()))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(conDatos(), {})))
     const previo = s.getItem(CLAVE_V2)
     borrarTodo(s, AHORA)
     borrarTodo(s, AHORA)
@@ -656,7 +673,140 @@ describe('rehacerMigracion y borrarTodo', () => {
 
   it('almacén vacío y la copia fallaría → igual procede (no intenta copiar)', () => {
     const s = storageQueFallaEn(CLAVE_RESPALDO_BORRADO)
-    s.setItem(CLAVE_V2, JSON.stringify(conNombre()))
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista(conNombre(), {})))
     expect(borrarTodo(s, AHORA)).toEqual(almacenVacio(AHORA))
+  })
+})
+
+describe('almacén v5: cargarInicial, guardar y listas', () => {
+  const crudoV4 = (): string => JSON.stringify(migrarCompleto({ fc_transacciones: TX_V1 }, AHORA))
+
+  it('fc_v2 en versión 4 → copia fc_v2_respaldo_v5, reescribe en v5, origen v2 y lista personal', () => {
+    const s = new StorageFalso()
+    const crudo = crudoV4()
+    s.setItem(CLAVE_V2, crudo)
+    const r = cargarInicial(s, AHORA)
+    expect(CLAVE_RESPALDO_V5).toBe('fc_v2_respaldo_v5')
+    expect(r.origen).toBe('v2')
+    expect(r.almacen.version).toBe(5)
+    expect(r.almacen.listaActiva).toBe('personal')
+    expect(r.almacen.config.modo).toBe('avanzada')
+    expect(r.otras).toEqual({})
+    expect(r.almacen.movimientos).toHaveLength(1)
+    expect(s.getItem(CLAVE_RESPALDO_V5)).toBe(crudo)
+    expect(JSON.parse(s.getItem(CLAVE_V2) ?? 'null')).toMatchObject({
+      version: 5,
+      listaActiva: 'personal',
+    })
+    expect(s.getItem(CLAVE_V2_CORRUPTO)).toBeNull()
+  })
+
+  it('no pisa una copia fc_v2_respaldo_v5 que ya existe', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_RESPALDO_V5, 'copia anterior')
+    s.setItem(CLAVE_V2, crudoV4())
+    cargarInicial(s, AHORA)
+    expect(s.getItem(CLAVE_RESPALDO_V5)).toBe('copia anterior')
+  })
+
+  it('segunda carga de un v5 ya migrado no escribe nada', () => {
+    const s = new StorageFalso()
+    s.setItem(CLAVE_V2, crudoV4())
+    const primera = cargarInicial(s, AHORA)
+    s.escrituras = []
+    const segunda = cargarInicial(s, AHORA)
+    expect(segunda.almacen).toEqual(primera.almacen)
+    expect(s.escrituras).toEqual([])
+  })
+
+  it('v5 con varias listas → almacen es la activa y otras trae el resto', () => {
+    const s = new StorageFalso()
+    const a = { ...almacenVacio(AHORA), tarjetas: [{ id: 't1', nombre: 'Visa' }] }
+    const empresa = { ...datosListaVacios(AHORA), tarjetas: [{ id: 't2', nombre: 'Amex' }] }
+    const listas = [
+      ...a.listas,
+      { id: 'empresa', nombre: 'Empresa', icono: 'briefcase', creadaEn: AHORA.toISOString() },
+    ]
+    s.setItem(CLAVE_V2, JSON.stringify(archivoDesdeVista({ ...a, listas }, { empresa })))
+    const r = cargarInicial(s, AHORA)
+    expect(r.almacen.listaActiva).toBe('personal')
+    expect(r.almacen.listas.map((l) => l.id)).toEqual(['personal', 'empresa'])
+    expect(r.almacen.tarjetas).toEqual([{ id: 't1', nombre: 'Visa' }])
+    expect(Object.keys(r.otras)).toEqual(['empresa'])
+    expect(r.otras.empresa?.tarjetas).toEqual([{ id: 't2', nombre: 'Amex' }])
+  })
+
+  it('v5 inválido (corteTarjeta indefinido) → fc_v2_corrupto + AVISO_CORRUPTO', () => {
+    const s = new StorageFalso()
+    const v5 = archivoDesdeVista(almacenVacio(AHORA), {})
+    const crudo = JSON.stringify({
+      ...v5,
+      datos: { personal: { ...v5.datos.personal, corteTarjeta: undefined } },
+    })
+    s.setItem(CLAVE_V2, crudo)
+    const r = cargarInicial(s, AHORA)
+    expect(r.origen).toBe('vacio')
+    expect(r.avisos).toContain(AVISO_CORRUPTO)
+    expect(s.getItem(CLAVE_V2_CORRUPTO)).toBe(crudo)
+  })
+
+  it('v5 con pagosTarjeta mal formado → corrupto', () => {
+    const s = new StorageFalso()
+    const v5 = archivoDesdeVista(almacenVacio(AHORA), {})
+    s.setItem(
+      CLAVE_V2,
+      JSON.stringify({
+        ...v5,
+        datos: { personal: { ...v5.datos.personal, pagosTarjeta: [{ id: 1 }] } },
+      }),
+    )
+    expect(cargarInicial(s, AHORA).avisos).toContain(AVISO_CORRUPTO)
+  })
+
+  it('guardar escribe datos[listaActiva] = vista y conserva las otras listas', () => {
+    const s = new StorageFalso()
+    const a = { ...almacenVacio(AHORA), tarjetas: [{ id: 't1', nombre: 'Visa' }] }
+    const otras = {
+      empresa: { ...datosListaVacios(AHORA), tarjetas: [{ id: 't2', nombre: 'Amex' }] },
+    }
+    const listas = [
+      ...a.listas,
+      { id: 'empresa', nombre: 'Empresa', icono: 'briefcase', creadaEn: AHORA.toISOString() },
+    ]
+    expect(guardar(s, { ...a, listas }, otras)).toBe(true)
+    const escrito = JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as AlmacenArchivo
+    expect(escrito.datos.personal).toEqual(datosDeVista(a))
+    expect(escrito.datos.empresa).toEqual(otras.empresa)
+    expect(escrito.listaActiva).toBe('personal')
+  })
+
+  it('usuario nuevo → modo simple', () => {
+    const r = cargarInicial(new StorageFalso(), AHORA)
+    expect(r.origen).toBe('vacio')
+    expect(r.almacen.config.modo).toBe('simple')
+    expect(r.otras).toEqual({})
+  })
+
+  it('el persistor escribe también las otras listas', () => {
+    vi.useFakeTimers()
+    const s = new StorageFalso()
+    const p = crearPersistor(s, { ventana: null })
+    const otras = { empresa: datosListaVacios(AHORA) }
+    p.programar(
+      {
+        ...almacenVacio(AHORA),
+        listas: [
+          ...almacenVacio(AHORA).listas,
+          { id: 'empresa', nombre: 'E', icono: 'user', creadaEn: '' },
+        ],
+      },
+      otras,
+    )
+    expect(p.vaciar()).toBe(true)
+    expect((JSON.parse(s.getItem(CLAVE_V2) ?? 'null') as AlmacenArchivo).datos.empresa).toEqual(
+      otras.empresa,
+    )
+    p.destruir()
+    vi.useRealTimers()
   })
 })

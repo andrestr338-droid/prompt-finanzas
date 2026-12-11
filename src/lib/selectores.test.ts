@@ -62,6 +62,10 @@ function fijo(p: Partial<Fijo> = {}): Fijo {
     desde: '2026-10',
     hasta: null,
     pagos: [],
+    automatico: false,
+    dia: null,
+    automaticoDesde: null,
+    omitidos: [],
     ...p,
   }
 }
@@ -234,7 +238,7 @@ describe('fijos', () => {
     const acotado = fijo({ id: 'a', desde: '2026-10', hasta: '2026-11' })
     const pagado = fijo({
       id: 'b',
-      pagos: [{ mes: '2026-11', movimientoId: 'x', fecha: '2026-11-03' }],
+      pagos: [{ mes: '2026-11', movimientoId: 'x', fecha: '2026-11-03', automatico: false }],
     })
     const futuro = fijo({ id: 'c', desde: '2026-12' })
     const r = fijosDelMes([acotado, pagado, futuro], '2026-11')
@@ -246,7 +250,7 @@ describe('fijos', () => {
   })
 
   it('pagoDe devuelve el pago del mes', () => {
-    const pago = { mes: '2026-11', movimientoId: 'x', fecha: '2026-11-03' }
+    const pago = { mes: '2026-11', movimientoId: 'x', fecha: '2026-11-03', automatico: false }
     expect(pagoDe(fijo({ pagos: [pago] }), '2026-11')).toEqual(pago)
     expect(pagoDe(fijo({ pagos: [pago] }), '2026-10')).toBeUndefined()
   })
@@ -254,7 +258,7 @@ describe('fijos', () => {
   it('fijosAtrasados lista meses pasados sin pago, del más viejo al más nuevo', () => {
     const f = fijo({
       desde: '2026-09',
-      pagos: [{ mes: '2026-10', movimientoId: 'x', fecha: '2026-10-03' }],
+      pagos: [{ mes: '2026-10', movimientoId: 'x', fecha: '2026-10-03', automatico: false }],
     })
     expect(fijosAtrasados([f], '2026-11')).toEqual([{ fijo: f, mes: '2026-09' }])
     const g = fijo({ id: 'g', desde: '2026-08', hasta: '2026-09' })

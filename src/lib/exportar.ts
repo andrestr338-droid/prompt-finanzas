@@ -1,4 +1,4 @@
-// Exportar (JSON y CSV) e importar (v4, v3, v2 y respaldo v1). Funciones puras salvo compartirODescargar.
+// Exportar (JSON y CSV) e importar (v5, v4, v3, v2 y respaldo v1). Funciones puras salvo compartirODescargar.
 import { esMesValido, hoy } from './fechas'
 import {
   CATEGORIA_VARIOS,
@@ -9,15 +9,28 @@ import {
 } from './categorias'
 import {
   type AlmacenV3,
+  type AlmacenV4,
   calcularCorteTarjeta,
   esAlmacenV2,
+  esPagoTarjeta,
   esRespaldoV1,
   migrarCompleto,
   migrarV2aV3,
   migrarV3aV4,
+  migrarV4aV5,
 } from './migracion'
 import { esItemTarjeta } from './selectores'
-import { type Almacen, almacenVacio, type Categoria, type PagoTarjeta, VERSION_ALMACEN } from './tipos'
+import {
+  type Almacen,
+  type AlmacenArchivo,
+  type Categoria,
+  type DatosLista,
+  type Fijo,
+  type Lista,
+  VERSION_ALMACEN,
+  almacenVacio,
+  archivoDesdeVista,
+} from './tipos'
 
 export interface Archivo {
   nombre: string
@@ -31,21 +44,29 @@ export interface ResumenImportacion {
   metas: number
 }
 
+// origen v1/v2 (respaldos de versiones antiguas) se mantienen además de v3, v4 y v5.
 export type Importacion =
   | {
-      ok: true
-      almacen: Almacen
-      origen: 'v1' | 'v2' | 'v3' | 'v4'
+      tipo: 'ok'
+      archivo: AlmacenArchivo
+      origen: 'v1' | 'v2' | 'v3' | 'v4' | 'v5'
       avisos: string[]
       resumen: ResumenImportacion
     }
-  | { ok: false; error: string }
+  | { tipo: 'error'; mensaje: string }
 
-export function exportarJSON(a: Almacen, ahora: Date): Archivo {
+export const MENSAJE_LISTA_ULTIMA = 'No puedes eliminar la única lista'
+export const MENSAJE_LISTA_ACTIVA = 'Cambia a otra lista antes de eliminar esta'
+
+export function exportarJSON(a: Almacen, otras: Record<string, DatosLista>, ahora: Date): Archivo {
   return {
     nombre: `finanzas-cop-${hoy(ahora)}.json`,
     // exportadoEn es un instante, no una fecha de calendario: toISOString es correcto aquí.
-    contenido: JSON.stringify({ ...a, exportadoEn: ahora.toISOString() }, null, 2),
+    contenido: JSON.stringify(
+      { ...archivoDesdeVista(a, otras), exportadoEn: ahora.toISOString() },
+      null,
+      2,
+    ),
   }
 }
 
@@ -57,12 +78,15 @@ const BOM = String.fromCharCode(0xfeff) // Excel reconoce UTF-8
 
 export function exportarCSV(a: Almacen): Archivo {
   const nombresTarjeta = new Map(a.tarjetas.map((t) => [t.id, t.nombre]))
-  const cabecera = 'fecha;mes;tipo;categoria;descripcion;monto;metodoPago;tarjeta;estadoTarjeta'
+  const nombreLista = a.listas.find((l) => l.id === a.listaActiva)?.nombre ?? ''
+  const cabecera =
+    'lista;fecha;mes;tipo;categoria;descripcion;monto;metodoPago;tarjeta;estadoTarjeta'
   const filas = a.movimientos.map((m) => {
     let estado = ''
     if (esItemTarjeta(m)) estado = m.pagadoCon === null ? 'pendiente' : 'pagado'
     else if (m.liquidaTarjeta !== null) estado = 'pago'
     return [
+      nombreLista,
       m.fecha,
       m.mes,
       m.tipo,
@@ -82,13 +106,17 @@ export function exportarCSV(a: Almacen): Archivo {
   }
 }
 
-export function resumenImportacion(a: Almacen): string {
-  const parte = (n: number, singular: string, plural: string) => `${n} ${n === 1 ? singular : plural}`
+export function resumenImportacion(
+  a: ResumenImportacion | { [K in keyof ResumenImportacion]: readonly unknown[] },
+): string {
+  const n = (x: number | readonly unknown[]) => (typeof x === 'number' ? x : x.length)
+  const parte = (v: number | readonly unknown[], singular: string, plural: string) =>
+    `${n(v)} ${n(v) === 1 ? singular : plural}`
   return [
-    parte(a.movimientos.length, 'movimiento', 'movimientos'),
-    parte(a.fijos.length, 'fijo', 'fijos'),
-    parte(a.deudas.length, 'deuda', 'deudas'),
-    parte(a.metas.length, 'meta', 'metas'),
+    parte(a.movimientos, 'movimiento', 'movimientos'),
+    parte(a.fijos, 'fijo', 'fijos'),
+    parte(a.deudas, 'deuda', 'deudas'),
+    parte(a.metas, 'meta', 'metas'),
   ].join(', ')
 }
 
@@ -115,7 +143,8 @@ function categoriaValida(e: Record<string, unknown>, i: number): Categoria | nul
     return null
   }
   const sistema = e.sistema === undefined ? null : e.sistema
-  if (sistema !== 'varios' && sistema !== 'ahorro' && sistema !== 'deuda' && sistema !== null) return null
+  if (sistema !== 'varios' && sistema !== 'ahorro' && sistema !== 'deuda' && sistema !== null)
+    return null
   return {
     id: e.id,
     nombre: e.nombre,
@@ -153,23 +182,76 @@ function reponerCategoriasSistema(categorias: Categoria[]): {
   return { categorias: [...categorias, ...nuevas], repuso: true }
 }
 
-function esPagoTarjeta(e: unknown): e is PagoTarjeta {
-  return (
-    esObjeto(e) &&
-    typeof e.id === 'string' &&
-    typeof e.tarjetaId === 'string' &&
-    typeof e.mes === 'string' &&
-    typeof e.fecha === 'string'
-  )
+interface Contadores {
+  movs: number
+  fijos: number
+  invalidas: number
+  sinTarjeta: number
+  repetidas: number
+  sueltas: number
+  repuso: boolean
 }
 
-// Forma mínima: arrays presentes, config objeto, elementos con id. Normaliza categorías y reasigna a Varios
-// los movimientos/fijos con categoriaId desconocido (nunca falla por eso). Acepta v3 (se migra) y v4.
-function validarAlmacenV3oV4(
+function contadoresVacios(): Contadores {
+  return { movs: 0, fijos: 0, invalidas: 0, sinTarjeta: 0, repetidas: 0, sueltas: 0, repuso: false }
+}
+
+function plural(n: number, uno: string, varios: string): string {
+  return n === 1 ? `1 ${uno}` : `${n} ${varios}`
+}
+
+function avisosDe(c: Contadores): string[] {
+  const avisos: string[] = []
+  if (c.repuso) avisos.push(AVISO_CATEGORIAS_REPUESTAS)
+  if (c.movs > 0) avisos.push(textoReasignados(c.movs, 'movimiento', 'movimientos'))
+  if (c.fijos > 0) avisos.push(textoReasignados(c.fijos, 'fijo', 'fijos'))
+  if (c.invalidas > 0) {
+    avisos.push(
+      plural(
+        c.invalidas,
+        'pago de tarjeta inválido se descartó',
+        'pagos de tarjeta inválidos se descartaron',
+      ),
+    )
+  }
+  if (c.sinTarjeta > 0) {
+    avisos.push(
+      plural(
+        c.sinTarjeta,
+        'pago de tarjeta sin tarjeta se descartó',
+        'pagos de tarjeta sin tarjeta se descartaron',
+      ),
+    )
+  }
+  if (c.repetidas > 0) {
+    avisos.push(
+      plural(
+        c.repetidas,
+        'pago de tarjeta repetido se descartó',
+        'pagos de tarjeta repetidos se descartaron',
+      ),
+    )
+  }
+  if (c.sueltas > 0) {
+    avisos.push(
+      plural(
+        c.sueltas,
+        'compra con tarjeta volvió a pendiente',
+        'compras con tarjeta volvieron a pendientes',
+      ),
+    )
+  }
+  return avisos
+}
+
+// Datos de una lista (v3 sin pagos de tarjeta, v4 o la de una lista v5): forma mínima, categorías
+// normalizadas, categoriaId desconocido → Varios, marcas de tarjeta inválidas, huérfanas o
+// repetidas descartadas. Devuelve null si la forma no sirve. Suma sus avisos en `c`.
+function validarDatosLista(
   x: Record<string, unknown>,
   ahora: Date,
-): { almacen: Almacen; avisos: string[]; origen: 'v3' | 'v4' } | null {
-  if ((x.version !== 3 && x.version !== VERSION_ALMACEN) || !esObjeto(x.config)) return null
+  c: Contadores,
+): (Omit<DatosLista, 'fijos'> & { fijos: Record<string, unknown>[] }) | null {
   for (const clave of MIEMBROS_ARRAY) {
     const lista = x[clave]
     if (!Array.isArray(lista)) return null
@@ -179,83 +261,170 @@ function validarAlmacenV3oV4(
   const crudas = x.categorias as Record<string, unknown>[]
   const categorias: Categoria[] = []
   for (let i = 0; i < crudas.length; i++) {
-    const c = categoriaValida(crudas[i] as Record<string, unknown>, i)
-    if (!c) return null
-    categorias.push(c)
+    const cat = categoriaValida(crudas[i] as Record<string, unknown>, i)
+    if (!cat) return null
+    categorias.push(cat)
   }
   const repuestas = reponerCategoriasSistema(categorias)
-  const resto = { ...x }
-  delete resto.exportadoEn
-  const almacenV3 = {
-    ...(resto as unknown as Almacen),
-    categorias: categorias.length > 0 ? repuestas.categorias : categoriasIniciales(),
-    avisosDisparados: esObjeto(x.avisosDisparados) ? x.avisosDisparados : {},
-    config: { ...almacenVacio().config, ...x.config },
-  } as Almacen
-  const ids = new Set(almacenV3.categorias.map((c) => c.id))
-  const desconocida = (id: string | null) => id !== null && !ids.has(id)
-  let movs = 0
-  let fijos = 0
-  almacenV3.movimientos = almacenV3.movimientos.map((m) => {
+  if (categorias.length > 0 && repuestas.repuso) c.repuso = true
+  const cats = categorias.length > 0 ? repuestas.categorias : categoriasIniciales()
+  const ids = new Set(cats.map((k) => k.id))
+  const desconocida = (id: unknown) => typeof id === 'string' && !ids.has(id)
+  let movimientos = (x.movimientos as DatosLista['movimientos']).map((m) => {
     if (!desconocida(m.categoriaId)) return m
-    movs++
+    c.movs++
     return { ...m, categoriaId: CATEGORIA_VARIOS }
   })
-  almacenV3.fijos = almacenV3.fijos.map((f) => {
+  const fijos = (x.fijos as Record<string, unknown>[]).map((f0) => {
+    // Un fijo hecho a mano puede venir sin pagos: se completa para que la migración no falle.
+    const f = Array.isArray(f0.pagos) ? f0 : { ...f0, pagos: [] }
     if (!desconocida(f.categoriaId)) return f
-    fijos++
+    c.fijos++
     return { ...f, categoriaId: CATEGORIA_VARIOS }
   })
-  const avisos: string[] = []
-  if (categorias.length > 0 && repuestas.repuso) avisos.push(AVISO_CATEGORIAS_REPUESTAS)
-  if (movs > 0) avisos.push(textoReasignados(movs, 'movimiento', 'movimientos'))
-  if (fijos > 0) avisos.push(textoReasignados(fijos, 'fijo', 'fijos'))
-  if (x.version === 3) {
-    return { almacen: migrarV3aV4(almacenV3 as unknown as AlmacenV3, ahora), avisos, origen: 'v3' }
+  const base = {
+    movimientos,
+    fijos,
+    deudas: x.deudas as DatosLista['deudas'],
+    metas: x.metas as DatosLista['metas'],
+    tarjetas: x.tarjetas as DatosLista['tarjetas'],
+    categorias: cats,
+    avisosDisparados: (esObjeto(x.avisosDisparados)
+      ? x.avisosDisparados
+      : {}) as DatosLista['avisosDisparados'],
   }
   const crudos: unknown[] = Array.isArray(x.pagosTarjeta) ? x.pagosTarjeta : []
-  const pagosTarjeta = crudos.filter(esPagoTarjeta)
-  const descartadas = crudos.length - pagosTarjeta.length
+  const validos = crudos.filter(esPagoTarjeta)
+  c.invalidas += crudos.length - validos.length
+  const tarjetaIds = new Set(base.tarjetas.map((t) => t.id))
+  const vistos = new Set<string>()
+  const pagosTarjeta = validos.filter((p) => {
+    if (!tarjetaIds.has(p.tarjetaId)) {
+      c.sinTarjeta++
+      return false
+    }
+    const llave = `${p.tarjetaId}|${p.mes}`
+    if (vistos.has(llave)) {
+      c.repetidas++
+      return false
+    }
+    vistos.add(llave)
+    return true
+  })
   const idsPago = new Set(pagosTarjeta.map((p) => p.id))
-  for (const m of almacenV3.movimientos) if (m.liquidaTarjeta !== null) idsPago.add(m.id)
-  let sueltas = 0
-  almacenV3.movimientos = almacenV3.movimientos.map((m) => {
+  for (const m of movimientos) if (m.liquidaTarjeta !== null) idsPago.add(m.id)
+  movimientos = movimientos.map((m) => {
     if (m.pagadoCon === null || m.pagadoCon === 'v1' || idsPago.has(m.pagadoCon)) return m
-    sueltas++
+    c.sueltas++
     return { ...m, pagadoCon: null }
   })
-  if (descartadas > 0) {
-    avisos.push(
-      descartadas === 1
-        ? '1 pago de tarjeta inválido se descartó'
-        : `${descartadas} pagos de tarjeta inválidos se descartaron`,
-    )
-  }
-  if (sueltas > 0) {
-    avisos.push(
-      sueltas === 1
-        ? '1 compra con tarjeta volvió a pendiente'
-        : `${sueltas} compras con tarjeta volvieron a pendientes`,
-    )
-  }
-  const almacen: Almacen = {
-    ...almacenV3,
+  return {
+    ...base,
+    movimientos,
     pagosTarjeta,
     corteTarjeta:
       typeof x.corteTarjeta === 'string' && esMesValido(x.corteTarjeta)
         ? x.corteTarjeta
-        : calcularCorteTarjeta(almacenV3.movimientos, ahora),
+        : calcularCorteTarjeta(movimientos, ahora),
   }
-  return { almacen, avisos, origen: 'v4' }
 }
 
-function resumenDe(a: Almacen): ResumenImportacion {
-  return {
-    movimientos: a.movimientos.length,
-    fijos: a.fijos.length,
-    deudas: a.deudas.length,
-    metas: a.metas.length,
+// v3 o v4 (forma de la v2.2 o anterior) → v4 normalizado.
+function validarAlmacenV3oV4(
+  x: Record<string, unknown>,
+  ahora: Date,
+): { almacen: AlmacenV4; avisos: string[]; origen: 'v3' | 'v4' } | null {
+  if ((x.version !== 3 && x.version !== 4) || !esObjeto(x.config)) return null
+  const c = contadoresVacios()
+  const datos = validarDatosLista(x, ahora, c)
+  if (!datos) return null
+  const config = { ...almacenVacio().config, ...x.config } as AlmacenV4['config']
+  delete (config as { modo?: unknown }).modo
+  const v4 = { ...datos, version: x.version, config } as unknown as AlmacenV3 | AlmacenV4
+  if (v4.version === 3) {
+    return { almacen: migrarV3aV4(v4, ahora), avisos: avisosDe(c), origen: 'v3' }
   }
+  return { almacen: v4, avisos: avisosDe(c), origen: 'v4' }
+}
+
+function fijoV5(f: Record<string, unknown>): Fijo {
+  const pagos = Array.isArray(f.pagos) ? (f.pagos as Record<string, unknown>[]) : []
+  return {
+    ...(f as unknown as Fijo),
+    pagos: pagos.map((p) => ({
+      ...(p as unknown as Fijo['pagos'][number]),
+      automatico: p.automatico === true,
+    })),
+    automatico: f.automatico === true,
+    dia:
+      typeof f.dia === 'number' && Number.isInteger(f.dia) && f.dia >= 1 && f.dia <= 31
+        ? f.dia
+        : null,
+    automaticoDesde:
+      typeof f.automaticoDesde === 'string' && esMesValido(f.automaticoDesde)
+        ? f.automaticoDesde
+        : null,
+    omitidos: Array.isArray(f.omitidos)
+      ? f.omitidos.filter((m): m is string => typeof m === 'string' && esMesValido(m))
+      : [],
+  }
+}
+
+function validarArchivoV5(
+  x: Record<string, unknown>,
+  ahora: Date,
+): { archivo: AlmacenArchivo; avisos: string[] } | null {
+  if (x.version !== 5 || !esObjeto(x.config) || !esObjeto(x.datos)) return null
+  if (!Array.isArray(x.listas) || x.listas.length === 0 || typeof x.listaActiva !== 'string')
+    return null
+  const listas: Lista[] = []
+  for (const l of x.listas as unknown[]) {
+    if (
+      !esObjeto(l) ||
+      typeof l.id !== 'string' ||
+      typeof l.nombre !== 'string' ||
+      typeof l.icono !== 'string' ||
+      typeof l.creadaEn !== 'string' ||
+      listas.some((o) => o.id === l.id)
+    ) {
+      return null
+    }
+    listas.push({ id: l.id, nombre: l.nombre, icono: l.icono, creadaEn: l.creadaEn })
+  }
+  if (!listas.some((l) => l.id === x.listaActiva)) return null
+  const c = contadoresVacios()
+  const datos: Record<string, DatosLista> = {}
+  for (const l of listas) {
+    const crudo = x.datos[l.id]
+    if (!esObjeto(crudo)) return null
+    const d = validarDatosLista(crudo, ahora, c)
+    if (!d) return null
+    datos[l.id] = { ...d, fijos: d.fijos.map(fijoV5) }
+  }
+  const base = almacenVacio().config
+  const modo =
+    x.config.modo === 'simple' || x.config.modo === 'avanzada' ? x.config.modo : base.modo
+  return {
+    archivo: {
+      version: VERSION_ALMACEN,
+      listas,
+      listaActiva: x.listaActiva,
+      datos,
+      config: { ...base, ...x.config, modo },
+    },
+    avisos: avisosDe(c),
+  }
+}
+
+function resumenDe(a: AlmacenArchivo): ResumenImportacion {
+  const r = { movimientos: 0, fijos: 0, deudas: 0, metas: 0 }
+  for (const d of Object.values(a.datos)) {
+    r.movimientos += d.movimientos.length
+    r.fijos += d.fijos.length
+    r.deudas += d.deudas.length
+    r.metas += d.metas.length
+  }
+  return r
 }
 
 export function interpretarImportacion(texto: string, ahora: Date): Importacion {
@@ -263,28 +432,32 @@ export function interpretarImportacion(texto: string, ahora: Date): Importacion 
   try {
     x = JSON.parse(texto)
   } catch {
-    return { ok: false, error: 'El archivo no es un JSON válido' }
+    return { tipo: 'error', mensaje: 'El archivo no es un JSON válido' }
   }
+  const ok = (
+    archivo: AlmacenArchivo,
+    origen: 'v1' | 'v2' | 'v3' | 'v4' | 'v5',
+    avisos: string[],
+  ): Importacion => ({ tipo: 'ok', archivo, origen, avisos, resumen: resumenDe(archivo) })
   if (esRespaldoV1(x)) {
     const avisos: string[] = []
-    const almacen = migrarCompleto(x.datos, ahora, avisos)
-    return { ok: true, origen: 'v1', almacen, avisos, resumen: resumenDe(almacen) }
+    return ok(migrarV4aV5(migrarCompleto(x.datos, ahora, avisos), ahora), 'v1', avisos)
   }
   if (esAlmacenV2(x)) {
     const avisos: string[] = []
-    const almacen = migrarV3aV4(migrarV2aV3(x, avisos), ahora)
-    return { ok: true, origen: 'v2', almacen, avisos, resumen: resumenDe(almacen) }
+    const v4 = migrarV3aV4(migrarV2aV3(x, avisos), ahora)
+    return ok(migrarV4aV5(v4, ahora), 'v2', avisos)
   }
   if (esObjeto(x)) {
     if (typeof x.version === 'number' && x.version > VERSION_ALMACEN) {
-      return { ok: false, error: 'Este archivo es de una versión más nueva de la app' }
+      return { tipo: 'error', mensaje: 'Este archivo es de una versión más nueva de la app' }
     }
+    const v5 = validarArchivoV5(x, ahora)
+    if (v5) return ok(v5.archivo, 'v5', v5.avisos)
     const r = validarAlmacenV3oV4(x, ahora)
-    if (r) {
-      return { ok: true, origen: r.origen, almacen: r.almacen, avisos: r.avisos, resumen: resumenDe(r.almacen) }
-    }
+    if (r) return ok(migrarV4aV5(r.almacen, ahora), r.origen, r.avisos)
   }
-  return { ok: false, error: 'El archivo no tiene el formato de FinanzasCOP' }
+  return { tipo: 'error', mensaje: 'El archivo no tiene el formato de FinanzasCOP' }
 }
 
 // Solo navegador (Web Share / <a download>); verificado a mano, sin prueba unitaria.

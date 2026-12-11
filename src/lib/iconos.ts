@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   Banknote,
   Bell,
+  Briefcase,
   Bus,
   CalendarCheck,
   Car,
@@ -81,6 +82,8 @@ export const ICONOS_CATEGORIA: Record<string, LucideIcon> = {
   'graduation-cap': GraduationCap,
   'piggy-bank': PiggyBank,
   'credit-card': CreditCard,
+  user: User,
+  briefcase: Briefcase,
 }
 
 // Nombre en español de cada icono de categoría (para aria-label); mismas claves y orden.
@@ -105,6 +108,8 @@ export const NOMBRE_ICONO: Record<string, string> = {
   'graduation-cap': 'Estudio',
   'piggy-bank': 'Ahorro',
   'credit-card': 'Tarjeta',
+  user: 'Persona',
+  briefcase: 'Trabajo',
 }
 
 // Clave desconocida -> Receipt.

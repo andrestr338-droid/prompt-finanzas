@@ -1,5 +1,5 @@
 // Migraciones: v1 (claves fc_* en localStorage) → almacén v2 (spec v2 §5.2) → almacén v3
-// (spec v2.1 §5.2) → almacén v4 (spec v2.2). Puras y deterministas: no generan ids ni leen el reloj.
+// (spec v2.1 §5.2) → almacén v4 (spec v2.2) → almacén v5 (spec v2.3). Puras y deterministas: no generan ids ni leen el reloj.
 // No importa código v1: los literales de la demo están copiados en SEMILLA_V1.
 import { categoriasIniciales, mapearCategoriaV1 } from './categorias'
 import {
@@ -12,7 +12,16 @@ import {
   sumarMeses,
 } from './fechas'
 import type { Fecha, Mes } from './fechas'
-import type { Almacen, Fijo, Movimiento } from './tipos'
+import { LISTA_PERSONAL } from './tipos'
+import type {
+  AlmacenArchivo,
+  Config,
+  DatosLista,
+  Fijo,
+  Movimiento,
+  Pago,
+  PagoTarjeta,
+} from './tipos'
 
 // ---------- Almacén v2 congelado (copia literal de los tipos de la v2; no cambiar) ----------
 
@@ -635,7 +644,22 @@ export function migrarDesdeV1(datos: DatosV1, ahora: Date, avisos: string[] = []
 
 // ---------- Almacén v3 congelado (v4 sin pagosTarjeta ni corteTarjeta) ----------
 
-export type AlmacenV3 = Omit<Almacen, 'version' | 'pagosTarjeta' | 'corteTarjeta'> & { version: 3 }
+// Almacén v4 congelado (el de la v2.2): v5 sin listas y con Fijo, Pago y Config de entonces.
+export type PagoV4 = Omit<Pago, 'automatico'>
+export type FijoV4 = Omit<
+  Fijo,
+  'automatico' | 'dia' | 'automaticoDesde' | 'omitidos' | 'pagos'
+> & { pagos: PagoV4[] }
+export type ConfigV4 = Omit<Config, 'modo'>
+export type AlmacenV4 = Omit<DatosLista, 'fijos'> & {
+  version: 4
+  fijos: FijoV4[]
+  config: ConfigV4
+}
+
+export type AlmacenV3 = Omit<AlmacenV4, 'version' | 'pagosTarjeta' | 'corteTarjeta'> & {
+  version: 3
+}
 
 // Forma mínima de un almacén v3 (no valida cada registro).
 export function esAlmacenV3(x: unknown): x is AlmacenV3 {
@@ -672,7 +696,7 @@ export function migrarV2aV3(a: AlmacenV2, avisos: string[]): AlmacenV3 {
     avisos.push(`${desconocidas} movimientos con categoría desconocida pasaron a Varios`)
   }
 
-  const fijos: Fijo[] = a.fijos.map(({ categoria, pagos, ...resto }) => ({
+  const fijos: FijoV4[] = a.fijos.map(({ categoria, pagos, ...resto }) => ({
     ...resto,
     categoriaId: categoriaIdV3(categoria).id,
     pagos: pagos.map((p) => ({ ...p })),
@@ -707,7 +731,7 @@ export function calcularCorteTarjeta(
 }
 
 // v3 → v4: solo añade los dos campos nuevos; no toca ningún movimiento.
-export function migrarV3aV4(a: AlmacenV3, ahora: Date): Almacen {
+export function migrarV3aV4(a: AlmacenV3, ahora: Date): AlmacenV4 {
   return {
     ...a,
     version: 4,
@@ -716,7 +740,128 @@ export function migrarV3aV4(a: AlmacenV3, ahora: Date): Almacen {
   }
 }
 
-// Cadena completa v1 → v2 → v3 → v4 (la que usan la carga inicial y "Rehacer migración").
-export function migrarCompleto(datos: DatosV1, ahora: Date, avisos: string[] = []): Almacen {
+// Cadena v1 → v2 → v3 → v4; la carga inicial y "Rehacer migración" la continúan con migrarV4aV5.
+export function migrarCompleto(datos: DatosV1, ahora: Date, avisos: string[] = []): AlmacenV4 {
   return migrarV3aV4(migrarV2aV3(migrarDesdeV1(datos, ahora, avisos), avisos), ahora)
+}
+
+// ---------- v4 → v5 (spec v2.3 §5) ----------
+
+// Forma mínima de un almacén v4 (spec v2.2): las siete colecciones, corteTarjeta y config.
+export function esAlmacenV4(x: unknown): x is AlmacenV4 {
+  if (!esRegistro(x) || x.version !== 4 || !esRegistro(x.config)) return false
+  const colecciones = [
+    'movimientos',
+    'fijos',
+    'deudas',
+    'metas',
+    'tarjetas',
+    'categorias',
+    'pagosTarjeta',
+  ]
+  return (
+    colecciones.every((k) => Array.isArray(x[k])) &&
+    typeof x.corteTarjeta === 'string' &&
+    esMesValido(x.corteTarjeta) &&
+    esRegistro(x.avisosDisparados)
+  )
+}
+
+// Fecha de creación de la lista migrada: el instante dado o, sin él, el primer movimiento (puro).
+function creadaEnDe(a: AlmacenV4, ahora: Date | undefined): string {
+  if (ahora !== undefined) return ahora.toISOString()
+  let primero = ''
+  for (const m of a.movimientos) {
+    if (typeof m.creadoEn === 'string' && (primero === '' || m.creadoEn < primero)) {
+      primero = m.creadoEn
+    }
+  }
+  return primero === '' ? '1970-01-01T00:00:00.000Z' : primero
+}
+
+// v4 → v5: una sola lista "Personal" con todos los datos; usuario existente → modo avanzada.
+// Pura e idempotente: no muta la entrada y la misma entrada da siempre el mismo resultado.
+export function migrarV4aV5(a: AlmacenV4, ahora?: Date): AlmacenArchivo {
+  const { version: _version, config, fijos, ...datos } = a
+  void _version
+  return {
+    version: 5,
+    listas: [
+      { id: LISTA_PERSONAL, nombre: 'Personal', icono: 'user', creadaEn: creadaEnDe(a, ahora) },
+    ],
+    listaActiva: LISTA_PERSONAL,
+    datos: {
+      [LISTA_PERSONAL]: {
+        ...datos,
+        fijos: fijos.map((f) => ({
+          ...f,
+          pagos: f.pagos.map((p) => ({ ...p, automatico: false })),
+          automatico: false,
+          dia: null,
+          automaticoDesde: null,
+          omitidos: [],
+        })),
+      },
+    },
+    config: { ...config, modo: 'avanzada' },
+  }
+}
+
+export function esPagoTarjeta(e: unknown): e is PagoTarjeta {
+  return (
+    esRegistro(e) &&
+    typeof e.id === 'string' &&
+    typeof e.tarjetaId === 'string' &&
+    typeof e.mes === 'string' &&
+    typeof e.fecha === 'string'
+  )
+}
+
+const COLECCIONES_LISTA = ['movimientos', 'fijos', 'deudas', 'metas', 'tarjetas', 'categorias']
+
+function esDatosLista(x: unknown): x is DatosLista {
+  if (!esRegistro(x)) return false
+  for (const k of COLECCIONES_LISTA) {
+    const v = x[k]
+    if (!Array.isArray(v) || !v.every((e) => esRegistro(e) && typeof e.id === 'string')) {
+      return false
+    }
+  }
+  const fijosOk = (x.fijos as Registro[]).every(
+    (f) => typeof f.automatico === 'boolean' && Array.isArray(f.omitidos) && Array.isArray(f.pagos),
+  )
+  return (
+    fijosOk &&
+    esRegistro(x.avisosDisparados) &&
+    Array.isArray(x.pagosTarjeta) &&
+    x.pagosTarjeta.every(esPagoTarjeta) &&
+    typeof x.corteTarjeta === 'string' &&
+    esMesValido(x.corteTarjeta)
+  )
+}
+
+// Valida lo que se lee de fc_v2: listas, datos completos de cada una (las 9 colecciones,
+// pagosTarjeta y corteTarjeta incluidos) y config con su modo.
+export function esAlmacenArchivoV5(x: unknown): x is AlmacenArchivo {
+  if (!esRegistro(x) || x.version !== 5 || !esRegistro(x.config)) return false
+  if (x.config.modo !== 'simple' && x.config.modo !== 'avanzada') return false
+  const { listas, listaActiva, datos } = x
+  if (!Array.isArray(listas) || listas.length === 0 || typeof listaActiva !== 'string') return false
+  if (!esRegistro(datos)) return false
+  const ids = new Set<string>()
+  for (const l of listas) {
+    if (
+      !esRegistro(l) ||
+      typeof l.id !== 'string' ||
+      typeof l.nombre !== 'string' ||
+      typeof l.icono !== 'string' ||
+      typeof l.creadaEn !== 'string' ||
+      ids.has(l.id)
+    ) {
+      return false
+    }
+    ids.add(l.id)
+  }
+  if (!ids.has(listaActiva)) return false
+  return [...ids].every((id) => esDatosLista(datos[id]))
 }
