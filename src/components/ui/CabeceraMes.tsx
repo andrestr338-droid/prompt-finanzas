@@ -25,7 +25,7 @@ export default function CabeceraMes({ acciones, izquierda }: CabeceraMesProps) {
           to={destino}
           className="vidrio flex h-11 shrink-0 items-center gap-1.5 rounded-pill px-4 text-[15px] font-semibold text-text transition duration-150 active:scale-[0.97]"
         >
-          {nombreMes(mes, { conAño })}
+          {nombreMes(mes, { conAño, corto: izquierda != null })}
           <ChevronDown size={16} strokeWidth={1.75} />
         </Link>
       </div>

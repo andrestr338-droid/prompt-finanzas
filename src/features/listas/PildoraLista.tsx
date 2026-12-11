@@ -21,7 +21,7 @@ export default function PildoraLista() {
       <span className="shrink-0">
         <IconoLista icono={lista.icono} />
       </span>
-      <span className="min-w-0 truncate">{nombreCortoLista(lista.nombre)}</span>
+      <span className="min-w-[4.5rem] truncate">{nombreCortoLista(lista.nombre)}</span>
       <ChevronDown size={16} strokeWidth={1.75} className="shrink-0" />
     </Link>
   )

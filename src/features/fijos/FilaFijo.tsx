@@ -30,8 +30,12 @@ function FilaFijo({ fijo, mes, pagado, deudaExiste }: FilaFijoProps) {
   const pago = pagoDe(fijo, mes)
 
   const partes: string[] = []
-  if (fijo.origen === 'deuda') partes.push(deudaExiste ? 'Cuota de deuda' : 'Deuda eliminada')
-  else partes.push(nombreCategoria(categorias, fijo.categoriaId))
+  // Con pago automático el subtítulo es solo "Registrado solo el …": con la categoría se trunca.
+  const soloRegistro = pagado && pago?.automatico === true
+  if (!soloRegistro) {
+    if (fijo.origen === 'deuda') partes.push(deudaExiste ? 'Cuota de deuda' : 'Deuda eliminada')
+    else partes.push(nombreCategoria(categorias, fijo.categoriaId))
+  }
   if (pagado && pago) {
     partes.push(
       pago.automatico

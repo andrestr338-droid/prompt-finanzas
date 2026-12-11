@@ -216,7 +216,7 @@ export default function FormularioMovimiento({
       {franja !== null ? (
         <FranjaOrigen texto={franja} escuchando={dictado?.startsWith('Escuchando') ?? false} />
       ) : null}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-2" role="group" aria-label="Tipo de movimiento">
           {modo === 'nuevo' ? (
             <>
