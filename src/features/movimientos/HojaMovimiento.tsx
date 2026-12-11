@@ -13,6 +13,7 @@ import { useMes } from '../../routes/useMes'
 import { useAlmacen, type EstadoAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
 import FormularioMovimiento from './FormularioMovimiento'
+import { textoOrigen } from './textoOrigen'
 import { formDesdeInterpretacion, formDesdeMovimiento, formInicial, type Form } from './useFormularioMovimiento'
 
 // Campos que no se pueden cambiar en un item ya pagado o en un pago de tarjeta.
@@ -86,6 +87,8 @@ function avisarExito(mensaje: string, previo: ReturnType<typeof useToasts.getSta
 // Lo que trae el enlace de un atajo (spec §9/§10), calculado una sola vez al abrir la hoja.
 type Atajo = { inicial: Form; origen: string | null; aceptar: boolean; avisos: string[] }
 
+const AVISO_TARJETA = /^No encontré la tarjeta/
+
 // lib/atajo y lib/voz se importan bajo demanda: solo pesan cuando llega un enlace de atajo.
 async function atajoDe(params: URLSearchParams, mes: string): Promise<Atajo> {
   const [{ aplicarParametros, leerParametros }, { interpretarFrase }] = await Promise.all([
@@ -99,13 +102,14 @@ async function atajoDe(params: URLSearchParams, mes: string): Promise<Atajo> {
     { categorias: e.categorias, tarjetas: e.tarjetas, movimientos: e.movimientos, hoy: hoy() },
     interpretarFrase,
   )
-  const origen =
-    p.voz !== null
-      ? interpretacion.monto === null
-        ? 'No entendí el monto'
-        : `Entendí: «${p.voz}»`
-      : 'Llegó del atajo'
+  const origen = p.voz !== null ? textoOrigen(interpretacion, p.voz) : 'Llegó del atajo'
   return { inicial: formDesdeInterpretacion(interpretacion, mes), origen, aceptar: p.auto || p.voz !== null, avisos }
+}
+
+function quitarClaves(previos: URLSearchParams): URLSearchParams {
+  const nuevos = new URLSearchParams(previos)
+  for (const k of CLAVES_ATAJO) nuevos.delete(k)
+  return nuevos
 }
 
 export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
@@ -131,26 +135,27 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
   useEffect(() => {
     if (atajo !== 'cargando') return
     let vivo = true
-    void atajoDe(new URLSearchParams(consulta), mes).then((a) => {
-      if (vivo) setAtajo(a)
-    })
+    void atajoDe(new URLSearchParams(consulta), mes)
+      .then((a) => {
+        if (vivo) setAtajo(a)
+      })
+      .catch(() => {
+        if (!vivo) return
+        // No cargó el módulo: se abre el formulario vacío y se limpia la URL.
+        setParams(quitarClaves, { replace: true })
+        useToasts.getState().mostrar('No se pudo cargar el atajo', 'alerta')
+        setAtajo(null)
+      })
     return () => {
       vivo = false
     }
-  }, [atajo, consulta, mes])
+  }, [atajo, consulta, mes, setParams])
   const consumido = useRef(false)
   useEffect(() => {
     const a = atajo
     if (consumido.current || !a || a === 'cargando') return
     consumido.current = true
-    setParams(
-      (previos) => {
-        const nuevos = new URLSearchParams(previos)
-        for (const k of CLAVES_ATAJO) nuevos.delete(k)
-        return nuevos
-      },
-      { replace: true },
-    )
+    setParams(quitarClaves, { replace: true })
     for (const aviso of a.avisos) useToasts.getState().mostrar(aviso)
   }, [atajo, setParams])
 
@@ -223,6 +228,7 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
         bloqueado={bloqueado}
         origen={delAtajo?.origen ?? null}
         aceptar={delAtajo?.aceptar ?? false}
+        avisoTarjeta={delAtajo?.avisos.find((a) => AVISO_TARJETA.test(a)) ?? null}
         notas={movimiento ? notasDe(movimiento, estado) : []}
         enlaceAgregarTarjeta={conMes('/ajustes/tarjetas')}
         onGuardar={guardar}

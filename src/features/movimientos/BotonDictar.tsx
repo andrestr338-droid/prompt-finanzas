@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BotonRedondo } from '../../components/ui'
 import { hoy } from '../../lib/fechas'
 import { Mic } from '../../lib/iconos'
@@ -10,7 +10,9 @@ import { useToasts } from '../../store/toasts'
 let falloEnSesion = false
 
 const constructor = (): (new () => ReconocimientoVoz) | undefined =>
-  typeof window === 'undefined' ? undefined : (window.SpeechRecognition ?? window.webkitSpeechRecognition)
+  typeof window === 'undefined'
+    ? undefined
+    : (window.SpeechRecognition ?? window.webkitSpeechRecognition)
 
 interface BotonDictarProps {
   // Texto en vivo mientras escucha ('' o null cuando termina).
@@ -21,9 +23,26 @@ interface BotonDictarProps {
 export default function BotonDictar({ onTexto, onInterpretar }: BotonDictarProps) {
   const [visible, setVisible] = useState(() => !falloEnSesion && constructor() !== undefined)
   const reconocimiento = useRef<ReconocimientoVoz | null>(null)
+
+  const soltar = () => {
+    const r = reconocimiento.current
+    if (!r) return
+    reconocimiento.current = null
+    r.onresult = null
+    r.onerror = null
+    r.onend = null
+    try {
+      r.abort()
+    } catch {
+      // ya estaba detenido
+    }
+  }
+  // Al desmontar (cerrar la hoja) se deja de escuchar y no se interpreta nada más.
+  useEffect(() => soltar, [])
   if (!visible) return null
 
   const fallar = () => {
+    soltar()
     falloEnSesion = true
     setVisible(false)
     onTexto(null)
@@ -33,7 +52,7 @@ export default function BotonDictar({ onTexto, onInterpretar }: BotonDictarProps
   const dictar = () => {
     const Reconocimiento = constructor()
     if (!Reconocimiento) return fallar()
-    reconocimiento.current?.stop()
+    soltar()
     try {
       const r = new Reconocimiento()
       r.lang = 'es-CO'
@@ -53,21 +72,25 @@ export default function BotonDictar({ onTexto, onInterpretar }: BotonDictarProps
       }
       r.onerror = () => fallar()
       r.onend = () => {
+        if (reconocimiento.current !== r) return
         const frase = final.trim()
         if (!frase) return onTexto(null)
         // El intérprete se carga recién al terminar de dictar (mantiene liviana la carga inicial).
-        void import('../../lib/voz').then(({ interpretarFrase }) => {
-          const e = useAlmacen.getState()
-          onInterpretar(
-            interpretarFrase(frase, {
-              categorias: e.categorias,
-              tarjetas: e.tarjetas,
-              movimientos: e.movimientos,
-              hoy: hoy(),
-            }),
-            frase,
-          )
-        })
+        void import('../../lib/voz')
+          .then(({ interpretarFrase }) => {
+            if (reconocimiento.current !== r) return
+            const e = useAlmacen.getState()
+            onInterpretar(
+              interpretarFrase(frase, {
+                categorias: e.categorias,
+                tarjetas: e.tarjetas,
+                movimientos: e.movimientos,
+                hoy: hoy(),
+              }),
+              frase,
+            )
+          })
+          .catch(fallar)
       }
       reconocimiento.current = r
       onTexto('Escuchando…')

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BotonPeligro,
   BotonPrimario,
@@ -28,6 +28,7 @@ import type { Tarjeta } from '../../lib/tipos'
 import { useAlmacen } from '../../store/almacen'
 import BotonDictar from './BotonDictar'
 import FranjaOrigen from './FranjaOrigen'
+import { NO_ENTENDI_MONTO, textoOrigen } from './textoOrigen'
 import {
   aDatos,
   esError,
@@ -54,6 +55,8 @@ interface FormularioMovimientoProps {
   // Franja de origen prellenado (atajo o voz) y botón primario "Aceptar" en lugar de "Guardar".
   origen?: string | null
   aceptar?: boolean
+  // Aviso del enlace cuando la tarjeta no existe: se muestra bajo el selector hasta elegir una.
+  avisoTarjeta?: string | null
 }
 
 const CLASE_SELECT =
@@ -73,13 +76,22 @@ export default function FormularioMovimiento({
   onEliminar,
   origen = null,
   aceptar = false,
+  avisoTarjeta = null,
 }: FormularioMovimientoProps) {
   const { form, cambiar, alternarMes, cambiarFecha, elegirMes, reemplazar } =
     useFormularioMovimiento(inicial)
   const [dictado, setDictado] = useState<string | null>(null)
+  const montoRef = useRef<HTMLInputElement>(null)
+  const franja = dictado ?? origen
+  // "No entendí el monto": el foco va al monto (spec §10), después de pintar.
+  useEffect(() => {
+    if (franja === NO_ENTENDI_MONTO) montoRef.current?.focus()
+  }, [franja])
   const [detalles, setDetalles] = useState(modo === 'editar')
   const simple = !muestraPresupuestos(vista)
-  const [masOpciones, setMasOpciones] = useState(() => masOpcionesAbiertas(inicial))
+  const [masOpciones, setMasOpciones] = useState(
+    () => masOpcionesAbiertas(inicial) || avisoTarjeta !== null,
+  )
   const esGasto = form.tipo === 'gasto'
   const categorias = useAlmacen((s) => s.categorias)
   const resultado = aDatos(form, tarjetasValidas, categorias)
@@ -124,6 +136,11 @@ export default function FormularioMovimiento({
               ))}
             </div>
           )}
+          {avisoTarjeta !== null && form.tarjetaId === null ? (
+            <p role="alert" className="text-sm text-alert">
+              {avisoTarjeta}
+            </p>
+          ) : null}
           <p className="text-sm text-text-2">No cuenta en el saldo hasta que pagues la tarjeta</p>
         </>
       ) : null}
@@ -195,8 +212,8 @@ export default function FormularioMovimiento({
         if (!esError(resultado)) onGuardar(resultado)
       }}
     >
-      {dictado !== null || origen !== null ? (
-        <FranjaOrigen texto={dictado ?? origen ?? ''} escuchando={dictado?.startsWith('Escuchando') ?? false} />
+      {franja !== null ? (
+        <FranjaOrigen texto={franja} escuchando={dictado?.startsWith('Escuchando') ?? false} />
       ) : null}
       <div className="flex items-center justify-between gap-3">
         <div className="flex gap-2" role="group" aria-label="Tipo de movimiento">
@@ -218,7 +235,7 @@ export default function FormularioMovimiento({
               onInterpretar={(i, frase) => {
                 reemplazar(formDesdeInterpretacion(i, form.mes))
                 if (i.metodoPago === 'tc') setMasOpciones(true)
-                setDictado(i.monto === null ? 'No entendí el monto' : `Entendí: «${frase}»`)
+                setDictado(textoOrigen(i, frase))
               }}
             />
           ) : null}
@@ -252,6 +269,7 @@ export default function FormularioMovimiento({
         <CampoMonto
           grande
           autoFocus={modo === 'nuevo'}
+          inputRef={montoRef}
           valor={form.monto}
           onCambiar={(monto) => cambiar({ monto })}
         />
