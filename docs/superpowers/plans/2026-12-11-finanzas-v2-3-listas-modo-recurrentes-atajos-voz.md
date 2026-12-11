@@ -269,6 +269,31 @@ export function formDesdeInterpretacion(i: Interpretacion, mesSeleccionado: Mes)
 
 ---
 
+### Task 8: "Pegar del atajo" (camino por portapapeles para la app instalada)
+
+> Añadida el 2026-12-11 por ruling del controlador tras la revisión final: en iOS, la acción "Abrir URL" de un atajo abre Safari, y la app instalada en la pantalla de inicio tiene su propio almacén. El enlace solo sirve si se usa la app desde Safari. Para la app instalada, el atajo copia el enlace al portapapeles y el usuario toca "Pegar" en la app.
+
+**Files:**
+- Modify: `src/lib/atajo.ts`, `src/lib/atajo.test.ts`, `src/features/movimientos/HojaMovimiento.tsx`, `src/features/inicio/Inicio.tsx` (o `CabeceraMes` vía `BotonRedondo` a la derecha), `src/features/ajustes/Atajos.tsx`, `src/lib/iconos.ts` (re-export `ClipboardPaste`)
+- Create: `src/components/BotonPegar.tsx`
+
+**Interfaces:**
+```ts
+// lib/atajo.ts
+export function leerDesdeTexto(texto: string): ParametrosAtajo | null
+// (a) URL completa o relativa con alguna CLAVES_ATAJO → leerParametros(sus search params); (b) una frase cruda (sin add= ni voz=) con monto detectable por extraerMonto → { ...vacío, voz: texto, auto: true }; (c) lo demás → null. Recorta espacios; acepta texto con saltos de línea (toma la primera línea no vacía).
+// components/BotonPegar.tsx
+export default function BotonPegar(props: { className?: string }): JSX.Element // BotonRedondo icono ClipboardPaste, aria-label "Pegar del atajo"; al tocar: navigator.clipboard.readText() → leerDesdeTexto → navigate('/nuevo?' + params (+ mes actual)) ; null → toast 'El portapapeles no trae un gasto'; readText falla → toast 'No pude leer el portapapeles. Pégalo en la descripción'. Sin navigator.clipboard.readText → el botón no se pinta.
+```
+
+- [ ] **Step 1: Tests de `leerDesdeTexto` (fallan):** `'https://dominio/?add=gasto&monto=8700&desc=Starbucks&metodo=tc&tarjeta=Visa&auto=1'` → `add 'gasto'`, `monto 8700`, `desc 'Starbucks'`, `metodo 'tc'`, `tarjeta 'Visa'`, `auto true`; `'?add=gasto&monto=8.700'` → `monto 8700`; `'/nuevo?voz=cuarenta%20mil%20en%20almuerzo'` → `voz 'cuarenta mil en almuerzo'`; `'cuarenta mil en almuerzo con tarjeta'` → `voz` igual al texto, `auto true`; `'hola que tal'` → null; `''` → null; `'  https://dominio/?add=ingreso&monto=500000 \n'` → `add 'ingreso'`.
+- [ ] **Step 2: Implementar `leerDesdeTexto`** reusando `leerParametros` y `extraerMonto` (import desde `numerales.ts`; `atajo.ts` ya es lazy).
+- [ ] **Step 3: `BotonPegar`** y su uso: en `HojaMovimiento` (modo nuevo, junto al título, al lado de Dictar) y en la cabecera de Inicio (a la derecha, `BotonRedondo` 44 px). El flujo posterior es exactamente el del enlace (`FranjaOrigen` "Llegó del atajo"/"Entendí…", botón Aceptar, consumo único).
+- [ ] **Step 4: `Atajos.tsx`:** en los bloques de Apple Pay y Dictar, añadir el paso "Copiar al portapapeles" (acción de Atajos "Copiar al portapapeles" con el mismo texto) ANTES de "Abrir URL", y la nota: "Si usas la app instalada, abre la app y toca Pegar: el gasto llega listo para aceptar." Conservar el aviso sobre Safari.
+- [ ] **Step 5: Gate** (`typecheck`, `lint`, `npx vitest run --maxWorkers=2`, `build`; gzip: `BotonPegar` en el chunk inicial debe pesar < 0,5 kB; `leerDesdeTexto` va en `atajo.ts` lazy) y **commit**: `git add src/lib/atajo.ts src/lib/atajo.test.ts src/components/BotonPegar.tsx src/features/movimientos/HojaMovimiento.tsx src/features/inicio/Inicio.tsx src/components/ui/CabeceraMes.tsx src/features/ajustes/Atajos.tsx src/lib/iconos.ts` → `feat(atajos): Pegar del atajo para la app instalada`
+
+---
+
 ## Después de las tareas (orquestador)
 
 1. Revisión final de rama (modelo más capaz) + ola única de fixes + re-review.
