@@ -6,6 +6,7 @@ import {
   Download,
   FileSpreadsheet,
   History,
+  Smartphone,
   Tags,
   Trash2,
 } from '../../lib/iconos'
@@ -282,6 +283,13 @@ export default function Ajustes() {
             icono={FileSpreadsheet}
             titulo="Exportar CSV"
             onClick={() => void exportar('csv')}
+            chevron
+          />
+          <Fila
+            icono={Smartphone}
+            titulo="Atajos de iOS"
+            subtitulo="Apple Pay, dictado y gasto rápido"
+            to={conMes('/ajustes/atajos')}
             chevron
           />
           <ImportarRespaldo />

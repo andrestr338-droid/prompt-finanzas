@@ -26,7 +26,15 @@ import {
 } from '../../lib/iconos'
 import type { Tarjeta } from '../../lib/tipos'
 import { useAlmacen } from '../../store/almacen'
-import { aDatos, esError, useFormularioMovimiento, type Form } from './useFormularioMovimiento'
+import BotonDictar from './BotonDictar'
+import FranjaOrigen from './FranjaOrigen'
+import {
+  aDatos,
+  esError,
+  formDesdeInterpretacion,
+  useFormularioMovimiento,
+  type Form,
+} from './useFormularioMovimiento'
 
 interface FormularioMovimientoProps {
   modo: 'nuevo' | 'editar'
@@ -43,6 +51,9 @@ interface FormularioMovimientoProps {
   enlaceAgregarTarjeta: string
   onGuardar: (datos: DatosMovimiento) => void
   onEliminar?: () => void
+  // Franja de origen prellenado (atajo o voz) y botón primario "Aceptar" en lugar de "Guardar".
+  origen?: string | null
+  aceptar?: boolean
 }
 
 const CLASE_SELECT =
@@ -60,8 +71,12 @@ export default function FormularioMovimiento({
   enlaceAgregarTarjeta,
   onGuardar,
   onEliminar,
+  origen = null,
+  aceptar = false,
 }: FormularioMovimientoProps) {
-  const { form, cambiar, alternarMes, cambiarFecha, elegirMes } = useFormularioMovimiento(inicial)
+  const { form, cambiar, alternarMes, cambiarFecha, elegirMes, reemplazar } =
+    useFormularioMovimiento(inicial)
+  const [dictado, setDictado] = useState<string | null>(null)
   const [detalles, setDetalles] = useState(modo === 'editar')
   const simple = !muestraPresupuestos(vista)
   const [masOpciones, setMasOpciones] = useState(() => masOpcionesAbiertas(inicial))
@@ -180,6 +195,9 @@ export default function FormularioMovimiento({
         if (!esError(resultado)) onGuardar(resultado)
       }}
     >
+      {dictado !== null || origen !== null ? (
+        <FranjaOrigen texto={dictado ?? origen ?? ''} escuchando={dictado?.startsWith('Escuchando') ?? false} />
+      ) : null}
       <div className="flex items-center justify-between gap-3">
         <div className="flex gap-2" role="group" aria-label="Tipo de movimiento">
           {modo === 'nuevo' ? (
@@ -193,18 +211,30 @@ export default function FormularioMovimiento({
             </>
           ) : null}
         </div>
-        {simple ? null : (
-          <button
-            type="button"
-            onClick={alternarMes}
-            disabled={bloqueado}
-            aria-label={`Mes del movimiento: ${nombreMes(form.mes)}. Toca para alternar con el mes anterior`}
-            className="flex min-h-[44px] items-center gap-2 rounded-pill bg-card-2 px-4 text-sm font-medium text-text transition duration-150 active:scale-[0.97] disabled:text-text-3"
-          >
-            Mes: {nombreMes(form.mes, { corto: true })}
-            <ArrowLeftRight size={16} strokeWidth={1.75} className="text-text-2" />
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {modo === 'nuevo' ? (
+            <BotonDictar
+              onTexto={setDictado}
+              onInterpretar={(i, frase) => {
+                reemplazar(formDesdeInterpretacion(i, form.mes))
+                if (i.metodoPago === 'tc') setMasOpciones(true)
+                setDictado(i.monto === null ? 'No entendí el monto' : `Entendí: «${frase}»`)
+              }}
+            />
+          ) : null}
+          {simple ? null : (
+            <button
+              type="button"
+              onClick={alternarMes}
+              disabled={bloqueado}
+              aria-label={`Mes del movimiento: ${nombreMes(form.mes)}. Toca para alternar con el mes anterior`}
+              className="flex min-h-[44px] items-center gap-2 rounded-pill bg-card-2 px-4 text-sm font-medium text-text transition duration-150 active:scale-[0.97] disabled:text-text-3"
+            >
+              Mes: {nombreMes(form.mes, { corto: true })}
+              <ArrowLeftRight size={16} strokeWidth={1.75} className="text-text-2" />
+            </button>
+          )}
+        </div>
       </div>
 
       {notas.length > 0 ? (
@@ -297,7 +327,7 @@ export default function FormularioMovimiento({
 
       <div className="flex flex-col gap-2">
         <BotonPrimario type="submit" disabled={esError(resultado)}>
-          {form.monto > 0 ? `Guardar ${formatCOP(form.monto)}` : 'Guardar'}
+          {aceptar ? 'Aceptar' : form.monto > 0 ? `Guardar ${formatCOP(form.monto)}` : 'Guardar'}
         </BotonPrimario>
         {onEliminar ? (
           <BotonPeligro onClick={onEliminar}>

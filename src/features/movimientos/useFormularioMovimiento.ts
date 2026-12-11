@@ -6,6 +6,7 @@ import { CATEGORIA_VARIOS, categoriaPorId } from '../../lib/categorias'
 import { esMontoValido } from '../../lib/dinero'
 import { esFechaValida, esMesValido, mesDe, sumarMeses } from '../../lib/fechas'
 import type { Fecha, Mes } from '../../lib/fechas'
+import type { Interpretacion } from '../../lib/voz'
 import type { Categoria, MetodoPago, Movimiento, Tarjeta } from '../../lib/tipos'
 
 export type TipoMovimiento = 'gasto' | 'ingreso'
@@ -55,6 +56,18 @@ export function formDesdeMovimiento(m: Movimiento): Form {
     tarjetaId: m.tarjetaId,
     tipoIngreso: m.tipoIngreso,
     fuente: m.fuente ?? '',
+  }
+}
+
+// Formulario inicial a partir de una frase dictada o de un enlace de atajo (el usuario confirma).
+export function formDesdeInterpretacion(i: Interpretacion, mesSeleccionado: Mes): Form {
+  return {
+    ...formInicial(i.tipo, i.fecha, mesSeleccionado),
+    monto: i.monto ?? 0,
+    categoriaId: i.categoriaId ?? CATEGORIA_VARIOS,
+    descripcion: i.descripcion,
+    metodoPago: i.metodoPago,
+    tarjetaId: i.tarjetaId,
   }
 }
 
@@ -115,6 +128,7 @@ export interface UsoFormulario {
   alternarMes: () => void
   cambiarFecha: (fecha: Fecha) => void
   elegirMes: (mes: Mes) => void
+  reemplazar: (f: Form) => void
 }
 
 export function useFormularioMovimiento(inicial: Form | (() => Form)): UsoFormulario {
@@ -123,5 +137,6 @@ export function useFormularioMovimiento(inicial: Form | (() => Form)): UsoFormul
   const alternarMes = useCallback(() => setForm(alternarMesAnterior), [])
   const cambiarFecha = useCallback((fecha: Fecha) => setForm((f) => alCambiarFecha(f, fecha)), [])
   const elegirMes = useCallback((mes: Mes) => setForm((f) => ({ ...f, mes, mesManual: true })), [])
-  return { form, cambiar, alternarMes, cambiarFecha, elegirMes }
+  const reemplazar = useCallback((f: Form) => setForm(f), [])
+  return { form, cambiar, alternarMes, cambiarFecha, elegirMes, reemplazar }
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMatches, useParams, useSearchParams } from 'react-router'
 import { Confirmar, Hoja } from '../../components/ui'
 import type { DatosMovimiento } from '../../lib/acciones'
+import { CLAVES_ATAJO } from '../../lib/atajoClaves'
 import { formatDiaMes, hoy, nombreMes } from '../../lib/fechas'
 import { esItemTarjeta } from '../../lib/selectores'
 import type { Movimiento, Tarjeta } from '../../lib/tipos'
@@ -12,7 +13,7 @@ import { useMes } from '../../routes/useMes'
 import { useAlmacen, type EstadoAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
 import FormularioMovimiento from './FormularioMovimiento'
-import { formDesdeMovimiento, formInicial } from './useFormularioMovimiento'
+import { formDesdeInterpretacion, formDesdeMovimiento, formInicial, type Form } from './useFormularioMovimiento'
 
 // Campos que no se pueden cambiar en un item ya pagado o en un pago de tarjeta.
 const CAMPOS_BLOQUEADOS = ['monto', 'mes', 'metodoPago', 'tarjetaId'] as const
@@ -82,6 +83,31 @@ function avisarExito(mensaje: string, previo: ReturnType<typeof useToasts.getSta
   useToasts.getState().mostrar(mensaje)
 }
 
+// Lo que trae el enlace de un atajo (spec §9/§10), calculado una sola vez al abrir la hoja.
+type Atajo = { inicial: Form; origen: string | null; aceptar: boolean; avisos: string[] }
+
+// lib/atajo y lib/voz se importan bajo demanda: solo pesan cuando llega un enlace de atajo.
+async function atajoDe(params: URLSearchParams, mes: string): Promise<Atajo> {
+  const [{ aplicarParametros, leerParametros }, { interpretarFrase }] = await Promise.all([
+    import('../../lib/atajo'),
+    import('../../lib/voz'),
+  ])
+  const p = leerParametros(params)
+  const e = useAlmacen.getState()
+  const { interpretacion, avisos } = aplicarParametros(
+    p,
+    { categorias: e.categorias, tarjetas: e.tarjetas, movimientos: e.movimientos, hoy: hoy() },
+    interpretarFrase,
+  )
+  const origen =
+    p.voz !== null
+      ? interpretacion.monto === null
+        ? 'No entendí el monto'
+        : `Entendí: «${p.voz}»`
+      : 'Llegó del atajo'
+  return { inicial: formDesdeInterpretacion(interpretacion, mes), origen, aceptar: p.auto || p.voz !== null, avisos }
+}
+
 export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
   const matches = useMatches()
   const rutaPadre = matches[matches.length - 2]?.pathname ?? '/'
@@ -94,8 +120,39 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
     cerrarHoja()
   }, [cerrarHoja])
   const { mes, mesActual, conMes } = useMes()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const { id } = useParams()
+  // Consumo único del enlace: se calcula al abrir (antes de pintar el formulario) y se conserva
+  // aunque después se quiten los parámetros de la URL. 'cargando' mientras llegan los módulos.
+  const [consulta] = useState(() => params.toString())
+  const [atajo, setAtajo] = useState<Atajo | null | 'cargando'>(() =>
+    modo === 'nuevo' && CLAVES_ATAJO.some((k) => params.has(k)) ? 'cargando' : null,
+  )
+  useEffect(() => {
+    if (atajo !== 'cargando') return
+    let vivo = true
+    void atajoDe(new URLSearchParams(consulta), mes).then((a) => {
+      if (vivo) setAtajo(a)
+    })
+    return () => {
+      vivo = false
+    }
+  }, [atajo, consulta, mes])
+  const consumido = useRef(false)
+  useEffect(() => {
+    const a = atajo
+    if (consumido.current || !a || a === 'cargando') return
+    consumido.current = true
+    setParams(
+      (previos) => {
+        const nuevos = new URLSearchParams(previos)
+        for (const k of CLAVES_ATAJO) nuevos.delete(k)
+        return nuevos
+      },
+      { replace: true },
+    )
+    for (const aviso of a.avisos) useToasts.getState().mostrar(aviso)
+  }, [atajo, setParams])
 
   const estado = useAlmacen()
   const vista = estado.config.modo
@@ -107,10 +164,13 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
     if (falta) cerrar()
   }, [falta, cerrar])
 
-  if (falta) return null
+  if (falta || atajo === 'cargando') return null
 
-  const tipo = params.get('tipo') === 'ingreso' ? 'ingreso' : 'gasto'
-  const inicial = movimiento ? formDesdeMovimiento(movimiento) : formInicial(tipo, hoy(), mes)
+  const delAtajo = atajo
+  const tipo = delAtajo?.inicial.tipo ?? (params.get('tipo') === 'ingreso' ? 'ingreso' : 'gasto')
+  const inicial = movimiento
+    ? formDesdeMovimiento(movimiento)
+    : (delAtajo?.inicial ?? formInicial(tipo, hoy(), mes))
   const bloqueado = movimiento ? estaBloqueado(movimiento) : false
   // Un item cuya tarjeta se borró sigue editable (acciones.ts solo revisa si cambia la tarjeta).
   const tarjetasValidas: Tarjeta[] =
@@ -161,6 +221,8 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
         tarjetasValidas={tarjetasValidas}
         mesActual={mesActual}
         bloqueado={bloqueado}
+        origen={delAtajo?.origen ?? null}
+        aceptar={delAtajo?.aceptar ?? false}
         notas={movimiento ? notasDe(movimiento, estado) : []}
         enlaceAgregarTarjeta={conMes('/ajustes/tarjetas')}
         onGuardar={guardar}
