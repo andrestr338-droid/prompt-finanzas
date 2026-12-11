@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { Fila } from '../../components/ui'
 import { categoriaPorId, nombreCategoria } from '../../lib/categorias'
-import { formatCOP } from '../../lib/dinero'
+import { formatConSigno } from '../../lib/dinero'
 import { formatDiaMes, mesDe } from '../../lib/fechas'
 import { ICONO_INGRESO, iconoCategoria } from '../../lib/iconos'
 import type { Movimiento, Tarjeta } from '../../lib/tipos'
@@ -37,7 +37,7 @@ function FilaMovimiento({ movimiento: m, tarjetas, to }: FilaMovimientoProps) {
       icono={icono}
       titulo={descripcion || etiqueta}
       subtitulo={partes.join(' · ')}
-      valor={esGasto ? formatCOP(-m.monto) : `+ ${formatCOP(m.monto)}`}
+      valor={formatConSigno(esGasto ? -m.monto : m.monto)}
       to={to}
       plana
     />

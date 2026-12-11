@@ -11,7 +11,7 @@ import {
   Hoja,
 } from '../../components/ui'
 import { esFechaValida } from '../../lib/fechas'
-import { ChevronDown, ChevronUp, ICONOS_META } from '../../lib/iconos'
+import { ChevronDown, ChevronUp, ETIQUETA_ICONO, ICONOS_META } from '../../lib/iconos'
 import type { FrecuenciaAhorro, Meta } from '../../lib/tipos'
 import { useCerrarHoja } from '../../routes/useCerrarHoja'
 import { useAlmacen } from '../../store/almacen'
@@ -101,7 +101,7 @@ function FormularioMeta({ modo, meta, onCerrar }: FormularioMetaProps) {
             <button
               key={clave}
               type="button"
-              aria-label={clave}
+              aria-label={ETIQUETA_ICONO[clave] ?? clave}
               aria-pressed={icono === clave}
               onClick={() => setIcono(clave)}
               className={`flex h-11 w-11 items-center justify-center rounded-md2 border bg-card-2 transition duration-150 active:scale-[0.97] ${

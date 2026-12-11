@@ -30,7 +30,8 @@ function GrupoTarjetaVista({
   const Chevron = verPagados ? ChevronUp : ChevronDown
 
   const ultimo = grupo.pagos[grupo.pagos.length - 1]
-  const fechaPago = antiguo ? grupo.pago?.fecha : ultimo?.fecha
+  // Pago antiguo (marca o gasto de Deuda) también se muestra al abrir un mes nuevo.
+  const fechaPago = ultimo?.fecha ?? grupo.pago?.fecha
   const n = grupo.pendientes.length
   const textoConfirmar = antiguo
     ? `Se registra un gasto de Deuda por ${formatCOP(grupo.totalPendiente)} en ${nombreDelMes}`
@@ -137,7 +138,7 @@ function GrupoTarjetaVista({
           ) : null}
           {!antiguo && grupo.pagos.length > 0 ? (
             <BotonSecundario className="mt-2" onClick={deshacer}>
-              Deshacer
+              {`Deshacer (${grupo.pagos.length})`}
             </BotonSecundario>
           ) : null}
         </div>

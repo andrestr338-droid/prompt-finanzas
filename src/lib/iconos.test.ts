@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ICONOS_CATEGORIA, NOMBRE_ICONO, iconoCategoria } from './iconos'
+import { ICONOS_CATEGORIA, ICONOS_META, ETIQUETA_ICONO, iconoCategoria } from './iconos'
 
 describe('iconoCategoria', () => {
   it('devuelve el icono de la clave y cae a receipt si no existe', () => {
@@ -12,7 +12,7 @@ describe('iconoCategoria', () => {
   })
 })
 
-describe('NOMBRE_ICONO', () => {
+describe('ETIQUETA_ICONO', () => {
   it('las 22 claves de ICONOS_CATEGORIA, en orden', () => {
     expect(Object.keys(ICONOS_CATEGORIA)).toEqual([
       'receipt',
@@ -40,8 +40,9 @@ describe('NOMBRE_ICONO', () => {
     ])
   })
 
-  it('tiene exactamente las claves de ICONOS_CATEGORIA', () => {
-    expect(Object.keys(NOMBRE_ICONO).sort()).toEqual(Object.keys(ICONOS_CATEGORIA).sort())
-    for (const nombre of Object.values(NOMBRE_ICONO)) expect(nombre.length).toBeGreaterThan(0)
+  it('cubre las claves de ICONOS_CATEGORIA y de ICONOS_META', () => {
+    for (const clave of [...Object.keys(ICONOS_CATEGORIA), ...Object.keys(ICONOS_META)])
+      expect(ETIQUETA_ICONO[clave]).toBeTruthy()
+    for (const nombre of Object.values(ETIQUETA_ICONO)) expect(nombre.length).toBeGreaterThan(0)
   })
 })

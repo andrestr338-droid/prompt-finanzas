@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bajarCategoria, subirCategoria } from '../features/categorias/orden'
 import {
   ErrorAccion,
   actualizarConfig,
@@ -1181,6 +1182,22 @@ describe('categorías', () => {
         new ErrorAccion('Orden de categorías inválido'),
       )
     }
+  })
+})
+
+describe('subirCategoria / bajarCategoria', () => {
+  const ids = ['a', 'b', 'c']
+  it('mueven un lugar', () => {
+    expect(subirCategoria(ids, 'b')).toStrictEqual(['b', 'a', 'c'])
+    expect(bajarCategoria(ids, 'b')).toStrictEqual(['a', 'c', 'b'])
+  })
+  it('subir la primera no hace nada; bajar la última no hace nada', () => {
+    expect(subirCategoria(ids, 'a')).toStrictEqual(ids)
+    expect(bajarCategoria(ids, 'c')).toStrictEqual(ids)
+  })
+  it('id desconocido no cambia nada y no muta la entrada', () => {
+    expect(subirCategoria(ids, 'z')).toStrictEqual(ids)
+    expect(ids).toStrictEqual(['a', 'b', 'c'])
   })
 })
 

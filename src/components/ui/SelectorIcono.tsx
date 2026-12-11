@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import { ICONOS_CATEGORIA, NOMBRE_ICONO } from '../../lib/iconos'
+import { ICONOS_CATEGORIA, ETIQUETA_ICONO } from '../../lib/iconos'
 
 interface SelectorIconoProps {
   valor: string
@@ -21,7 +21,7 @@ export default function SelectorIcono({ valor, onCambiar, claseElegido }: Select
             type="button"
             role="radio"
             aria-checked={elegido}
-            aria-label={NOMBRE_ICONO[clave] ?? clave}
+            aria-label={ETIQUETA_ICONO[clave] ?? clave}
             onClick={() => onCambiar(clave)}
             className={`flex h-11 w-full items-center justify-center rounded-md2 transition duration-150 active:scale-[0.97] ${colores} ${
               elegido ? 'ring-2 ring-neon' : ''
