@@ -1,11 +1,5 @@
 import { Link, Outlet, useNavigate } from 'react-router'
-import {
-  ChartNoAxesColumn,
-  Receipt,
-  Settings,
-  Tags,
-  TriangleAlert,
-} from '../../lib/iconos'
+import { ChartNoAxesColumn, Receipt, Settings, Tags, TriangleAlert } from '../../lib/iconos'
 import {
   BarraProgreso,
   BotonRedondo,
@@ -18,8 +12,8 @@ import {
 import PildoraLista from '../listas/PildoraLista'
 import { formatCOP } from '../../lib/dinero'
 import { nombreMes } from '../../lib/fechas'
+import { columnasPorModo, muestraPresupuestos } from '../../lib/modo'
 import {
-  datosGrafica,
   fijosAtrasados,
   fijosDelMes,
   gastadoPorCategoria,
@@ -51,6 +45,8 @@ export default function Inicio() {
   const tarjetas = useAlmacen((s) => s.tarjetas)
   const categorias = useAlmacen((s) => s.categorias)
   const corteTarjeta = useAlmacen((s) => s.corteTarjeta)
+  const modo = useAlmacen((s) => s.config.modo)
+  const avanzada = muestraPresupuestos(modo)
 
   const atrasados = fijosAtrasados(fijos, mesActual)
   const masAntiguo = atrasados[0]
@@ -58,7 +54,7 @@ export default function Inicio() {
   const totalFijos = pendientes.length + pagados.length
   const { gastos, ingresos, saldo } = totalesMes(movimientos, mes, corteTarjeta)
   const gastado = gastadoPorCategoria(movimientos, mes, categorias)
-  const columnas = datosGrafica(categorias, gastado, { incluirSinPresupuesto: false })
+  const columnas = columnasPorModo(modo, categorias, gastado, false)
   const { total: totalSobre, excedidas } = resumenSobrePresupuesto(categorias, gastado)
   const unica = excedidas.length === 1 ? excedidas[0] : undefined
   const textoSobre = unica
@@ -90,7 +86,11 @@ export default function Inicio() {
             izquierda={<PildoraLista />}
             acciones={
               <>
-                <BotonRedondo icono={ChartNoAxesColumn} etiqueta="Reportes" to={conMes('/reportes')} />
+                <BotonRedondo
+                  icono={ChartNoAxesColumn}
+                  etiqueta="Reportes"
+                  to={conMes('/reportes')}
+                />
                 <BotonRedondo icono={Settings} etiqueta="Ajustes" to={conMes('/ajustes')} />
               </>
             }
@@ -101,30 +101,35 @@ export default function Inicio() {
 
         {columnas.length > 0 ? (
           <GraficaPresupuestos columnas={columnas} onTocar={verCategoria} className="mt-6" />
-        ) : (
+        ) : avanzada ? (
           <EstadoVacio
             icono={Tags}
             titulo="Ponle un tope a una categoría"
             texto="Así ves cuánto llevas gastado en cada una."
-            accion={{ etiqueta: 'Ver categorías', onClick: () => void navigate(conMes('/categorias')) }}
+            accion={{
+              etiqueta: 'Ver categorías',
+              onClick: () => void navigate(conMes('/categorias')),
+            }}
           />
-        )}
+        ) : null}
 
-        {excedidas.length > 0 ? (
+        {avanzada && excedidas.length > 0 ? (
           <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] text-alert">
             <TriangleAlert size={16} strokeWidth={1.75} />
             {textoSobre}
           </p>
         ) : null}
 
-        <AvisoTarjetas
-          aviso={avisoGlobal}
-          to={conFiltros(conMes('/gastos'), { filtro: 'tarjetas', cat: null })}
-          className={excedidas.length > 0 ? 'mt-1.5' : 'mt-3'}
-        />
+        {avanzada ? (
+          <AvisoTarjetas
+            aviso={avisoGlobal}
+            to={conFiltros(conMes('/gastos'), { filtro: 'tarjetas', cat: null })}
+            className={excedidas.length > 0 ? 'mt-1.5' : 'mt-3'}
+          />
+        ) : null}
 
         <div className="my-4 flex flex-col gap-2">
-          {masAntiguo ? (
+          {avanzada && masAntiguo ? (
             <Fila
               icono={TriangleAlert}
               titulo={`${atrasados.length} ${atrasados.length === 1 ? 'fijo' : 'fijos'} de ${nombreMes(

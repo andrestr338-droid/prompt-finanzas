@@ -1,6 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { Outlet } from 'react-router'
-import { Bell, CreditCard, Download, FileSpreadsheet, History, Tags, Trash2 } from '../../lib/iconos'
+import {
+  Bell,
+  CreditCard,
+  Download,
+  FileSpreadsheet,
+  History,
+  Tags,
+  Trash2,
+} from '../../lib/iconos'
 import {
   BotonPeligro,
   BotonSecundario,
@@ -15,6 +23,7 @@ import {
 } from '../../components/ui'
 import { compartirODescargar, exportarCSV, exportarJSON } from '../../lib/exportar'
 import { formatFechaLarga } from '../../lib/fechas'
+import { muestraNotificaciones } from '../../lib/modo'
 import { hayDatosV1 } from '../../lib/migracion'
 import type { Tema } from '../../lib/tema'
 import { pedirPermiso, soportaNotificaciones } from '../../lib/notificaciones'
@@ -23,6 +32,7 @@ import { almacenActual, useAlmacen } from '../../store/almacen'
 import { CLAVE_MIGRADO } from '../../store/persistencia'
 import { useToasts } from '../../store/toasts'
 import ChipsPorcentaje from '../categorias/ChipsPorcentaje'
+import FilaModo from './FilaModo'
 import ImportarRespaldo from './ImportarRespaldo'
 
 const OPCIONES_TEMA: [Tema, string][] = [
@@ -156,13 +166,17 @@ export default function Ajustes() {
               <div className="flex flex-wrap gap-2" role="group" aria-label="Estrategia de deuda">
                 <Chip
                   seleccionado={config.estrategiaDeuda === 'nieve'}
-                  onClick={() => useAlmacen.getState().actualizarConfig({ estrategiaDeuda: 'nieve' })}
+                  onClick={() =>
+                    useAlmacen.getState().actualizarConfig({ estrategiaDeuda: 'nieve' })
+                  }
                 >
                   Bola de nieve
                 </Chip>
                 <Chip
                   seleccionado={config.estrategiaDeuda === 'avalancha'}
-                  onClick={() => useAlmacen.getState().actualizarConfig({ estrategiaDeuda: 'avalancha' })}
+                  onClick={() =>
+                    useAlmacen.getState().actualizarConfig({ estrategiaDeuda: 'avalancha' })
+                  }
                 >
                   Avalancha
                 </Chip>
@@ -191,45 +205,58 @@ export default function Ajustes() {
           />
         </Seccion>
 
-        <Seccion titulo="Notificaciones">
-          {soporta ? (
+        {muestraNotificaciones(config.modo) ? (
+          <Seccion titulo="Notificaciones">
+            {soporta ? (
+              <div className="rounded-md2 bg-card px-4">
+                <Toggle
+                  etiqueta="Avisos de presupuesto"
+                  descripcion="Solo con la app abierta, al guardar el gasto que cruza la línea"
+                  activo={config.notificacionesPresupuesto}
+                  onCambiar={(v) => void cambiarNotificaciones(v)}
+                />
+              </div>
+            ) : (
+              <Fila
+                icono={Bell}
+                titulo="Avisos de presupuesto"
+                subtitulo="No disponible en este navegador"
+              />
+            )}
+            <div className="rounded-md2 bg-card p-4">
+              <span className="mb-2 block text-sm text-text-2">
+                Porcentajes por defecto para categorías nuevas
+              </span>
+              <ChipsPorcentaje
+                etiqueta="Porcentajes por defecto para categorías nuevas"
+                valor={config.avisosPorDefecto}
+                onCambiar={(avisos) => useAlmacen.getState().fijarAvisosPorDefecto(avisos)}
+              />
+              <p className="mt-2 text-xs text-text-2">
+                Cada categoría puede cambiar los suyos en su hoja.
+              </p>
+            </div>
             <div className="rounded-md2 bg-card px-4">
               <Toggle
-                etiqueta="Avisos de presupuesto"
-                descripcion="Solo con la app abierta, al guardar el gasto que cruza la línea"
-                activo={config.notificacionesPresupuesto}
-                onCambiar={(v) => void cambiarNotificaciones(v)}
+                etiqueta="Sonido"
+                descripcion="En la notificación del iPhone"
+                activo={config.sonidoAvisos}
+                onCambiar={(sonidoAvisos) =>
+                  useAlmacen.getState().actualizarConfig({ sonidoAvisos })
+                }
               />
             </div>
-          ) : (
-            <Fila icono={Bell} titulo="Avisos de presupuesto" subtitulo="No disponible en este navegador" />
-          )}
-          <div className="rounded-md2 bg-card p-4">
-            <span className="mb-2 block text-sm text-text-2">Porcentajes por defecto para categorías nuevas</span>
-            <ChipsPorcentaje
-              etiqueta="Porcentajes por defecto para categorías nuevas"
-              valor={config.avisosPorDefecto}
-              onCambiar={(avisos) => useAlmacen.getState().fijarAvisosPorDefecto(avisos)}
+            <Fila
+              icono={Bell}
+              titulo="Probar un aviso"
+              subtitulo="Manda uno de ejemplo ahora"
+              onClick={() => useAlmacen.getState().probarAviso()}
             />
-            <p className="mt-2 text-xs text-text-2">Cada categoría puede cambiar los suyos en su hoja.</p>
-          </div>
-          <div className="rounded-md2 bg-card px-4">
-            <Toggle
-              etiqueta="Sonido"
-              descripcion="En la notificación del iPhone"
-              activo={config.sonidoAvisos}
-              onCambiar={(sonidoAvisos) => useAlmacen.getState().actualizarConfig({ sonidoAvisos })}
-            />
-          </div>
-          <Fila
-            icono={Bell}
-            titulo="Probar un aviso"
-            subtitulo="Manda uno de ejemplo ahora"
-            onClick={() => useAlmacen.getState().probarAviso()}
-          />
-        </Seccion>
+          </Seccion>
+        ) : null}
 
         <Seccion titulo="Apariencia">
+          <FilaModo />
           <div className="flex flex-wrap gap-2" role="group" aria-label="Apariencia">
             {OPCIONES_TEMA.map(([tema, etiqueta]) => (
               <Chip
@@ -245,8 +272,18 @@ export default function Ajustes() {
         </Seccion>
 
         <Seccion titulo="Datos">
-          <Fila icono={Download} titulo="Exportar JSON" onClick={() => void exportar('json')} chevron />
-          <Fila icono={FileSpreadsheet} titulo="Exportar CSV" onClick={() => void exportar('csv')} chevron />
+          <Fila
+            icono={Download}
+            titulo="Exportar JSON"
+            onClick={() => void exportar('json')}
+            chevron
+          />
+          <Fila
+            icono={FileSpreadsheet}
+            titulo="Exportar CSV"
+            onClick={() => void exportar('csv')}
+            chevron
+          />
           <ImportarRespaldo />
           {hayV1 ? (
             <Fila
@@ -256,17 +293,14 @@ export default function Ajustes() {
               chevron
             />
           ) : null}
-          <Fila
-            icono={Trash2}
-            titulo="Borrar todo"
-            peligro
-            onClick={() => setBorrando(true)}
-          />
+          <Fila icono={Trash2} titulo="Borrar todo" peligro onClick={() => setBorrando(true)} />
         </Seccion>
 
         <Seccion titulo="Acerca de">
           <div className="rounded-md2 bg-card px-4 py-3">
-            <p className="text-base font-medium text-text">Versión {import.meta.env.VITE_APP_VERSION}</p>
+            <p className="text-base font-medium text-text">
+              Versión {import.meta.env.VITE_APP_VERSION}
+            </p>
             {migrado ? <p className="mt-1 text-sm text-text-2">Migrado el {migrado}</p> : null}
           </div>
         </Seccion>
@@ -286,7 +320,8 @@ export default function Ajustes() {
       <Hoja abierta={borrando} onCerrar={cerrarBorrar} titulo="Borrar todo">
         <div className="flex flex-col gap-4">
           <p className="text-sm text-text-2">
-            Se borran movimientos, fijos, deudas, metas y ajustes de esta versión. Se guarda una copia de seguridad antes.
+            Se borran movimientos, fijos, deudas, metas y ajustes de esta versión. Se guarda una
+            copia de seguridad antes.
           </p>
           <CampoTexto
             etiqueta="Escribe BORRAR para confirmar"

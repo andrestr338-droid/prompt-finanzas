@@ -94,7 +94,7 @@ function iniciarConComida(s: Storage = new StorageFalso()): void {
   const resto = e.categorias.map((c) => (c.orden >= 1 ? { ...c, orden: c.orden + 1 } : c))
   useAlmacen.setState({
     categorias: [...resto, COMIDA].sort((a, b) => a.orden - b.orden),
-    config: { ...e.config, notificacionesPresupuesto: true },
+    config: { ...e.config, notificacionesPresupuesto: true, modo: 'avanzada' },
   })
 }
 
@@ -307,6 +307,23 @@ describe('reemplazar, rehacer y borrar', () => {
 })
 
 describe('avisos de presupuesto', () => {
+  it('en modo Simple no avisa ni marca; al pasar a Avanzada el mismo gasto sí dispara', () => {
+    iniciarConComida()
+    useAlmacen.getState().actualizarConfig({ modo: 'simple' })
+    const onAviso = vi.fn()
+    registrarOnAviso(onAviso)
+    useAlmacen.getState().agregarMovimiento(gasto(720000, { categoriaId: 'comida' }))
+    expect(useAvisos.getState().actual).toBeNull()
+    expect(onAviso).not.toHaveBeenCalled()
+    expect(useAlmacen.getState().avisosDisparados).toEqual({})
+    // Mismo gasto con el modo Avanzada: sí dispara.
+    iniciarConComida()
+    registrarOnAviso(onAviso)
+    useAlmacen.getState().agregarMovimiento(gasto(720000, { categoriaId: 'comida' }))
+    expect(useAvisos.getState().actual?.titulo).toBe('Comida al 100 %')
+    expect(onAviso).toHaveBeenCalledTimes(1)
+  })
+
   it('720.000 en Comida (700.000, avisos 80/100) → un aviso "al 100 %", marca ambos y notifica', () => {
     const s = new StorageFalso()
     iniciarConComida(s)

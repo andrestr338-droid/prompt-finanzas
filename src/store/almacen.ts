@@ -13,6 +13,7 @@ import type { DatosCategoria } from '../lib/categorias'
 import { MENSAJE_LISTA_ACTIVA, MENSAJE_LISTA_ULTIMA } from '../lib/exportar'
 import { mesActual } from '../lib/fechas'
 import type { Mes } from '../lib/fechas'
+import { muestraAvisos } from '../lib/modo'
 import { mensajeAviso, podarAvisosDisparados, porcentajesCruzados } from '../lib/presupuestos'
 import { notificarPresupuesto } from '../lib/notificaciones'
 import { gastadoPorCategoria } from '../lib/selectores'
@@ -227,7 +228,7 @@ function evaluarAvisos(
   mes: Mes,
   categoriaId: string | null,
 ): void {
-  if (categoriaId === null) return
+  if (categoriaId === null || !muestraAvisos(despues.config.modo)) return
   const cat = categoriaPorId(despues.categorias, categoriaId)
   if (!cat || cat.presupuesto === null || cat.presupuesto <= 0) return
   const gastadoAntes =

@@ -104,6 +104,7 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
   const { id } = useParams()
 
   const estado = useAlmacen()
+  const vista = estado.config.modo
   const movimiento = modo === 'editar' ? estado.movimientos.find((m) => m.id === id) : undefined
   const falta = modo === 'editar' && movimiento === undefined
   const [confirmando, setConfirmando] = useState(false)
@@ -160,6 +161,7 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
       <FormularioMovimiento
         key={movimiento?.id ?? `nuevo-${tipo}`}
         modo={modo}
+        vista={vista}
         inicial={inicial}
         tarjetas={estado.tarjetas}
         tarjetasValidas={tarjetasValidas}

@@ -11,6 +11,8 @@ import {
   Toggle,
 } from '../../components/ui'
 import { MENSAJES_CATEGORIA, categoriaPorId } from '../../lib/categorias'
+import { ChevronDown } from '../../lib/iconos'
+import { muestraPresupuestos } from '../../lib/modo'
 import { useTemaEfectivo } from '../../lib/useTema'
 import { useCerrarHoja } from '../../routes/useCerrarHoja'
 import { useAlmacen } from '../../store/almacen'
@@ -30,6 +32,7 @@ interface FormularioProps {
 
 function FormularioCategoria({ modo, id, onCerrar }: FormularioProps) {
   const tema = useTemaEfectivo()
+  const avanzada = useAlmacen((s) => muestraPresupuestos(s.config.modo))
   const { form, set, error, puedeGuardar, guardar, eliminar, uso, esAhorro, puedeEliminar } =
     useFormularioCategoria(modo, id)
   const [tocado, setTocado] = useState(false)
@@ -48,6 +51,38 @@ function FormularioCategoria({ modo, id, onCerrar }: FormularioProps) {
     useToasts.getState().mostrar('Categoría eliminada')
     onCerrar()
   }
+
+  const bloquePresupuesto = (
+    <>
+      <Toggle
+        etiqueta="Presupuesto mensual"
+        activo={form.conPresupuesto}
+        onCambiar={(conPresupuesto) => set({ conPresupuesto })}
+      />
+      {form.conPresupuesto ? (
+        <>
+          <CampoMonto
+            etiqueta="Presupuesto mensual"
+            etiquetaOculta
+            grande
+            valor={form.presupuesto}
+            onCambiar={(presupuesto) => set({ presupuesto })}
+          />
+          <div>
+            <span className="mb-2 block text-sm text-text-2">Avisarme cuando llegue al</span>
+            <ChipsPorcentaje
+              etiqueta="Avisarme cuando llegue al"
+              valor={form.avisos}
+              onCambiar={(avisos) => set({ avisos })}
+            />
+            <p className="mt-2 text-xs text-text-2">
+              El aviso sale al registrar el gasto que cruza la línea, con la app abierta.
+            </p>
+          </div>
+        </>
+      ) : null}
+    </>
+  )
 
   return (
     <div className="flex flex-col gap-4">
@@ -86,36 +121,20 @@ function FormularioCategoria({ modo, id, onCerrar }: FormularioProps) {
         </div>
       ) : null}
 
-      {esAhorro ? null : (
-        <>
-          <Toggle
-            etiqueta="Presupuesto mensual"
-            activo={form.conPresupuesto}
-            onCambiar={(conPresupuesto) => set({ conPresupuesto })}
-          />
-          {form.conPresupuesto ? (
-            <>
-              <CampoMonto
-                etiqueta="Presupuesto mensual"
-                etiquetaOculta
-                grande
-                valor={form.presupuesto}
-                onCambiar={(presupuesto) => set({ presupuesto })}
-              />
-              <div>
-                <span className="mb-2 block text-sm text-text-2">Avisarme cuando llegue al</span>
-                <ChipsPorcentaje
-                  etiqueta="Avisarme cuando llegue al"
-                  valor={form.avisos}
-                  onCambiar={(avisos) => set({ avisos })}
-                />
-                <p className="mt-2 text-xs text-text-2">
-                  El aviso sale al registrar el gasto que cruza la línea, con la app abierta.
-                </p>
-              </div>
-            </>
-          ) : null}
-        </>
+      {esAhorro ? null : avanzada ? (
+        bloquePresupuesto
+      ) : (
+        <details className="group">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-base font-medium text-text-2 [&::-webkit-details-marker]:hidden">
+            <ChevronDown
+              size={20}
+              strokeWidth={1.75}
+              className="-rotate-90 transition-transform duration-150 group-open:rotate-0"
+            />
+            Presupuesto (modo Avanzada)
+          </summary>
+          <div className="mt-4 flex flex-col gap-4">{bloquePresupuesto}</div>
+        </details>
       )}
 
       <BotonPrimario disabled={!puedeGuardar} onClick={alGuardar}>
