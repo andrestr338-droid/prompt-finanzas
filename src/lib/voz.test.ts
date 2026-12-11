@@ -221,6 +221,10 @@ describe('interpretarFrase', () => {
     expect(decir('me entro 200 mil')).toMatchObject({ tipo: 'ingreso', monto: 200000, descripcion: '' })
   })
 
+  it('27. las cifras ganan a los numerales en palabras', () => {
+    expect(decir('dos cafes 10 mil')).toMatchObject({ monto: 10000, descripcion: 'Dos cafes' })
+  })
+
   it('25. un artículo "un" no es el monto', () => {
     expect(decir('un almuerzo 20 mil')).toMatchObject({ monto: 20000, descripcion: 'Almuerzo' })
   })

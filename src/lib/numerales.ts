@@ -33,7 +33,7 @@ const UNIDADES: Record<string, number> = {
 const MAXIMO = 999_999_999
 
 const esPalabraNumero = (p: string): boolean =>
-  p in UNIDADES || p === 'mil' || p === 'millon' || p === 'millones'
+  propia(UNIDADES, p) || p === 'mil' || p === 'millon' || p === 'millones'
 
 // ['cuarenta','y','cinco','mil','quinientos'] -> 45500. null si hay una palabra que no es número.
 // 'y medio' tras mil/millon(es) suma la mitad de esa escala ('dos millones y medio' = 2.500.000).
@@ -59,7 +59,7 @@ export function palabrasANumero(palabras: string[]): number | null {
       total += (actual || 1) * 1_000_000
       actual = 0
       escala = 1_000_000
-    } else if (p in UNIDADES) {
+    } else if (propia(UNIDADES, p)) {
       actual += UNIDADES[p] ?? 0
     } else {
       return null
@@ -106,44 +106,59 @@ function secuenciaPalabras(f: Ficha[], i: number): number {
   return j
 }
 
-// Primer monto del texto (el texto se normaliza; desde/hasta son índices en `normalizar(texto)`).
-export function extraerMonto(texto: string): { monto: number; desde: number; hasta: number } | null {
-  const norm = normalizar(texto)
-  const f = fichas(norm)
-  for (let i = 0; i < f.length; i++) {
-    const tok = f[i]?.texto ?? ''
-    const cifra = CIFRA.exec(tok)
-    if (cifra) {
-      let valor = leerCifra(cifra[1] ?? '')
-      let fin = i
-      let escala = FACTOR[cifra[2] ?? ''] ?? 0
-      const siguiente = f[i + 1]?.texto ?? ''
-      if (!escala && siguiente in FACTOR) {
-        escala = FACTOR[siguiente] ?? 0
-        fin = i + 1
-      }
-      if (escala) {
-        valor *= escala
-        // Resto en palabras: '3 mil quinientos', '1 millon doscientos mil', '2 millones y medio'.
-        const j = secuenciaPalabras(f, fin + 1)
-        const resto = palabrasANumero(f.slice(fin + 1, j).map((x) => x.texto))
-        if (resto !== null && resto < escala) {
-          valor += resto
-          fin = j - 1
-        } else if (f[fin + 1]?.texto === 'y' && f[fin + 2]?.texto === 'medio') {
-          valor += escala / 2
-          fin += 2
-        }
-      }
-      return { monto: Math.round(valor), desde: f[i]?.desde ?? 0, hasta: f[fin]?.hasta ?? 0 }
+type Monto = { monto: number; desde: number; hasta: number }
+
+// Claves propias solamente: 'constructor' o 'toString' no son números ni escalas.
+const propia = (obj: object, clave: string): boolean => Object.prototype.hasOwnProperty.call(obj, clave)
+
+// Monto en cifras que empieza en la ficha `i` (con su escala pegada o en la ficha siguiente), o null.
+function montoEnCifras(f: Ficha[], i: number): Monto | null {
+  const cifra = CIFRA.exec(f[i]?.texto ?? '')
+  if (!cifra) return null
+  let valor = leerCifra(cifra[1] ?? '')
+  if (!Number.isFinite(valor)) return null // p. ej. '1.2.3'
+  let fin = i
+  let escala = FACTOR[cifra[2] ?? ''] ?? 0
+  const siguiente = f[i + 1]?.texto ?? ''
+  if (!escala && propia(FACTOR, siguiente)) {
+    escala = FACTOR[siguiente] ?? 0
+    fin = i + 1
+  }
+  if (escala) {
+    valor *= escala
+    // Resto en palabras: '3 mil quinientos', '1 millon doscientos mil', '2 millones y medio'.
+    const j = secuenciaPalabras(f, fin + 1)
+    const resto = palabrasANumero(f.slice(fin + 1, j).map((x) => x.texto))
+    if (resto !== null && resto < escala) {
+      valor += resto
+      fin = j - 1
+    } else if (f[fin + 1]?.texto === 'y' && f[fin + 2]?.texto === 'medio') {
+      valor += escala / 2
+      fin += 2
     }
-    if (esPalabraNumero(tok)) {
-      const j = secuenciaPalabras(f, i)
-      const valor = palabrasANumero(f.slice(i, j).map((x) => x.texto))
-      // 'un/una/uno' suelto es un artículo ('un almuerzo'), no un monto.
-      if (valor !== null && !(j - i === 1 && valor === 1 && tok !== 'mil')) {
-        return { monto: valor, desde: f[i]?.desde ?? 0, hasta: f[j - 1]?.hasta ?? 0 }
-      }
+  }
+  return { monto: Math.round(valor), desde: f[i]?.desde ?? 0, hasta: f[fin]?.hasta ?? 0 }
+}
+
+// Monto en palabras que empieza en la ficha `i`, o null.
+function montoEnPalabras(f: Ficha[], i: number): Monto | null {
+  const tok = f[i]?.texto ?? ''
+  if (!esPalabraNumero(tok)) return null
+  const j = secuenciaPalabras(f, i)
+  const valor = palabrasANumero(f.slice(i, j).map((x) => x.texto))
+  // 'un/una/uno' suelto es un artículo ('un almuerzo'), no un monto.
+  if (valor === null || (j - i === 1 && valor === 1 && tok !== 'mil')) return null
+  return { monto: valor, desde: f[i]?.desde ?? 0, hasta: f[j - 1]?.hasta ?? 0 }
+}
+
+// Primer monto del texto (se normaliza; desde/hasta son índices en `normalizar(texto)`).
+// Dos pasadas (spec §10 regla 2): primero cifras ('dos cafes 10 mil' -> 10000), después palabras.
+export function extraerMonto(texto: string): Monto | null {
+  const f = fichas(normalizar(texto))
+  for (const leer of [montoEnCifras, montoEnPalabras]) {
+    for (let i = 0; i < f.length; i++) {
+      const m = leer(f, i)
+      if (m) return m
     }
   }
   return null

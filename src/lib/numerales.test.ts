@@ -27,6 +27,8 @@ describe('extraerMonto: cifras', () => {
     ['40000', 40000],
     ['3 mil quinientos', 3500],
     ['20 mil y 30 mil', 20000],
+    ['dos cafes 10 mil', 10000],
+    ['dos pasajes 5 mil', 5000],
   ])('%s -> %i', (texto, esperado) => {
     expect(monto(texto)).toBe(esperado)
   })
@@ -50,6 +52,10 @@ describe('extraerMonto: palabras', () => {
     expect(extraerMonto('')).toBeNull()
   })
 
+  it('1.2.3 no es un monto (no finito)', () => {
+    expect(extraerMonto('1.2.3')).toBeNull()
+  })
+
   it('un "un" suelto no es monto', () => {
     expect(monto('un almuerzo 20 mil')).toBe(20000)
   })
@@ -70,5 +76,6 @@ describe('palabrasANumero', () => {
   it('null si no es número o está vacío', () => {
     expect(palabrasANumero([])).toBeNull()
     expect(palabrasANumero(['hola'])).toBeNull()
+    expect(palabrasANumero(['constructor'])).toBeNull()
   })
 })
