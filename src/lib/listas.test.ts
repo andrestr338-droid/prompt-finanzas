@@ -24,7 +24,10 @@ describe('nombreListaValido', () => {
 describe('fraseEliminarLista', () => {
   it('cuenta movimientos, fijos, deudas y metas', () => {
     expect(fraseEliminarLista({ movimientos: 12, fijos: 3, deudas: 1, metas: 2 })).toBe(
-      'Se borran sus 12 movimientos, 3 fijos, 1 deudas y 2 metas.',
+      'Se borran sus 12 movimientos, 3 fijos, 1 deuda y 2 metas.',
+    )
+    expect(fraseEliminarLista({ movimientos: 1, fijos: 1, deudas: 2, metas: 1 })).toBe(
+      'Se borran sus 1 movimiento, 1 fijo, 2 deudas y 1 meta.',
     )
   })
 })

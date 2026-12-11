@@ -671,4 +671,22 @@ describe('importar v5', () => {
     expect(f).toMatchObject({ automatico: false, dia: null, automaticoDesde: null, omitidos: [] })
     expect(f?.pagos[0]?.automatico).toBe(false)
   })
+
+  it('un fijo automático de un v5 con día inválido pasa a manual; sin "desde" arranca hoy', () => {
+    const { a, otras } = conDosListas()
+    const crudo = JSON.parse(exportarJSON(a, otras, AHORA).contenido) as Crudo
+    crudo.datos.personal.fijos = [
+      { id: 'f1', categoriaId: 'varios', automatico: true, dia: 45, automaticoDesde: '2020-01' },
+      { id: 'f2', categoriaId: 'varios', automatico: true, dia: 5, automaticoDesde: null },
+      { id: 'f3', categoriaId: 'varios', automatico: true, dia: 5, automaticoDesde: 'basura' },
+    ]
+    const r = interpretarImportacion(JSON.stringify(crudo), AHORA)
+    expect(r.tipo).toBe('ok')
+    if (r.tipo !== 'ok') return
+    const [f1, f2, f3] = r.archivo.datos.personal?.fijos ?? []
+    expect(f1).toMatchObject({ automatico: false, dia: null })
+    const mes = '2026-11'
+    expect(f2).toMatchObject({ automatico: true, dia: 5, automaticoDesde: mes })
+    expect(f3).toMatchObject({ automatico: true, automaticoDesde: mes })
+  })
 })

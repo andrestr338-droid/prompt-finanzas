@@ -409,11 +409,23 @@ describe('fijos manuales', () => {
     )
     const r = editarFijo(a, 'f1', { automatico: true, dia: 3 }, crearCtx())
     expect(r.fijos[0]).toMatchObject({ automatico: true, dia: 3, automaticoDesde: '2026-11' })
-    // Desactivar deja automaticoDesde como está; reactivar no lo pisa.
+    // Desactivar deja automaticoDesde como está; reactivar lo reinicia al mes actual.
     const off = editarFijo(r, 'f1', { automatico: false }, crearCtx(new Date(2027, 0, 5)))
     expect(off.fijos[0]).toMatchObject({ automatico: false, dia: null, automaticoDesde: '2026-11' })
     const on = editarFijo(off, 'f1', { automatico: true, dia: 4 }, crearCtx(new Date(2027, 0, 5)))
-    expect(on.fijos[0]!.automaticoDesde).toBe('2026-11')
+    expect(on.fijos[0]!.automaticoDesde).toBe('2027-01')
+  })
+
+  it('reactivar el automático meses después reinicia automaticoDesde al mes actual', () => {
+    const a = almacenCon({ fijos: [fijo()] })
+    const on1 = editarFijo(a, 'f1', { automatico: true, dia: 3 }, crearCtx(new Date(2026, 0, 10)))
+    expect(on1.fijos[0]!.automaticoDesde).toBe('2026-01')
+    const off = editarFijo(on1, 'f1', { automatico: false }, crearCtx(new Date(2026, 1, 10)))
+    const on2 = editarFijo(off, 'f1', { automatico: true, dia: 3 }, crearCtx(new Date(2026, 5, 10)))
+    expect(on2.fijos[0]!.automaticoDesde).toBe('2026-06')
+    // Editar otra cosa estando activo no lo mueve.
+    const sigue = editarFijo(on2, 'f1', { monto: 1 }, crearCtx(new Date(2026, 8, 10)))
+    expect(sigue.fijos[0]!.automaticoDesde).toBe('2026-06')
   })
 
   it('destildar un pago automático omite el mes (ordenado, sin repetidos); uno manual no', () => {

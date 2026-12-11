@@ -138,7 +138,7 @@ function GrupoTarjetaVista({
           ) : null}
           {!antiguo && grupo.pagos.length > 0 ? (
             <BotonSecundario className="mt-2" onClick={deshacer}>
-              {`Deshacer (${grupo.pagos.length})`}
+              {grupo.pagos.length > 1 ? 'Deshacer el último pago' : 'Deshacer'}
             </BotonSecundario>
           ) : null}
         </div>

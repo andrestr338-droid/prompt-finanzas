@@ -730,6 +730,68 @@ describe('listas múltiples', () => {
     expect(useAlmacen.getState().cambiarLista('no-existe')).toBe(false)
   })
 
+  it('cambiarLista registra de inmediato los automáticos de la lista que se activa', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    const id = useAlmacen.getState().crearLista({ nombre: 'Empresa', icono: 'briefcase' }) as string
+    useAlmacen.setState({
+      fijos: [
+        {
+          id: 'fa',
+          nombre: 'Hosting',
+          monto: 50000,
+          categoriaId: 'varios',
+          origen: 'manual',
+          deudaId: null,
+          desde: MES,
+          hasta: null,
+          pagos: [],
+          automatico: true,
+          dia: 5,
+          automaticoDesde: MES,
+          omitidos: [],
+        },
+      ],
+    })
+    useAlmacen.getState().cambiarLista('personal')
+    expect(useAlmacen.getState().movimientos).toHaveLength(0)
+    useToasts.getState().cerrar()
+    expect(useAlmacen.getState().cambiarLista(id)).toBe(true)
+    const e = useAlmacen.getState()
+    expect(e.fijos[0]?.pagos).toHaveLength(1)
+    expect(e.movimientos).toHaveLength(1)
+    expect(useToasts.getState().actual?.accion?.texto).toBe('Ver')
+  })
+
+  it('reemplazarAlmacen registra los automáticos del archivo importado', () => {
+    iniciarAlmacen(new StorageFalso(), AHORA, opciones)
+    const base = almacenVacio()
+    const importado: Almacen = {
+      ...base,
+      fijos: [
+        {
+          id: 'fa',
+          nombre: 'Hosting',
+          monto: 50000,
+          categoriaId: 'varios',
+          origen: 'manual',
+          deudaId: null,
+          desde: MES,
+          hasta: null,
+          pagos: [],
+          automatico: true,
+          dia: 5,
+          automaticoDesde: MES,
+          omitidos: [],
+        },
+      ],
+    }
+    expect(useAlmacen.getState().reemplazarAlmacen(archivoDesdeVista(importado, {}))).toBe(true)
+    const e = useAlmacen.getState()
+    expect(e.fijos[0]?.pagos).toHaveLength(1)
+    expect(e.movimientos).toHaveLength(1)
+    expect(useToasts.getState().actual?.accion?.texto).toBe('Ver')
+  })
+
   it('agregarMovimiento tras cambiar de lista cae en la nueva', () => {
     iniciarAlmacen(new StorageFalso(), AHORA, opciones)
     useAlmacen.getState().agregarMovimiento(gasto(1000))

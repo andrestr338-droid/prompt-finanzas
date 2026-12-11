@@ -108,6 +108,7 @@ export default function Ajustes() {
   const { conMes } = useMes()
   const config = useAlmacen((s) => s.config)
   const tarjetas = useAlmacen((s) => s.tarjetas)
+  const nListas = useAlmacen((s) => s.listas.length)
   const [rehaciendo, setRehaciendo] = useState(false)
   const [borrando, setBorrando] = useState(false)
   const [confirmacion, setConfirmacion] = useState('')
@@ -317,7 +318,7 @@ export default function Ajustes() {
       <Confirmar
         abierta={rehaciendo}
         titulo="Rehacer migración"
-        texto="Se vuelve a leer la versión anterior y se reemplaza lo actual. Se guarda una copia de seguridad antes."
+        texto={`Se vuelve a leer la versión anterior y se reemplaza lo actual en ${nListas === 1 ? 'tu lista' : `todas tus listas (${nListas})`}. Se guarda una copia de seguridad antes.`}
         etiquetaConfirmar="Rehacer"
         peligro
         onConfirmar={rehacer}
@@ -328,8 +329,10 @@ export default function Ajustes() {
       <Hoja abierta={borrando} onCerrar={cerrarBorrar} titulo="Borrar todo">
         <div className="flex flex-col gap-4">
           <p className="text-sm text-text-2">
-            Se borran movimientos, fijos, deudas, metas y ajustes de esta versión. Se guarda una
-            copia de seguridad antes.
+            {nListas === 1
+              ? 'Se borra tu lista y sus datos, y los ajustes de esta versión.'
+              : `Se borran todas tus listas (${nListas}) y sus datos, y los ajustes de esta versión.`}{' '}
+            Antes se guarda una copia de seguridad.
           </p>
           <CampoTexto
             etiqueta="Escribe BORRAR para confirmar"

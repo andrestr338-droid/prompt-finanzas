@@ -8,7 +8,7 @@ export function normalizar(texto: string): string {
   return texto
     .toLowerCase()
     .normalize('NFD') // separa las tildes (marcas U+0300 a U+036F) para borrarlas
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/(\d)\.(?=\d)/g, '$1P')
     .replace(/(\d),(?=\d)/g, '$1C')
     .replace(/[^a-z0-9PC\s]/g, ' ')

@@ -1,5 +1,5 @@
 // Exportar (JSON y CSV) e importar (v5, v4, v3, v2 y respaldo v1). Funciones puras salvo compartirODescargar.
-import { esMesValido, hoy } from './fechas'
+import { esMesValido, hoy, mesActual } from './fechas'
 import {
   CATEGORIA_VARIOS,
   categoriasIniciales,
@@ -347,23 +347,29 @@ function validarAlmacenV3oV4(
   return { almacen: v4, avisos: avisosDe(c), origen: 'v4' }
 }
 
-function fijoV5(f: Record<string, unknown>): Fijo {
+function fijoV5(f: Record<string, unknown>, ahora: Date): Fijo {
   const pagos = Array.isArray(f.pagos) ? (f.pagos as Record<string, unknown>[]) : []
+  const dia =
+    typeof f.dia === 'number' && Number.isInteger(f.dia) && f.dia >= 1 && f.dia <= 31
+      ? f.dia
+      : null
+  // Un automático sin día válido no puede registrar nada: queda manual.
+  const automatico = f.automatico === true && dia !== null
   return {
     ...(f as unknown as Fijo),
     pagos: pagos.map((p) => ({
       ...(p as unknown as Fijo['pagos'][number]),
       automatico: p.automatico === true,
     })),
-    automatico: f.automatico === true,
-    dia:
-      typeof f.dia === 'number' && Number.isInteger(f.dia) && f.dia >= 1 && f.dia <= 31
-        ? f.dia
-        : null,
+    automatico,
+    dia,
+    // Un archivo sin "desde" válido nunca rellena el pasado: arranca en el mes actual.
     automaticoDesde:
       typeof f.automaticoDesde === 'string' && esMesValido(f.automaticoDesde)
         ? f.automaticoDesde
-        : null,
+        : automatico
+          ? mesActual(ahora)
+          : null,
     omitidos: Array.isArray(f.omitidos)
       ? f.omitidos.filter((m): m is string => typeof m === 'string' && esMesValido(m))
       : [],
@@ -399,7 +405,7 @@ function validarArchivoV5(
     if (!esObjeto(crudo)) return null
     const d = validarDatosLista(crudo, ahora, c)
     if (!d) return null
-    datos[l.id] = { ...d, fijos: d.fijos.map(fijoV5) }
+    datos[l.id] = { ...d, fijos: d.fijos.map((f) => fijoV5(f, ahora)) }
   }
   const base = almacenVacio().config
   const modo =

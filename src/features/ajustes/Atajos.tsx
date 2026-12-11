@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router'
 import { BotonRedondo, BotonSecundario, Pantalla, Tarjeta } from '../../components/ui'
-import { ChevronLeft, Copy } from '../../lib/iconos'
+import { ChevronLeft, Copy, TriangleAlert } from '../../lib/iconos'
 import { useMes } from '../../routes/useMes'
 import { useToasts } from '../../store/toasts'
 
@@ -72,6 +72,21 @@ export default function Atajos() {
       }
     >
       <div className="flex flex-col gap-4">
+        <Tarjeta className="flex flex-col gap-2">
+          <div className="flex items-center gap-2 text-alert">
+            <TriangleAlert size={20} strokeWidth={1.75} />
+            <h2 className="text-base font-semibold">Antes de usar los atajos</h2>
+          </div>
+          <p className="text-sm text-alert">
+            En iPhone, Abrir URL abre Safari, y la app instalada en la pantalla de inicio guarda
+            sus datos aparte. Un gasto registrado desde un atajo queda en la copia de Safari, no
+            en la instalada.
+          </p>
+          <p className="text-sm text-text-2">
+            Si usas atajos, usa la app desde Safari sin instalarla, o registra los gastos del
+            atajo y luego exporta e importa tus datos. Hay que comprobarlo en un iPhone real.
+          </p>
+        </Tarjeta>
         {bloques(window.location.origin).map((b) => (
           <Tarjeta key={b.titulo} className="flex flex-col gap-3">
             <h2 className="text-base font-semibold text-text">{b.titulo}</h2>

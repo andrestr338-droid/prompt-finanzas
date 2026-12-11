@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agregarDeuda, destildarFijo, tildarFijo } from './acciones'
+import { agregarDeuda, destildarFijo, editarFijo, tildarFijo } from './acciones'
 import type { Ctx } from './acciones'
 import { registrarAutomaticos, textoRegistrados } from './recurrentes'
 import { almacenDePrueba } from './pruebas'
@@ -52,6 +52,14 @@ describe('registrarAutomaticos', () => {
     expect(pagos.every((p) => p.automatico)).toBe(true)
     const mov = r.almacen.movimientos.find((m) => m.mes === '2026-12')!
     expect(mov).toMatchObject({ fecha: '2026-12-05', monto: 1200000, fijoId: 'f1' })
+  })
+
+  it('reactivar meses después solo registra el mes actual, no los intermedios', () => {
+    const base = con(fijo({ automatico: false, dia: null, automaticoDesde: '2026-01', desde: '2026-01' }))
+    const ctx = { ...crearCtx(), ahora: new Date(2026, 5, 20) }
+    const on = editarFijo(base, 'f1', { automatico: true, dia: 5 }, ctx)
+    const r = registrarAutomaticos(on, '2026-06-20', ctx)
+    expect(meses(r)).toEqual(['2026-06'])
   })
 
   it('no registra el mes cuyo día aún no llegó', () => {

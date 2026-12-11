@@ -19,7 +19,8 @@ export interface ConteoLista {
 }
 
 export function fraseEliminarLista(c: ConteoLista): string {
-  return `Se borran sus ${c.movimientos} movimientos, ${c.fijos} fijos, ${c.deudas} deudas y ${c.metas} metas.`
+  const n = (k: number, uno: string, varios: string): string => `${k} ${k === 1 ? uno : varios}`
+  return `Se borran sus ${n(c.movimientos, 'movimiento', 'movimientos')}, ${n(c.fijos, 'fijo', 'fijos')}, ${n(c.deudas, 'deuda', 'deudas')} y ${n(c.metas, 'meta', 'metas')}.`
 }
 
 // Motivo por el que una lista no se puede eliminar, o null si sí se puede.

@@ -422,6 +422,7 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       const otras = { ...estado.otrasListas, [estado.listaActiva]: datosDeVista(estado) }
       delete otras[id]
       set({ ...destino, listaActiva: id, otrasListas: otras })
+      get().registrarAutomaticos()
       return true
     },
     crearLista: ({ nombre, icono }) => {
@@ -482,6 +483,7 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       const otras = { ...a.datos }
       delete otras[a.listaActiva]
       set({ ...vistaDesdeArchivo(a), otrasListas: otras })
+      get().registrarAutomaticos()
       return true
     },
     rehacerMigracion: () => {

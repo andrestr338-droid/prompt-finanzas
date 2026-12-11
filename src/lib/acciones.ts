@@ -322,8 +322,9 @@ export function editarFijo(
     falla('Este fijo viene de una deuda: cambia el nombre o la cuota desde la deuda')
   }
   const siguiente = { ...f, ...c }
-  // Al activar el automático se fija desde cuándo; al desactivar queda como está.
-  if (siguiente.automatico && siguiente.automaticoDesde === null) {
+  // Cada vez que el automático pasa de apagado a encendido se reinicia el "desde":
+  // reactivar meses después nunca rellena los meses intermedios.
+  if (siguiente.automatico && (!f.automatico || siguiente.automaticoDesde === null)) {
     siguiente.automaticoDesde = mesActual(ctx.ahora)
   }
   return { ...a, fijos: reemplazar(a.fijos, id, () => validarFijo(a, siguiente)) }
