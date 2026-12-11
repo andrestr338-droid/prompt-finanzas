@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { esMontoValido, formatCOP, sinSigno, formatCOPCorto, formatCOPInput, formatCorto, parseCOP } from './dinero'
+import { esMontoValido, formatConSigno, formatCOP, sinSigno, formatCOPCorto, formatCOPInput, formatCorto, parseCOP } from './dinero'
 
 describe('dinero', () => {
   it('formatea miles con punto y espacio tras el signo', () =>
     expect(formatCOP(1284500)).toBe('$ 1.284.500'))
   it('negativos con U+2212 delante', () => expect(formatCOP(-5000)).toBe('−$ 5.000'))
+  it('formatConSigno pone + o − (U+2212) con espacio', () => {
+    expect(formatConSigno(1000)).toBe('+ $ 1.000')
+    expect(formatConSigno(-1000)).toBe('− $ 1.000')
+    expect(formatConSigno(0)).toBe('+ $ 0')
+    expect(formatConSigno(NaN)).toBe('+ $ 0')
+  })
   it('NaN y no finitos son $ 0', () => {
     expect(formatCOP(NaN)).toBe('$ 0')
     expect(formatCOP(Infinity)).toBe('$ 0')

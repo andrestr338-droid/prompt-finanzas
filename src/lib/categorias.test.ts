@@ -158,10 +158,12 @@ describe('validarCategoria', () => {
 })
 
 describe('almacenVacio', () => {
-  it('versión 4, categorías iniciales, tarjeta sin pagos y config por defecto', () => {
+  it('versión 5, una lista Personal, categorías iniciales, tarjeta sin pagos y config por defecto', () => {
     const a = almacenVacio()
-    expect(a.version).toBe(4)
-    expect(VERSION_ALMACEN).toBe(4)
+    expect(a.version).toBe(5)
+    expect(VERSION_ALMACEN).toBe(5)
+    expect(a.listas.map((l) => [l.id, l.nombre, l.icono])).toEqual([['personal', 'Personal', 'user']])
+    expect(a.listaActiva).toBe('personal')
     expect(almacenVacio(new Date(2026, 11, 6)).corteTarjeta).toBe('2026-12')
     expect(a.pagosTarjeta).toEqual([])
     expect(a.movimientos).toEqual([])
@@ -181,6 +183,7 @@ describe('almacenVacio', () => {
       avisosPorDefecto: [80, 100],
       sonidoAvisos: true,
       tema: 'oscuro',
+      modo: 'simple',
     })
   })
 })

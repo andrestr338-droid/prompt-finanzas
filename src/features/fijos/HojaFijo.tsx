@@ -10,6 +10,7 @@ import {
   Confirmar,
   Fila,
   Hoja,
+  Toggle,
 } from '../../components/ui'
 import { CATEGORIA_VARIOS, categoriasElegibles } from '../../lib/categorias'
 import { compararMes, nombreMes, sumarMeses, ultimosMeses, type Mes } from '../../lib/fechas'
@@ -87,6 +88,8 @@ function FormularioFijo({
   const categorias = useAlmacen((s) => s.categorias)
   const [desde, setDesde] = useState<Mes>(fijo?.desde ?? mes)
   const [hasta, setHasta] = useState<string>(fijo?.hasta ?? '')
+  const [automatico, setAutomatico] = useState(fijo?.automatico ?? false)
+  const [dia, setDia] = useState(fijo?.dia === null || fijo?.dia === undefined ? '' : String(fijo.dia))
   const [confirmando, setConfirmando] = useState(false)
   const deDeuda = fijo?.origen === 'deuda'
 
@@ -104,13 +107,21 @@ function FormularioFijo({
   )
 
   const hastaInvalido = hasta !== '' && compararMes(hasta, desde) < 0
-  const valido = deDeuda ? !hastaInvalido : nombre.trim() !== '' && monto > 0 && !hastaInvalido
+  const diaNum = Number(dia)
+  const diaValido = Number.isInteger(diaNum) && diaNum >= 1 && diaNum <= 31
+  const automaticoOk = !automatico || diaValido
+  const base = deDeuda ? !hastaInvalido : nombre.trim() !== '' && monto > 0 && !hastaInvalido
+  const valido = base && automaticoOk
 
   const guardar = () => {
     if (!valido) return
     const antes = useAlmacen.getState().fijos
+    const idToast = useToasts.getState().actual?.id
+    const programacion = { automatico, dia: automatico ? diaNum : null }
     if (modo === 'nuevo') {
-      useAlmacen.getState().agregarFijo({ nombre: nombre.trim(), monto, categoriaId, desde })
+      useAlmacen
+        .getState()
+        .agregarFijo({ nombre: nombre.trim(), monto, categoriaId, desde, ...programacion })
     } else if (fijo) {
       const hastaFinal = hasta === '' ? null : hasta
       useAlmacen
@@ -118,12 +129,22 @@ function FormularioFijo({
         .editarFijo(
           fijo.id,
           deDeuda
-            ? { desde, hasta: hastaFinal }
-            : { nombre: nombre.trim(), monto, categoriaId, desde, hasta: hastaFinal },
+            ? { desde, hasta: hastaFinal, ...programacion }
+            : {
+                nombre: nombre.trim(),
+                monto,
+                categoriaId,
+                desde,
+                hasta: hastaFinal,
+                ...programacion,
+              },
         )
     }
     if (useAlmacen.getState().fijos === antes) return // falló: el toast ya avisó
-    useToasts.getState().mostrar(modo === 'nuevo' ? 'Fijo guardado' : 'Cambios guardados')
+    // Si al guardar se registró algo solo, ese aviso (con "Ver") manda sobre el genérico.
+    if (useToasts.getState().actual?.id === idToast) {
+      useToasts.getState().mostrar(modo === 'nuevo' ? 'Fijo guardado' : 'Cambios guardados')
+    }
     onCerrar()
   }
 
@@ -190,6 +211,26 @@ function FormularioFijo({
           meses={mesesHasta}
           vacio="Sigue vigente"
           onCambiar={setHasta}
+        />
+      ) : null}
+      <Toggle
+        etiqueta="Registrar solo cada mes"
+        descripcion={
+          automatico && diaValido
+            ? `El día ${diaNum} la app lo registra como pagado; puedes deshacerlo`
+            : 'La app lo registra como pagado el día que elijas; puedes deshacerlo'
+        }
+        activo={automatico}
+        onCambiar={setAutomatico}
+      />
+      {automatico ? (
+        <CampoTexto
+          etiqueta="Día"
+          inputMode="numeric"
+          maxLength={2}
+          value={dia}
+          placeholder="1 a 31"
+          onChange={(e) => setDia(e.target.value.replace(/\D/g, ''))}
         />
       ) : null}
       {hastaInvalido ? (

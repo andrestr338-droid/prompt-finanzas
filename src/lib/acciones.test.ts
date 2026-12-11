@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bajarCategoria, subirCategoria } from '../features/categorias/orden'
 import {
   ErrorAccion,
   actualizarConfig,
@@ -37,6 +38,7 @@ import type { DatosCategoria } from './categorias'
 import { hoy } from './fechas'
 import type { Mes } from './fechas'
 import { montoActualMeta, saldoDeuda, totalesMes } from './selectores'
+import { almacenDePrueba } from './pruebas'
 import { almacenVacio } from './tipos'
 import type { Almacen, Categoria, Deuda, Fijo, Meta, Movimiento } from './tipos'
 
@@ -54,7 +56,7 @@ function crearCtx(ahora: Date = AHORA, prefijo = 'id'): Ctx {
 }
 
 function almacenCon(p: Partial<Almacen> = {}): Almacen {
-  return { ...almacenVacio(), ...p }
+  return almacenDePrueba(p)
 }
 
 // Ejecuta la acción y verifica que el almacén de entrada no cambió.
@@ -107,6 +109,10 @@ function fijo(p: Partial<Fijo> = {}): Fijo {
     desde: '2026-10',
     hasta: null,
     pagos: [],
+    automatico: false,
+    dia: null,
+    automaticoDesde: null,
+    omitidos: [],
     ...p,
   }
 }
@@ -261,7 +267,7 @@ describe('tildarFijo / destildarFijo', () => {
       },
     ])
     expect(r.fijos[0]?.pagos).toStrictEqual([
-      { mes: '2026-11', movimientoId: 'id1', fecha: '2026-11-27' },
+      { mes: '2026-11', movimientoId: 'id1', fecha: '2026-11-27', automatico: false },
     ])
   })
 
@@ -285,7 +291,11 @@ describe('tildarFijo / destildarFijo', () => {
     const otro = mov({ id: 'm9' })
     const a = almacenCon({
       movimientos: [otro],
-      fijos: [fijo({ pagos: [{ mes: '2026-11', movimientoId: null, fecha: '2026-11-03' }] })],
+      fijos: [
+        fijo({
+          pagos: [{ mes: '2026-11', movimientoId: null, fecha: '2026-11-03', automatico: false }],
+        }),
+      ],
     })
     const r = destildarFijo(a, 'f1', '2026-11')
     expect(r.movimientos).toStrictEqual([otro])
@@ -311,7 +321,13 @@ describe('tildarFijo / destildarFijo', () => {
 
   it('destildar con un movimientoId que ya no existe solo quita la marca', () => {
     const a = almacenCon({
-      fijos: [fijo({ pagos: [{ mes: '2026-11', movimientoId: 'borrado', fecha: '2026-11-03' }] })],
+      fijos: [
+        fijo({
+          pagos: [
+            { mes: '2026-11', movimientoId: 'borrado', fecha: '2026-11-03', automatico: false },
+          ],
+        }),
+      ],
     })
     expect(destildarFijo(a, 'f1', '2026-11').fijos[0]?.pagos).toStrictEqual([])
   })
@@ -344,7 +360,7 @@ describe('editar / eliminar movimiento con fijoId', () => {
     )
     expect(r2.movimientos[0]?.mes).toBe('2026-10')
     expect(r2.fijos[0]?.pagos).toStrictEqual([
-      { mes: '2026-10', movimientoId: 'id1', fecha: '2026-11-03' },
+      { mes: '2026-10', movimientoId: 'id1', fecha: '2026-11-03', automatico: false },
     ])
   })
 
@@ -364,6 +380,76 @@ describe('editar / eliminar movimiento con fijoId', () => {
 })
 
 describe('fijos manuales', () => {
+  it('un fijo automático exige día 1..31; sin automático el día se ignora', () => {
+    const base = { nombre: 'Netflix', monto: 45000, categoriaId: 'varios', desde: '2026-11' }
+    const ok = agregarFijo(almacenVacio(), { ...base, automatico: true, dia: 15 }, crearCtx())
+    expect(ok.fijos[0]).toMatchObject({
+      automatico: true,
+      dia: 15,
+      automaticoDesde: '2026-11',
+      omitidos: [],
+    })
+    expect(() =>
+      agregarFijo(almacenVacio(), { ...base, automatico: true, dia: null }, crearCtx()),
+    ).toThrow('Elige el día del mes')
+    for (const dia of [0, 32, 40, 1.5]) {
+      expect(() =>
+        agregarFijo(almacenVacio(), { ...base, automatico: true, dia }, crearCtx()),
+      ).toThrow('Elige un día entre 1 y 31')
+    }
+    const manual = agregarFijo(almacenVacio(), { ...base, dia: 9 }, crearCtx())
+    expect(manual.fijos[0]).toMatchObject({ automatico: false, dia: null })
+  })
+
+  it('editarFijo puede activar el automático con su día', () => {
+    const a = almacenCon({ fijos: [fijo()] })
+    expect(() => editarFijo(a, 'f1', { automatico: true })).toThrow(ErrorAccion)
+    expect(() => editarFijo(a, 'f1', { automatico: true, dia: 40 })).toThrow(
+      'Elige un día entre 1 y 31',
+    )
+    const r = editarFijo(a, 'f1', { automatico: true, dia: 3 }, crearCtx())
+    expect(r.fijos[0]).toMatchObject({ automatico: true, dia: 3, automaticoDesde: '2026-11' })
+    // Desactivar deja automaticoDesde como está; reactivar lo reinicia al mes actual.
+    const off = editarFijo(r, 'f1', { automatico: false }, crearCtx(new Date(2027, 0, 5)))
+    expect(off.fijos[0]).toMatchObject({ automatico: false, dia: null, automaticoDesde: '2026-11' })
+    const on = editarFijo(off, 'f1', { automatico: true, dia: 4 }, crearCtx(new Date(2027, 0, 5)))
+    expect(on.fijos[0]!.automaticoDesde).toBe('2027-01')
+  })
+
+  it('reactivar el automático meses después reinicia automaticoDesde al mes actual', () => {
+    const a = almacenCon({ fijos: [fijo()] })
+    const on1 = editarFijo(a, 'f1', { automatico: true, dia: 3 }, crearCtx(new Date(2026, 0, 10)))
+    expect(on1.fijos[0]!.automaticoDesde).toBe('2026-01')
+    const off = editarFijo(on1, 'f1', { automatico: false }, crearCtx(new Date(2026, 1, 10)))
+    const on2 = editarFijo(off, 'f1', { automatico: true, dia: 3 }, crearCtx(new Date(2026, 5, 10)))
+    expect(on2.fijos[0]!.automaticoDesde).toBe('2026-06')
+    // Editar otra cosa estando activo no lo mueve.
+    const sigue = editarFijo(on2, 'f1', { monto: 1 }, crearCtx(new Date(2026, 8, 10)))
+    expect(sigue.fijos[0]!.automaticoDesde).toBe('2026-06')
+  })
+
+  it('destildar un pago automático omite el mes (ordenado, sin repetidos); uno manual no', () => {
+    const conPago = (automatico: boolean) =>
+      tildarFijo(
+        almacenCon({ fijos: [fijo({ omitidos: ['2026-12'] })] }),
+        'f1',
+        '2026-11',
+        crearCtx(),
+        { automatico },
+      )
+    const auto = destildarFijo(conPago(true), 'f1', '2026-11')
+    expect(auto.fijos[0]!.omitidos).toEqual(['2026-11', '2026-12'])
+    const manual = destildarFijo(conPago(false), 'f1', '2026-11')
+    expect(manual.fijos[0]!.omitidos).toEqual(['2026-12'])
+  })
+
+  it('tildar a mano un mes omitido lo quita de omitidos', () => {
+    const a = almacenCon({ fijos: [fijo({ omitidos: ['2026-11', '2026-12'] })] })
+    const r = tildarFijo(a, 'f1', '2026-11', crearCtx())
+    expect(r.fijos[0]!.omitidos).toEqual(['2026-12'])
+    expect(r.fijos[0]!.pagos[0]!.automatico).toBe(false)
+  })
+
   it('agregarFijo crea origen manual, hasta null y sin pagos', () => {
     const a = almacenVacio()
     const r = inmutable(a, (x) =>
@@ -384,6 +470,10 @@ describe('fijos manuales', () => {
         desde: '2026-11',
         hasta: null,
         pagos: [],
+        automatico: false,
+        dia: null,
+        automaticoDesde: null,
+        omitidos: [],
       },
     ])
     expect(() =>
@@ -440,6 +530,10 @@ describe('deudas ↔ fijos', () => {
         desde: '2026-11',
         hasta: null,
         pagos: [],
+        automatico: false,
+        dia: null,
+        automaticoDesde: null,
+        omitidos: [],
       },
     ])
   })
@@ -754,12 +848,22 @@ describe('tarjetas', () => {
   it('mes nuevo sin pendientes → ErrorAccion', () => {
     const a = almacenCon({ tarjetas: [visa], corteTarjeta: '2026-11' })
     expect(() => pagarTarjeta(a, 't1', '2026-11', crearCtx())).toThrow(ErrorAccion)
-    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    const { almacen } = pagarTarjeta(
+      conPendientes('2026-11'),
+      't1',
+      '2026-11',
+      crearCtx(AHORA, 'p'),
+    )
     expect(() => pagarTarjeta(almacen, 't1', '2026-11', crearCtx(AHORA, 'q'))).toThrow(ErrorAccion)
   })
 
   it('mes nuevo: segundo pago marca solo la compra posterior; deshacer el segundo deja la primera marcada', () => {
-    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    const { almacen } = pagarTarjeta(
+      conPendientes('2026-11'),
+      't1',
+      '2026-11',
+      crearCtx(AHORA, 'p'),
+    )
     const nueva = agregarMovimiento(
       almacen,
       gasto({ monto: 9000, metodoPago: 'tc', tarjetaId: 't1' }),
@@ -779,7 +883,12 @@ describe('tarjetas', () => {
   })
 
   it('deshacerPagoTarjeta borra la marca y vuelve a pendientes; id desconocido → ErrorAccion', () => {
-    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    const { almacen } = pagarTarjeta(
+      conPendientes('2026-11'),
+      't1',
+      '2026-11',
+      crearCtx(AHORA, 'p'),
+    )
     const r = inmutable(almacen, (x) => deshacerPagoTarjeta(x, 'p1'))
     expect(r.pagosTarjeta).toStrictEqual([])
     expect(r.movimientos.map((m) => m.pagadoCon)).toStrictEqual([null, null])
@@ -787,17 +896,29 @@ describe('tarjetas', () => {
   })
 
   it('un item marcado por un PagoTarjeta no se puede borrar ni cambiar monto/mes/tarjeta', () => {
-    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    const { almacen } = pagarTarjeta(
+      conPendientes('2026-11'),
+      't1',
+      '2026-11',
+      crearCtx(AHORA, 'p'),
+    )
     expect(() => editarMovimiento(almacen, 'i1', { monto: 1 })).toThrow(
       'Ya está incluido en un pago de tarjeta',
     )
     expect(() => editarMovimiento(almacen, 'i1', { mes: '2026-10' })).toThrow(ErrorAccion)
     expect(() => editarMovimiento(almacen, 'i1', { tarjetaId: null })).toThrow(ErrorAccion)
-    expect(() => eliminarMovimiento(almacen, 'i1')).toThrow('Ya está incluido en un pago de tarjeta')
+    expect(() => eliminarMovimiento(almacen, 'i1')).toThrow(
+      'Ya está incluido en un pago de tarjeta',
+    )
   })
 
   it('eliminarTarjeta borra sus pagosTarjeta y deja pagadoCon null y tarjetaId null en sus compras', () => {
-    const { almacen } = pagarTarjeta(conPendientes('2026-11'), 't1', '2026-11', crearCtx(AHORA, 'p'))
+    const { almacen } = pagarTarjeta(
+      conPendientes('2026-11'),
+      't1',
+      '2026-11',
+      crearCtx(AHORA, 'p'),
+    )
     const r = inmutable(almacen, (x) => eliminarTarjeta(x, 't1'))
     expect(r.pagosTarjeta).toStrictEqual([])
     expect(r.movimientos.map((m) => [m.tarjetaId, m.pagadoCon])).toStrictEqual([
@@ -808,7 +929,12 @@ describe('tarjetas', () => {
 
   it('pago antiguo hecho en un mes nuevo: conserva el mes de la tarjeta, fecha de hoy', () => {
     const ctx = crearCtx(new Date(2026, 11, 10, 10, 0), 'p')
-    const { almacen, movimiento, pago } = pagarTarjeta(conPendientes('2026-12'), 't1', '2026-11', ctx)
+    const { almacen, movimiento, pago } = pagarTarjeta(
+      conPendientes('2026-12'),
+      't1',
+      '2026-11',
+      ctx,
+    )
     expect(pago).toBeNull()
     expect(movimiento).not.toBeNull()
     expect(movimiento).toMatchObject({
@@ -1068,6 +1194,22 @@ describe('categorías', () => {
         new ErrorAccion('Orden de categorías inválido'),
       )
     }
+  })
+})
+
+describe('subirCategoria / bajarCategoria', () => {
+  const ids = ['a', 'b', 'c']
+  it('mueven un lugar', () => {
+    expect(subirCategoria(ids, 'b')).toStrictEqual(['b', 'a', 'c'])
+    expect(bajarCategoria(ids, 'b')).toStrictEqual(['a', 'c', 'b'])
+  })
+  it('subir la primera no hace nada; bajar la última no hace nada', () => {
+    expect(subirCategoria(ids, 'a')).toStrictEqual(ids)
+    expect(bajarCategoria(ids, 'c')).toStrictEqual(ids)
+  })
+  it('id desconocido no cambia nada y no muta la entrada', () => {
+    expect(subirCategoria(ids, 'z')).toStrictEqual(ids)
+    expect(ids).toStrictEqual(['a', 'b', 'c'])
   })
 })
 

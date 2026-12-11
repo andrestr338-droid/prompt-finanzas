@@ -22,6 +22,8 @@ import { useColoresGrafica } from './useColoresGrafica'
 interface GraficasProps {
   mes: Mes
   almacen: Almacen
+  // Modo Simple: solo "Gasto por categoría".
+  soloCategorias?: boolean
 }
 
 interface PayloadTooltip {
@@ -52,7 +54,7 @@ function TooltipGrafica({ active, label, payload }: TooltipProps) {
 
 const titulo = 'mb-3 text-base font-semibold text-text'
 
-export default function Graficas({ mes, almacen }: GraficasProps) {
+export default function Graficas({ mes, almacen, soloCategorias = false }: GraficasProps) {
   const colores = useColoresGrafica()
   const tick = { fill: colores.texto2, fontSize: 10 }
 
@@ -90,51 +92,55 @@ export default function Graficas({ mes, almacen }: GraficasProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <Tarjeta>
-        <p className={titulo}>Ingresos vs gastos (6 meses)</p>
-        <ResponsiveContainer width="100%" height={120}>
-          <BarChart data={serie} barSize={10} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke={colores.linea} />
-            <XAxis dataKey="mes" tick={tick} axisLine={false} tickLine={false} />
-            <YAxis
-              tick={tick}
-              axisLine={false}
-              tickLine={false}
-              width={60}
-              tickFormatter={formatCOPCorto}
-            />
-            <Tooltip content={<TooltipGrafica />} cursor={{ fill: 'var(--line)' }} />
-            <Bar dataKey="ingresos" name="Ingresos" fill={colores.texto2} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="gastos" name="Gastos" fill={colores.neon} radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      </Tarjeta>
+      {soloCategorias ? null : (
+        <Tarjeta>
+          <p className={titulo}>Ingresos vs gastos (6 meses)</p>
+          <ResponsiveContainer width="100%" height={120}>
+            <BarChart data={serie} barSize={10} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+              <CartesianGrid vertical={false} stroke={colores.linea} />
+              <XAxis dataKey="mes" tick={tick} axisLine={false} tickLine={false} />
+              <YAxis
+                tick={tick}
+                axisLine={false}
+                tickLine={false}
+                width={60}
+                tickFormatter={formatCOPCorto}
+              />
+              <Tooltip content={<TooltipGrafica />} cursor={{ fill: 'var(--line)' }} />
+              <Bar dataKey="ingresos" name="Ingresos" fill={colores.texto2} radius={[4, 4, 0, 0]} />
+              <Bar dataKey="gastos" name="Gastos" fill={colores.neon} radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </Tarjeta>
+      )}
 
-      <Tarjeta>
-        <p className={titulo}>Saldo (6 meses)</p>
-        <ResponsiveContainer width="100%" height={100}>
-          <LineChart data={serie} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke={colores.linea} />
-            <XAxis dataKey="mes" tick={tick} axisLine={false} tickLine={false} />
-            <YAxis
-              tick={tick}
-              axisLine={false}
-              tickLine={false}
-              width={60}
-              tickFormatter={formatCOPCorto}
-            />
-            <Tooltip content={<TooltipGrafica />} cursor={{ stroke: colores.linea }} />
-            <Line
-              type="monotone"
-              dataKey="saldo"
-              name="Saldo"
-              stroke={colores.neon}
-              strokeWidth={2}
-              dot={{ r: 3, fill: colores.neon, stroke: colores.neon }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </Tarjeta>
+      {soloCategorias ? null : (
+        <Tarjeta>
+          <p className={titulo}>Saldo (6 meses)</p>
+          <ResponsiveContainer width="100%" height={100}>
+            <LineChart data={serie} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid vertical={false} stroke={colores.linea} />
+              <XAxis dataKey="mes" tick={tick} axisLine={false} tickLine={false} />
+              <YAxis
+                tick={tick}
+                axisLine={false}
+                tickLine={false}
+                width={60}
+                tickFormatter={formatCOPCorto}
+              />
+              <Tooltip content={<TooltipGrafica />} cursor={{ stroke: colores.linea }} />
+              <Line
+                type="monotone"
+                dataKey="saldo"
+                name="Saldo"
+                stroke={colores.neon}
+                strokeWidth={2}
+                dot={{ r: 3, fill: colores.neon, stroke: colores.neon }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </Tarjeta>
+      )}
 
       <Tarjeta>
         <p className={titulo}>Gasto por categoría ({nombreMes(mes)})</p>

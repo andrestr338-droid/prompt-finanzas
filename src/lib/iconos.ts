@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   Banknote,
   Bell,
+  Briefcase,
   Bus,
   CalendarCheck,
   Car,
@@ -13,6 +14,7 @@ import {
   ChartNoAxesColumn,
   ChevronUp,
   Coffee,
+  ClipboardPaste,
   Copy,
   CreditCard,
   Download,
@@ -31,6 +33,7 @@ import {
   Landmark,
   Laptop,
   Lightbulb,
+  Mic,
   Music,
   Package,
   Pencil,
@@ -81,10 +84,12 @@ export const ICONOS_CATEGORIA: Record<string, LucideIcon> = {
   'graduation-cap': GraduationCap,
   'piggy-bank': PiggyBank,
   'credit-card': CreditCard,
+  user: User,
+  briefcase: Briefcase,
 }
 
-// Nombre en español de cada icono de categoría (para aria-label); mismas claves y orden.
-export const NOMBRE_ICONO: Record<string, string> = {
+// Etiqueta en español de cada icono (categorías y metas) para aria-label: mapa único.
+export const ETIQUETA_ICONO: Record<string, string> = {
   receipt: 'Recibo',
   home: 'Casa',
   utensils: 'Comida',
@@ -105,6 +110,14 @@ export const NOMBRE_ICONO: Record<string, string> = {
   'graduation-cap': 'Estudio',
   'piggy-bank': 'Ahorro',
   'credit-card': 'Tarjeta',
+  user: 'Persona',
+  briefcase: 'Trabajo',
+  target: 'Objetivo',
+  umbrella: 'Imprevistos',
+  laptop: 'Computador',
+  gem: 'Lujo',
+  shield: 'Seguro',
+  music: 'Música',
 }
 
 // Clave desconocida -> Receipt.
@@ -167,12 +180,15 @@ export {
   Bell,
   ChartColumn,
   ChartNoAxesColumn,
+  ClipboardPaste,
   Copy,
   CreditCard,
   FileSpreadsheet,
+  Mic,
   History,
   Info,
   Receipt,
+  Smartphone,
   X,
   Banknote,
 }

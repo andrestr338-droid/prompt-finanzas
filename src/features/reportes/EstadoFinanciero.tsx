@@ -97,7 +97,7 @@ export default function EstadoFinanciero({ reporte }: { reporte: Reporte }) {
           <Linea
             label="Compras con tarjeta (no salen de caja)"
             monto={reporte.comprasTarjeta}
-            prefijo="−"
+            prefijo="− "
           />
           <Sep />
         </>

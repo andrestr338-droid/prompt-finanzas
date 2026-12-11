@@ -5,6 +5,7 @@ import {
   aDatos,
   alCambiarFecha,
   alternarMesAnterior,
+  formDesdeInterpretacion,
   formDesdeMovimiento,
   formInicial,
 } from './useFormularioMovimiento'
@@ -184,5 +185,37 @@ describe('formDesdeMovimiento', () => {
       tipoIngreso: 'fijo',
     })
     expect(formDesdeMovimiento({ ...m, tipoIngreso: 'fijo' }).tipoIngreso).toBe('fijo')
+  })
+})
+
+describe('formDesdeInterpretacion', () => {
+  const base = {
+    tipo: 'gasto' as const,
+    monto: 40000 as number | null,
+    descripcion: 'Almuerzo',
+    categoriaId: 'comida' as string | null,
+    metodoPago: 'tc' as const,
+    tarjetaId: 't1' as string | null,
+    fecha: '2026-12-10',
+    entendido: { monto: true, categoria: 'nombre' as const },
+  }
+  it('rellena monto, categoría, descripción, método, tarjeta y fecha', () => {
+    const f = formDesdeInterpretacion(base, '2026-12')
+    expect(f).toMatchObject({
+      tipo: 'gasto',
+      monto: 40000,
+      categoriaId: 'comida',
+      descripcion: 'Almuerzo',
+      metodoPago: 'tc',
+      tarjetaId: 't1',
+      fecha: '2026-12-10',
+      mes: '2026-12',
+      mesManual: false,
+    })
+  })
+  it('sin monto ni categoría: 0 y Varios', () => {
+    const f = formDesdeInterpretacion({ ...base, monto: null, categoriaId: null }, '2026-12')
+    expect(f.monto).toBe(0)
+    expect(f.categoriaId).toBe('varios')
   })
 })

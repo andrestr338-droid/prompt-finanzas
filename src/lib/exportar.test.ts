@@ -7,9 +7,42 @@ import {
   interpretarImportacion,
   resumenImportacion,
 } from './exportar'
-import { type Almacen, almacenVacio, type Movimiento } from './tipos'
+import {
+  type Almacen,
+  type AlmacenArchivo,
+  type Movimiento,
+  almacenVacio,
+  datosDeVista,
+  datosListaVacios,
+  vistaDesdeArchivo,
+} from './tipos'
+import type { Importacion } from './exportar'
 
 const AHORA = new Date(2026, 10, 27, 10, 30, 0)
+
+// La lista activa de una importación exitosa, como vista.
+function vista(r: Importacion): Almacen {
+  if (r.tipo !== 'ok') throw new Error('debía importar')
+  return vistaDesdeArchivo(r.archivo)
+}
+
+// Texto de un respaldo v4 (el formato de la v2.2): una sola lista, sin modo.
+function v4(a: Almacen): Record<string, unknown> {
+  const { modo: _modo, ...config } = a.config
+  void _modo
+  return { version: 4, ...datosDeVista(a), config }
+}
+// Lo que debe salir de importar un v4 hecho con `a`: una lista Personal y modo avanzada.
+function comoImportado(a: Almacen, r: Importacion): Almacen {
+  return {
+    ...a,
+    listas: vista(r).listas,
+    config: { ...a.config, modo: 'avanzada' },
+  }
+}
+function v4Texto(a: Almacen): string {
+  return JSON.stringify(v4(a))
+}
 
 function mov(parcial: Partial<Movimiento>): Movimiento {
   return {
@@ -80,18 +113,29 @@ function almacenConDatos(): Almacen {
 describe('exportarJSON', () => {
   it('nombre con la fecha local y contenido con exportadoEn', () => {
     const a = almacenConDatos()
-    const r = exportarJSON(a, AHORA)
+    const r = exportarJSON(a, {}, AHORA)
     expect(r.nombre).toBe('finanzas-cop-2026-11-27.json')
     const parsed = JSON.parse(r.contenido) as Record<string, unknown>
     expect(parsed.exportadoEn).toBe(AHORA.toISOString())
-    expect(parsed.version).toBe(4)
+    expect(parsed.version).toBe(5)
   })
 
-  it('exportarJSON incluye pagosTarjeta y corteTarjeta', () => {
-    const a = almacenConDatos()
-    const parsed = JSON.parse(exportarJSON(a, AHORA).contenido) as Record<string, unknown>
-    expect(parsed.corteTarjeta).toBe(a.corteTarjeta)
-    expect(parsed.pagosTarjeta).toEqual([])
+  it('exporta el AlmacenArchivo con todas las listas, pagosTarjeta y corteTarjeta', () => {
+    const a = {
+      ...almacenConDatos(),
+      listas: [
+        ...almacenVacio(AHORA).listas,
+        { id: 'empresa', nombre: 'Empresa', icono: 'briefcase', creadaEn: AHORA.toISOString() },
+      ],
+    }
+    const otras = { empresa: datosListaVacios(AHORA) }
+    const parsed = JSON.parse(exportarJSON(a, otras, AHORA).contenido) as AlmacenArchivo
+    expect(parsed.listas.map((l) => l.id)).toEqual(['personal', 'empresa'])
+    expect(parsed.listaActiva).toBe('personal')
+    expect(Object.keys(parsed.datos)).toEqual(['empresa', 'personal'])
+    expect(parsed.datos.personal?.corteTarjeta).toBe(a.corteTarjeta)
+    expect(parsed.datos.personal?.pagosTarjeta).toEqual([])
+    expect(parsed.config.modo).toBe('simple')
   })
 })
 
@@ -106,12 +150,12 @@ describe('exportarCSV', () => {
   it('empieza con BOM y cabecera', () => {
     expect(r.contenido.startsWith('﻿')).toBe(true)
     expect(lineas[0]).toBe(
-      '﻿fecha;mes;tipo;categoria;descripcion;monto;metodoPago;tarjeta;estadoTarjeta',
+      '﻿lista;fecha;mes;tipo;categoria;descripcion;monto;metodoPago;tarjeta;estadoTarjeta',
     )
   })
 
   it('línea de un gasto en efectivo', () => {
-    expect(lineas[1]).toBe('2026-11-27;2026-11;gasto;Varios;Almuerzo;28000;efectivo;;')
+    expect(lineas[1]).toBe('Personal;2026-11-27;2026-11;gasto;Varios;Almuerzo;28000;efectivo;;')
   })
 
   it('item tc pendiente y pagado', () => {
@@ -124,11 +168,13 @@ describe('exportarCSV', () => {
   })
 
   it('ingreso con categoría vacía', () => {
-    expect(lineas[5]).toBe('2026-11-27;2026-11;ingreso;;Salario;5000000;efectivo;;')
+    expect(lineas[5]).toBe('Personal;2026-11-27;2026-11;ingreso;;Salario;5000000;efectivo;;')
   })
 
   it('descripción con ; o comillas va entre comillas', () => {
-    expect(lineas[6]).toBe('2026-11-27;2026-11;gasto;Varios;"Pan; leche y ""queso""";28000;efectivo;;')
+    expect(lineas[6]).toBe(
+      'Personal;2026-11-27;2026-11;gasto;Varios;"Pan; leche y ""queso""";28000;efectivo;;',
+    )
   })
 })
 
@@ -136,22 +182,22 @@ describe('interpretarImportacion', () => {
   it('respaldo v1 se migra', () => {
     const texto = JSON.stringify({ formato: 'fc-respaldo-v1', datos: mezcladaJson })
     const r = interpretarImportacion(texto, AHORA)
-    expect(r.ok).toBe(true)
-    if (r.ok) {
+    expect(r.tipo).toBe('ok')
+    if (r.tipo === 'ok') {
       expect(r.origen).toBe('v1')
-      expect(r.almacen.version).toBe(4)
-      expect(r.resumen.movimientos).toBe(r.almacen.movimientos.length)
+      expect(vista(r).version).toBe(5)
+      expect(r.resumen.movimientos).toBe(vista(r).movimientos.length)
     }
   })
 
   it('JSON v4 exportado vuelve igual, sin exportadoEn', () => {
     const a = almacenConDatos()
-    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
-    expect(r.ok).toBe(true)
-    if (r.ok) {
+    const r = interpretarImportacion(v4Texto(a), AHORA)
+    expect(r.tipo).toBe('ok')
+    if (r.tipo === 'ok') {
       expect(r.origen).toBe('v4')
-      expect(r.almacen).toStrictEqual(a)
-      expect('exportadoEn' in r.almacen).toBe(false)
+      expect(vista(r)).toStrictEqual(comoImportado(a, r))
+      expect('exportadoEn' in vista(r)).toBe(false)
       expect(r.resumen).toStrictEqual({ movimientos: 6, fijos: 0, deudas: 0, metas: 0 })
     }
   })
@@ -161,17 +207,17 @@ describe('interpretarImportacion', () => {
     expect(pagosTarjeta).toEqual([])
     expect(corteTarjeta).toBe('2026-11')
     const r = interpretarImportacion(JSON.stringify({ ...resto, version: 3 }), AHORA)
-    expect(r.ok).toBe(true)
-    if (r.ok) {
+    expect(r.tipo).toBe('ok')
+    if (r.tipo === 'ok') {
       expect(r.origen).toBe('v3')
-      expect(r.almacen.version).toBe(4)
-      expect(r.almacen.corteTarjeta).toBe('2026-11')
-      expect(r.almacen.pagosTarjeta).toEqual([])
+      expect(vista(r).version).toBe(5)
+      expect(vista(r).corteTarjeta).toBe('2026-11')
+      expect(vista(r).pagosTarjeta).toEqual([])
     }
   })
 
   it('un v4 con corteTarjeta inválido o sin pagosTarjeta se normaliza con `ahora`', () => {
-    const base = JSON.parse(JSON.stringify(almacenConDatos())) as Record<string, unknown>
+    const base = v4(almacenConDatos())
     const sinPagos = { ...base }
     delete sinPagos.pagosTarjeta
     const r1 = interpretarImportacion(JSON.stringify({ ...sinPagos, corteTarjeta: 'ayer' }), AHORA)
@@ -180,11 +226,11 @@ describe('interpretarImportacion', () => {
       AHORA,
     )
     for (const r of [r1, r2]) {
-      expect(r.ok).toBe(true)
-      if (r.ok) {
+      expect(r.tipo).toBe('ok')
+      if (r.tipo === 'ok') {
         expect(r.origen).toBe('v4')
-        expect(r.almacen.corteTarjeta).toBe('2026-11')
-        expect(r.almacen.pagosTarjeta).toEqual([])
+        expect(vista(r).corteTarjeta).toBe('2026-11')
+        expect(vista(r).pagosTarjeta).toEqual([])
       }
     }
   })
@@ -193,8 +239,8 @@ describe('interpretarImportacion', () => {
     const a = almacenConDatos()
     a.pagosTarjeta = [{ id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' }]
     a.corteTarjeta = '2026-12'
-    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
-    expect(r.ok && r.almacen).toStrictEqual(a)
+    const r = interpretarImportacion(v4Texto(a), AHORA)
+    expect(r.tipo === 'ok' && vista(r)).toStrictEqual(comoImportado(a, r))
   })
 
   it('un v4 con una marca inválida conserva las válidas y suelta las compras huérfanas', () => {
@@ -205,16 +251,16 @@ describe('interpretarImportacion', () => {
     ]
     a.pagosTarjeta = [{ id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' }]
     a.corteTarjeta = '2026-12'
-    const crudo = JSON.parse(exportarJSON(a, AHORA).contenido) as Record<string, unknown>
+    const crudo = v4(a)
     crudo.pagosTarjeta = [
       { id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' },
       { id: 'p2', mes: '2026-12', fecha: '2026-12-06' },
     ]
     const r = interpretarImportacion(JSON.stringify(crudo), AHORA)
-    expect(r.ok).toBe(true)
-    if (r.ok) {
-      expect(r.almacen.pagosTarjeta.map((p) => p.id)).toEqual(['p1'])
-      expect(r.almacen.movimientos.map((m) => m.pagadoCon)).toEqual(['p1', null])
+    expect(r.tipo).toBe('ok')
+    if (r.tipo === 'ok') {
+      expect(vista(r).pagosTarjeta.map((p) => p.id)).toEqual(['p1'])
+      expect(vista(r).movimientos.map((m) => m.pagadoCon)).toEqual(['p1', null])
       expect(r.avisos).toContain('1 pago de tarjeta inválido se descartó')
       expect(r.avisos).toContain('1 compra con tarjeta volvió a pendiente')
     }
@@ -222,12 +268,14 @@ describe('interpretarImportacion', () => {
 
   it('un v4 con pagosTarjeta completos no genera avisos ni cambios', () => {
     const a = almacenConDatos()
-    a.movimientos = [mov({ id: 'c1', metodoPago: 'tc', tarjetaId: 't1', mes: '2026-12', pagadoCon: 'p1' })]
+    a.movimientos = [
+      mov({ id: 'c1', metodoPago: 'tc', tarjetaId: 't1', mes: '2026-12', pagadoCon: 'p1' }),
+    ]
     a.pagosTarjeta = [{ id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' }]
     a.corteTarjeta = '2026-12'
-    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
-    expect(r.ok && r.avisos).toEqual([])
-    expect(r.ok && r.almacen).toStrictEqual(a)
+    const r = interpretarImportacion(v4Texto(a), AHORA)
+    expect(r.tipo === 'ok' && r.avisos).toEqual([])
+    expect(r.tipo === 'ok' && vista(r)).toStrictEqual(comoImportado(a, r))
   })
 
   it('un v4 no toca compras con pagadoCon "v1" ni enlazadas a un pago antiguo', () => {
@@ -238,27 +286,31 @@ describe('interpretarImportacion', () => {
       mov({ id: 'pa', categoriaId: 'deuda', liquidaTarjeta: '2026-11' }),
     ]
     a.pagosTarjeta = []
-    const r = interpretarImportacion(exportarJSON(a, AHORA).contenido, AHORA)
-    expect(r.ok && r.avisos).toEqual([])
-    expect(r.ok && r.almacen.movimientos.map((m) => m.pagadoCon)).toEqual(['v1', 'pa', null])
+    const r = interpretarImportacion(v4Texto(a), AHORA)
+    expect(r.tipo === 'ok' && r.avisos).toEqual([])
+    expect(r.tipo === 'ok' && vista(r).movimientos.map((m) => m.pagadoCon)).toEqual([
+      'v1',
+      'pa',
+      null,
+    ])
   })
 
   it('versión más nueva', () => {
-    expect(interpretarImportacion('{"version":5}', AHORA)).toStrictEqual({
-      ok: false,
-      error: 'Este archivo es de una versión más nueva de la app',
+    expect(interpretarImportacion('{"version":6}', AHORA)).toStrictEqual({
+      tipo: 'error',
+      mensaje: 'Este archivo es de una versión más nueva de la app',
     })
   })
 
   it('no JSON', () => {
     expect(interpretarImportacion('no json', AHORA)).toStrictEqual({
-      ok: false,
-      error: 'El archivo no es un JSON válido',
+      tipo: 'error',
+      mensaje: 'El archivo no es un JSON válido',
     })
   })
 
   it('formato desconocido', () => {
-    const esperado = { ok: false, error: 'El archivo no tiene el formato de FinanzasCOP' }
+    const esperado = { tipo: 'error', mensaje: 'El archivo no tiene el formato de FinanzasCOP' }
     expect(interpretarImportacion('[]', AHORA)).toStrictEqual(esperado)
     expect(interpretarImportacion('"hola"', AHORA)).toStrictEqual(esperado)
     expect(interpretarImportacion('{"version":2}', AHORA)).toStrictEqual(esperado)
@@ -266,13 +318,13 @@ describe('interpretarImportacion', () => {
   })
 
   it('v2 con forma inválida', () => {
-    const a = { ...almacenVacio(), movimientos: [{ monto: 5 }] }
+    const a = { ...v4(almacenVacio()), movimientos: [{ monto: 5 }] }
     const r = interpretarImportacion(JSON.stringify(a), AHORA)
-    expect(r.ok).toBe(false)
-    const b = { ...almacenVacio(), categorias: [{ nombre: 'sin id' }] }
-    expect(interpretarImportacion(JSON.stringify(b), AHORA).ok).toBe(false)
-    const c = { ...almacenVacio(), config: [] }
-    expect(interpretarImportacion(JSON.stringify(c), AHORA).ok).toBe(false)
+    expect(r.tipo).toBe('error')
+    const b = { ...v4(almacenVacio()), categorias: [{ nombre: 'sin id' }] }
+    expect(interpretarImportacion(JSON.stringify(b), AHORA).tipo).toBe('error')
+    const c = { ...v4(almacenVacio()), config: [] }
+    expect(interpretarImportacion(JSON.stringify(c), AHORA).tipo).toBe('error')
   })
 })
 
@@ -290,44 +342,57 @@ describe('importar v2 y categorías desconocidas', () => {
       config: { ...almacenVacio().config },
     }
     const r = interpretarImportacion(JSON.stringify(v2), AHORA)
-    expect(r.ok).toBe(true)
-    if (r.ok) {
+    expect(r.tipo).toBe('ok')
+    if (r.tipo === 'ok') {
       expect(r.origen).toBe('v2')
-      expect(r.almacen.version).toBe(4)
-      expect(r.almacen.categorias.length).toBeGreaterThan(0)
-      expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
+      expect(vista(r).version).toBe(5)
+      expect(vista(r).categorias.length).toBeGreaterThan(0)
+      expect(vista(r).movimientos[0]?.categoriaId).toBe('varios')
     }
   })
 
   it('categoriaId desconocido pasa a varios con aviso (singular y plural)', () => {
     const a = almacenConDatos()
     a.movimientos = [mov({ id: 'a', categoriaId: 'zzz' })]
-    const r = interpretarImportacion(JSON.stringify(a), AHORA)
-    expect(r.ok).toBe(true)
-    if (r.ok) {
-      expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
+    const r = interpretarImportacion(v4Texto(a), AHORA)
+    expect(r.tipo).toBe('ok')
+    if (r.tipo === 'ok') {
+      expect(vista(r).movimientos[0]?.categoriaId).toBe('varios')
       expect(r.avisos).toContain('1 movimiento sin categoría pasó a Varios')
     }
     a.movimientos = [mov({ id: 'a', categoriaId: 'zzz' }), mov({ id: 'b', categoriaId: 'yyy' })]
-    const r2 = interpretarImportacion(JSON.stringify(a), AHORA)
-    if (r2.ok) expect(r2.avisos).toContain('2 movimientos sin categoría pasaron a Varios')
+    const r2 = interpretarImportacion(v4Texto(a), AHORA)
+    if (r2.tipo === 'ok')
+      expect(r2.avisos).toContain('2 movimientos sin categoría pasaron a Varios')
     else throw new Error('debía importar')
   })
 
   it('CSV escribe el nombre de la categoría', () => {
     const a = almacenConDatos()
-    a.categorias = [...a.categorias, { id: 'c1', nombre: 'Comida', icono: 'receipt', color: 'gris', presupuesto: null, avisos: [], sistema: null, orden: 9 }]
+    a.categorias = [
+      ...a.categorias,
+      {
+        id: 'c1',
+        nombre: 'Comida',
+        icono: 'receipt',
+        color: 'gris',
+        presupuesto: null,
+        avisos: [],
+        sistema: null,
+        orden: 9,
+      },
+    ]
     a.movimientos = [mov({ categoriaId: 'c1' })]
     const linea = exportarCSV(a).contenido.split('\r\n')[1]
-    expect(linea).toBe('2026-11-27;2026-11;gasto;Comida;Almuerzo;28000;efectivo;;')
+    expect(linea).toBe('Personal;2026-11-27;2026-11;gasto;Comida;Almuerzo;28000;efectivo;;')
   })
 })
 
 describe('validador v3: defaults y normalización', () => {
   function importar(cambios: Record<string, unknown>) {
-    const base = JSON.parse(JSON.stringify(almacenVacio())) as Record<string, unknown>
+    const base = v4(almacenVacio())
     const r = interpretarImportacion(JSON.stringify({ ...base, ...cambios }), AHORA)
-    if (!r.ok) throw new Error(r.error)
+    if (r.tipo === 'error') throw new Error(r.mensaje)
     return r
   }
   const cat = (extra: Record<string, unknown>) => ({
@@ -340,7 +405,7 @@ describe('validador v3: defaults y normalización', () => {
 
   it('defaults de categoría', () => {
     const r = importar({ categorias: [cat({ color: 'fucsia' }), cat({ id: 'y' })] })
-    const [a, b] = r.almacen.categorias
+    const [a, b] = vista(r).categorias
     expect(a?.icono).toBe('receipt')
     expect(a?.color).toBe('gris')
     expect(a?.sistema).toBeNull()
@@ -357,7 +422,11 @@ describe('validador v3: defaults y normalización', () => {
       ],
     })
     // Las 3 primeras son las del archivo; después van las de sistema repuestas.
-    expect(r.almacen.categorias.slice(0, 3).map((c) => c.presupuesto)).toStrictEqual([null, null, 1000])
+    expect(
+      vista(r)
+        .categorias.slice(0, 3)
+        .map((c) => c.presupuesto),
+    ).toStrictEqual([null, null, 1000])
   })
 
   it('repone Varios, Ahorro y Deuda si faltan, al final y avisando', () => {
@@ -368,7 +437,7 @@ describe('validador v3: defaults y normalización', () => {
       ],
       movimientos: [mov({ id: 'm1', categoriaId: 'perdida' })],
     })
-    const cs = r.almacen.categorias
+    const cs = vista(r).categorias
     expect(cs.map((c) => c.id)).toEqual(['comida', 'ahorro', 'varios', 'deuda'])
     // Las existentes no se tocan.
     expect(cs[0]).toMatchObject({ nombre: 'Comida', presupuesto: 500000, orden: 4 })
@@ -377,7 +446,7 @@ describe('validador v3: defaults y normalización', () => {
     expect(cs[2]).toMatchObject({ sistema: 'varios', orden: 8 })
     expect(cs[3]).toMatchObject({ sistema: 'deuda', orden: 9 })
     // La reasignación apunta a una Varios que ahora sí existe.
-    expect(r.almacen.movimientos[0]?.categoriaId).toBe('varios')
+    expect(vista(r).movimientos[0]?.categoriaId).toBe('varios')
     expect(r.avisos).toEqual([
       AVISO_CATEGORIAS_REPUESTAS,
       '1 movimiento sin categoría pasó a Varios',
@@ -388,50 +457,55 @@ describe('validador v3: defaults y normalización', () => {
     const r = importar({
       categorias: [cat({ id: 'varios' }), cat({ id: 'ahorro' }), cat({ id: 'deuda' })],
     })
-    expect(r.almacen.categorias.map((c) => c.id)).toEqual(['varios', 'ahorro', 'deuda'])
+    expect(vista(r).categorias.map((c) => c.id)).toEqual(['varios', 'ahorro', 'deuda'])
     expect(r.avisos).toEqual([])
   })
 
   it('presupuesto 0 pasa a null', () => {
     const r = importar({ categorias: [cat({ presupuesto: 0 })] })
-    expect(r.almacen.categorias[0]?.presupuesto).toBeNull()
+    expect(vista(r).categorias[0]?.presupuesto).toBeNull()
   })
 
   it('un sistema presente pero inválido rechaza la importación', () => {
-    const base = JSON.parse(JSON.stringify(almacenVacio())) as Record<string, unknown>
+    const base = v4(almacenVacio())
     const r = interpretarImportacion(
       JSON.stringify({ ...base, categorias: [cat({ sistema: 'otro' })] }),
       AHORA,
     )
-    expect(r.ok).toBe(false)
+    expect(r.tipo).toBe('error')
   })
 
   it('avisos se normalizan', () => {
     const r = importar({ categorias: [cat({ avisos: [80, 80, 99] })] })
-    expect(r.almacen.categorias[0]?.avisos).toStrictEqual([80])
+    expect(vista(r).categorias[0]?.avisos).toStrictEqual([80])
   })
 
   it('categorias vacías usan las iniciales', () => {
     const r = importar({ categorias: [] })
-    expect(r.almacen.categorias.map((c) => c.id)).toStrictEqual(['varios', 'casa', 'ahorro', 'deuda'])
+    expect(vista(r).categorias.map((c) => c.id)).toStrictEqual([
+      'varios',
+      'casa',
+      'ahorro',
+      'deuda',
+    ])
   })
 
   it('avisosDisparados y config con defaults', () => {
-    const base = JSON.parse(JSON.stringify(almacenVacio())) as Record<string, unknown>
+    const base = v4(almacenVacio())
     delete base.avisosDisparados
     base.config = {}
     const r = interpretarImportacion(JSON.stringify(base), AHORA)
-    expect(r.ok).toBe(true)
-    if (r.ok) {
-      expect(r.almacen.avisosDisparados).toStrictEqual({})
-      expect(r.almacen.config.tema).toBe('oscuro')
-      expect(r.almacen.config.avisosPorDefecto).toStrictEqual([80, 100])
+    expect(r.tipo).toBe('ok')
+    if (r.tipo === 'ok') {
+      expect(vista(r).avisosDisparados).toStrictEqual({})
+      expect(vista(r).config.tema).toBe('oscuro')
+      expect(vista(r).config.avisosPorDefecto).toStrictEqual([80, 100])
     }
   })
 
   it('fijo con categoriaId desconocido pasa a varios con aviso', () => {
     const r = importar({ fijos: [{ id: 'f1', categoriaId: 'zzz' }] })
-    expect(r.almacen.fijos[0]?.categoriaId).toBe('varios')
+    expect(vista(r).fijos[0]?.categoriaId).toBe('varios')
     expect(r.avisos).toContain('1 fijo sin categoría pasó a Varios')
   })
 })
@@ -453,5 +527,166 @@ describe('resumenImportacion', () => {
     a.deudas = [{ id: 'd' } as Almacen['deudas'][number]]
     a.metas = [{ id: 'g' } as Almacen['metas'][number]]
     expect(resumenImportacion(a)).toBe('1 movimiento, 1 fijo, 1 deuda, 1 meta')
+  })
+})
+
+// Un archivo v5 como JSON suelto, para romperlo a mano en las pruebas.
+interface Crudo {
+  listas: unknown[]
+  listaActiva: string
+  datos: { personal: Record<string, unknown> }
+  config: Record<string, unknown>
+}
+
+describe('importar v5', () => {
+  function conDosListas(): {
+    a: Almacen
+    otras: Record<string, ReturnType<typeof datosListaVacios>>
+  } {
+    const a = {
+      ...almacenConDatos(),
+      listas: [
+        ...almacenVacio(AHORA).listas,
+        { id: 'empresa', nombre: 'Empresa', icono: 'briefcase', creadaEn: AHORA.toISOString() },
+      ],
+    }
+    const empresa = { ...datosListaVacios(AHORA), tarjetas: [{ id: 'te', nombre: 'Amex' }] }
+    return { a, otras: { empresa } }
+  }
+
+  it('un v5 exportado vuelve con todas las listas y origen v5', () => {
+    const { a, otras } = conDosListas()
+    const r = interpretarImportacion(exportarJSON(a, otras, AHORA).contenido, AHORA)
+    expect(r.tipo).toBe('ok')
+    if (r.tipo !== 'ok') return
+    expect(r.origen).toBe('v5')
+    expect(r.avisos).toEqual([])
+    expect(r.archivo.listas.map((l) => l.nombre)).toEqual(['Personal', 'Empresa'])
+    expect(r.archivo.listaActiva).toBe('personal')
+    expect(r.archivo.datos.personal?.movimientos).toHaveLength(6)
+    expect(r.archivo.datos.empresa?.tarjetas).toEqual([{ id: 'te', nombre: 'Amex' }])
+    expect(r.archivo.config.modo).toBe('simple')
+    expect('exportadoEn' in r.archivo).toBe(false)
+    expect(r.resumen).toStrictEqual({ movimientos: 6, fijos: 0, deudas: 0, metas: 0 })
+  })
+
+  it('v3 y v4 importan una lista Personal en modo avanzada', () => {
+    const a = almacenConDatos()
+    for (const [texto, origen] of [
+      [
+        JSON.stringify({ ...v4(a), version: 3, pagosTarjeta: undefined, corteTarjeta: undefined }),
+        'v3',
+      ],
+      [v4Texto(a), 'v4'],
+    ] as const) {
+      const r = interpretarImportacion(texto, AHORA)
+      expect(r.tipo).toBe('ok')
+      if (r.tipo !== 'ok') return
+      expect(r.origen).toBe(origen)
+      expect(r.archivo.listas.map((l) => l.nombre)).toEqual(['Personal'])
+      expect(r.archivo.config.modo).toBe('avanzada')
+    }
+  })
+
+  function exportadoConPagos(pagos: unknown[], movimientos: Movimiento[] = []): string {
+    const { a, otras } = conDosListas()
+    a.movimientos = movimientos
+    a.corteTarjeta = '2026-12'
+    const crudo = JSON.parse(exportarJSON(a, otras, AHORA).contenido) as AlmacenArchivo
+    crudo.datos.personal!.pagosTarjeta = pagos as AlmacenArchivo['datos'][string]['pagosTarjeta']
+    return JSON.stringify(crudo)
+  }
+
+  it('dos marcas de la misma tarjeta y mes → se descarta una, con aviso', () => {
+    const r = interpretarImportacion(
+      exportadoConPagos([
+        { id: 'p1', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-05' },
+        { id: 'p2', tarjetaId: 't1', mes: '2026-12', fecha: '2026-12-06' },
+      ]),
+      AHORA,
+    )
+    expect(r.tipo).toBe('ok')
+    if (r.tipo !== 'ok') return
+    expect(r.archivo.datos.personal?.pagosTarjeta.map((p) => p.id)).toEqual(['p1'])
+    expect(r.avisos).toContain('1 pago de tarjeta repetido se descartó')
+  })
+
+  it('marca con tarjetaId inexistente → se descarta y sus compras vuelven a pendiente', () => {
+    const compra = mov({
+      id: 'c1',
+      metodoPago: 'tc',
+      tarjetaId: 't1',
+      mes: '2026-12',
+      pagadoCon: 'p9',
+    })
+    const r = interpretarImportacion(
+      exportadoConPagos(
+        [{ id: 'p9', tarjetaId: 'fantasma', mes: '2026-12', fecha: '2026-12-05' }],
+        [compra],
+      ),
+      AHORA,
+    )
+    expect(r.tipo).toBe('ok')
+    if (r.tipo !== 'ok') return
+    expect(r.archivo.datos.personal?.pagosTarjeta).toEqual([])
+    expect(r.archivo.datos.personal?.movimientos[0]?.pagadoCon).toBeNull()
+    expect(r.avisos).toContain('1 pago de tarjeta sin tarjeta se descartó')
+    expect(r.avisos).toContain('1 compra con tarjeta volvió a pendiente')
+  })
+
+  it('plural de los avisos de marcas', () => {
+    const r = interpretarImportacion(
+      exportadoConPagos([
+        { id: 'a', tarjetaId: 'x', mes: '2026-12', fecha: '2026-12-05' },
+        { id: 'b', tarjetaId: 'y', mes: '2026-12', fecha: '2026-12-05' },
+      ]),
+      AHORA,
+    )
+    expect(r.tipo === 'ok' && r.avisos).toContain('2 pagos de tarjeta sin tarjeta se descartaron')
+  })
+
+  it('un v5 sin la lista activa o con una lista sin datos no se importa', () => {
+    const { a, otras } = conDosListas()
+    const crudo = JSON.parse(exportarJSON(a, otras, AHORA).contenido) as Crudo
+    const sinDatos = { ...crudo, datos: { personal: crudo.datos.personal } }
+    expect(interpretarImportacion(JSON.stringify(sinDatos), AHORA).tipo).toBe('error')
+    const sinActiva = { ...crudo, listaActiva: 'otra' }
+    expect(interpretarImportacion(JSON.stringify(sinActiva), AHORA).tipo).toBe('error')
+  })
+
+  it('completa los campos nuevos de un fijo de un v5 incompleto', () => {
+    const { a, otras } = conDosListas()
+    const crudo = JSON.parse(exportarJSON(a, otras, AHORA).contenido) as Crudo
+    crudo.datos.personal.fijos = [
+      {
+        id: 'f1',
+        categoriaId: 'varios',
+        pagos: [{ mes: '2026-11', movimientoId: null, fecha: '2026-11-03' }],
+      },
+    ]
+    const r = interpretarImportacion(JSON.stringify(crudo), AHORA)
+    expect(r.tipo).toBe('ok')
+    if (r.tipo !== 'ok') return
+    const f = r.archivo.datos.personal?.fijos[0]
+    expect(f).toMatchObject({ automatico: false, dia: null, automaticoDesde: null, omitidos: [] })
+    expect(f?.pagos[0]?.automatico).toBe(false)
+  })
+
+  it('un fijo automático de un v5 con día inválido pasa a manual; sin "desde" arranca hoy', () => {
+    const { a, otras } = conDosListas()
+    const crudo = JSON.parse(exportarJSON(a, otras, AHORA).contenido) as Crudo
+    crudo.datos.personal.fijos = [
+      { id: 'f1', categoriaId: 'varios', automatico: true, dia: 45, automaticoDesde: '2020-01' },
+      { id: 'f2', categoriaId: 'varios', automatico: true, dia: 5, automaticoDesde: null },
+      { id: 'f3', categoriaId: 'varios', automatico: true, dia: 5, automaticoDesde: 'basura' },
+    ]
+    const r = interpretarImportacion(JSON.stringify(crudo), AHORA)
+    expect(r.tipo).toBe('ok')
+    if (r.tipo !== 'ok') return
+    const [f1, f2, f3] = r.archivo.datos.personal?.fijos ?? []
+    expect(f1).toMatchObject({ automatico: false, dia: null })
+    const mes = '2026-11'
+    expect(f2).toMatchObject({ automatico: true, dia: 5, automaticoDesde: mes })
+    expect(f3).toMatchObject({ automatico: true, automaticoDesde: mes })
   })
 })

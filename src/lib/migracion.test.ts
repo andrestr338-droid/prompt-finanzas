@@ -13,14 +13,26 @@ import {
   hayDatosV1,
   leerDatosV1,
   calcularCorteTarjeta,
+  type AlmacenV4,
+  esAlmacenArchivoV5,
+  esAlmacenV4,
+  esPagoTarjeta,
+  migrarV4aV5,
   migrarCompleto,
   migrarDesdeV1,
   migrarV2aV3,
   migrarV3aV4,
 } from './migracion'
-import { almacenVacio } from './tipos'
+import { almacenVacio, datosListaVacios } from './tipos'
 
 const AHORA = new Date(2026, 10, 27, 10, 30, 0)
+
+// El almacén vacío de la v2.2 (lo que produce migrarCompleto sin datos).
+function vacioV4(): AlmacenV4 {
+  const { modo: _modo, ...config } = almacenVacio(AHORA).config
+  void _modo
+  return { version: 4, ...datosListaVacios(AHORA), config }
+}
 const DIC = new Date(2026, 11, 6, 10, 0)
 const pura = puraJson as DatosV1
 const mezclada = mezcladaJson as DatosV1
@@ -498,7 +510,7 @@ describe('migrarDesdeV1: casos sueltos', () => {
 
   it('vacío → almacén vacío', () => {
     const { almacen, avisos } = migrar(vacio)
-    expect(almacen).toEqual(almacenVacio(AHORA))
+    expect(almacen).toEqual(vacioV4())
     expect(avisos).toEqual([])
   })
 
@@ -557,7 +569,7 @@ describe('esRespaldoV1', () => {
 
   it('un respaldo con claves null migra igual que si faltaran', () => {
     const datos: DatosV1 = { fc_transacciones: null, fc_config: null }
-    expect(migrarCompleto(datos, AHORA)).toEqual(almacenVacio(AHORA))
+    expect(migrarCompleto(datos, AHORA)).toEqual(vacioV4())
   })
 })
 
@@ -787,5 +799,143 @@ describe('migrarV3aV4', () => {
     expect(esAlmacenV3(v3)).toBe(true)
     expect(esAlmacenV3(migrarV3aV4(v3, DIC))).toBe(false)
     expect(esAlmacenV3(migrarDesdeV1(mezclada, AHORA))).toBe(false)
+  })
+})
+
+// ---------- v4 → v5 ----------
+
+function v4ConDatos(): AlmacenV4 {
+  const base = vacioV4()
+  const mov = (id: string, extra: object = {}) => ({
+    id,
+    tipo: 'gasto' as const,
+    monto: 1000,
+    categoriaId: 'varios',
+    descripcion: '',
+    fecha: '2026-11-03',
+    mes: '2026-11',
+    metodoPago: 'efectivo' as const,
+    tarjetaId: null,
+    pagadoCon: null,
+    liquidaTarjeta: null,
+    abonoCapital: null,
+    tipoIngreso: null,
+    fuente: null,
+    fijoId: null,
+    deudaId: null,
+    metaId: null,
+    creadoEn: '2026-11-03T10:00:00.000Z',
+    ...extra,
+  })
+  return {
+    ...base,
+    movimientos: [mov('m1'), mov('m2', { creadoEn: '2026-11-02T10:00:00.000Z' })],
+    fijos: [
+      {
+        id: 'f1',
+        nombre: 'Arriendo',
+        monto: 900000,
+        categoriaId: 'casa',
+        origen: 'manual',
+        deudaId: null,
+        desde: '2026-10',
+        hasta: null,
+        pagos: [{ mes: '2026-11', movimientoId: 'm1', fecha: '2026-11-03' }],
+      },
+    ],
+    tarjetas: [{ id: 't1', nombre: 'Visa' }],
+    pagosTarjeta: [{ id: 'pt1', tarjetaId: 't1', mes: '2026-10', fecha: '2026-11-05' }],
+    corteTarjeta: '2026-11',
+  }
+}
+
+describe('migrarV4aV5', () => {
+  it('una lista Personal con todos los datos y los campos nuevos en su valor neutro', () => {
+    const r = migrarV4aV5(v4ConDatos())
+    expect(r.version).toBe(5)
+    expect(r.listas).toHaveLength(1)
+    expect(r.listas[0]).toMatchObject({ id: 'personal', nombre: 'Personal', icono: 'user' })
+    expect(r.listaActiva).toBe('personal')
+    expect(r.datos.personal?.movimientos).toHaveLength(2)
+    const f = r.datos.personal?.fijos[0]
+    expect(f?.automatico).toBe(false)
+    expect(f?.dia).toBeNull()
+    expect(f?.automaticoDesde).toBeNull()
+    expect(f?.omitidos).toEqual([])
+    expect(f?.pagos[0]?.automatico).toBe(false)
+    expect(r.datos.personal?.tarjetas).toHaveLength(1)
+    expect(r.datos.personal?.pagosTarjeta).toHaveLength(1)
+    expect(r.datos.personal?.corteTarjeta).toBe('2026-11')
+    expect(r.config.modo).toBe('avanzada')
+  })
+  it('es idempotente y no muta la entrada', () => {
+    const v4 = v4ConDatos()
+    const antes = JSON.stringify(v4)
+    expect(JSON.stringify(migrarV4aV5(v4))).toBe(JSON.stringify(migrarV4aV5(v4)))
+    expect(JSON.stringify(v4)).toBe(antes)
+  })
+  it('creadaEn: el instante dado o, sin él, el primer movimiento', () => {
+    expect(migrarV4aV5(v4ConDatos()).listas[0]?.creadaEn).toBe('2026-11-02T10:00:00.000Z')
+    expect(migrarV4aV5(v4ConDatos(), DIC).listas[0]?.creadaEn).toBe(DIC.toISOString())
+  })
+})
+
+describe('esAlmacenV4', () => {
+  it('acepta un v4 y rechaza v3, v5 y un v4 sin corteTarjeta', () => {
+    const v4 = v4ConDatos()
+    expect(esAlmacenV4(v4)).toBe(true)
+    expect(esAlmacenV4({ ...v4, version: 3 })).toBe(false)
+    expect(esAlmacenV4(migrarV4aV5(v4))).toBe(false)
+    expect(esAlmacenV4({ ...v4, corteTarjeta: undefined })).toBe(false)
+  })
+})
+
+describe('esAlmacenArchivoV5', () => {
+  const valido = () =>
+    JSON.parse(JSON.stringify(migrarV4aV5(v4ConDatos()))) as {
+      listas: unknown[]
+      listaActiva: string
+      datos: { personal: Record<string, unknown> }
+      config: Record<string, unknown>
+    }
+  it('acepta el resultado de migrarV4aV5 y un almacén vacío', () => {
+    expect(esAlmacenArchivoV5(migrarV4aV5(v4ConDatos()))).toBe(true)
+    expect(esAlmacenArchivoV5(migrarV4aV5(vacioV4()))).toBe(true)
+  })
+  it('rechaza corteTarjeta undefined', () => {
+    const x = valido()
+    x.datos.personal.corteTarjeta = undefined
+    expect(esAlmacenArchivoV5(x)).toBe(false)
+  })
+  it('rechaza un pagosTarjeta mal formado', () => {
+    const x = valido()
+    x.datos.personal.pagosTarjeta = [{ id: 1 }]
+    expect(esAlmacenArchivoV5(x)).toBe(false)
+  })
+  it('rechaza una lista sin categorias', () => {
+    const x = valido()
+    delete x.datos.personal.categorias
+    expect(esAlmacenArchivoV5(x)).toBe(false)
+  })
+  it('rechaza listaActiva inexistente, lista sin datos y modo inválido', () => {
+    const a = valido()
+    a.listaActiva = 'otra'
+    expect(esAlmacenArchivoV5(a)).toBe(false)
+    const b = valido()
+    b.listas.push({ id: 'x', nombre: 'X', icono: 'user', creadaEn: '2026-01-01T00:00:00.000Z' })
+    expect(esAlmacenArchivoV5(b)).toBe(false)
+    const c = valido()
+    c.config.modo = 'otro'
+    expect(esAlmacenArchivoV5(c)).toBe(false)
+  })
+})
+
+describe('esPagoTarjeta', () => {
+  it('exige id, tarjetaId, mes y fecha de texto', () => {
+    expect(esPagoTarjeta({ id: 'a', tarjetaId: 't', mes: '2026-10', fecha: '2026-10-05' })).toBe(
+      true,
+    )
+    expect(esPagoTarjeta({ id: 'a' })).toBe(false)
+    expect(esPagoTarjeta(null)).toBe(false)
   })
 })

@@ -32,10 +32,18 @@ export default function GraficaPresupuestos({
   const tema = useTemaEfectivo()
   const conScroll = columnas.length > MAX_COLUMNAS_SIN_SCROLL
   const alto = compacta ? 'h-[190px]' : 'h-[300px]'
+  // Una sola categoría: un tarro al ancho de una columna de cinco, centrado (no a todo el ancho).
+  const unica = columnas.length === 1
   const rejilla = conScroll
     ? 'grafica-scroll flex items-end gap-3 overflow-x-auto'
-    : 'grid grid-flow-col auto-cols-fr items-end gap-3'
-  const anchoColumna = conScroll ? 'w-[68px] shrink-0 snap-start' : 'min-w-0'
+    : unica
+      ? 'flex items-end justify-center gap-3'
+      : 'grid grid-flow-col auto-cols-fr items-end gap-3'
+  const anchoColumna = conScroll
+    ? 'w-[68px] shrink-0 snap-start'
+    : unica
+      ? 'w-[calc((100%-3rem)/5)] min-w-0'
+      : 'min-w-0'
 
   return (
     <div className={`${alto} ${rejilla} ${className}`}>

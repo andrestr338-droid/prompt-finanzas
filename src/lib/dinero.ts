@@ -8,6 +8,10 @@ export function formatCOP(monto: number): string {
   return redondeado < 0 ? `−${texto}` : texto
 }
 
+// Con signo explícito y espacio: '+ $ 1.000' / '− $ 1.000' (U+2212).
+export const formatConSigno = (monto: number): string =>
+  `${monto < 0 ? '−' : '+'} ${formatCOP(Math.abs(monto))}`
+
 // Solo dígitos con miles, sin '$ ' ni signo: '1.284.500'.
 export const sinSigno = (monto: number): string => formatCOP(monto).replace(/^−?\$\s?/, '')
 

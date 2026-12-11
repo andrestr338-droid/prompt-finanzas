@@ -1,16 +1,11 @@
 import { memo } from 'react'
 import { Fila } from '../../components/ui'
 import { categoriaPorId, nombreCategoria } from '../../lib/categorias'
-import { formatCOP } from '../../lib/dinero'
-import { mesDe, nombreMes } from '../../lib/fechas'
+import { formatConSigno } from '../../lib/dinero'
+import { formatDiaMes, mesDe } from '../../lib/fechas'
 import { ICONO_INGRESO, iconoCategoria } from '../../lib/iconos'
 import type { Movimiento, Tarjeta } from '../../lib/tipos'
 import { useAlmacen } from '../../store/almacen'
-
-// '2026-11-03' → '3 nov'
-function diaYMes(fecha: string): string {
-  return `${Number(fecha.slice(8, 10))} ${nombreMes(mesDe(fecha), { corto: true }).toLowerCase()}`
-}
 
 interface FilaMovimientoProps {
   movimiento: Movimiento
@@ -30,7 +25,7 @@ function FilaMovimiento({ movimiento: m, tarjetas, to }: FilaMovimientoProps) {
     : ICONO_INGRESO
   const descripcion = m.descripcion.trim()
   const partes = [etiqueta]
-  if (m.mes !== mesDe(m.fecha)) partes.push(`pagado el ${diaYMes(m.fecha)}`)
+  if (m.mes !== mesDe(m.fecha)) partes.push(`pagado el ${formatDiaMes(m.fecha)}`)
   if (m.metodoPago === 'tc') {
     const nombre = tarjetas.find((t) => t.id === m.tarjetaId)?.nombre
     const estado = m.pagadoCon === null ? 'sin pagar' : 'pagada'
@@ -42,7 +37,7 @@ function FilaMovimiento({ movimiento: m, tarjetas, to }: FilaMovimientoProps) {
       icono={icono}
       titulo={descripcion || etiqueta}
       subtitulo={partes.join(' · ')}
-      valor={esGasto ? formatCOP(-m.monto) : `+ ${formatCOP(m.monto)}`}
+      valor={formatConSigno(esGasto ? -m.monto : m.monto)}
       to={to}
       plana
     />

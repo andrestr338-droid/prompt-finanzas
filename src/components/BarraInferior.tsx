@@ -1,5 +1,6 @@
 import { Link, NavLink, useLocation, useMatches } from 'react-router'
 import { ICONO_PESTANA, Plus, type LucideIcon } from '../lib/iconos'
+import { conFiltros, parsearFiltros } from '../features/gastos/filtro'
 import { useMes } from '../routes/useMes'
 
 const PESTANAS = ['gastos', 'fijos', 'deudas', 'metas', 'reportes', 'ajustes', 'categorias', 'mas']
@@ -38,7 +39,7 @@ function Pestana({ to, etiqueta, icono: Icono, fin, activaExtra }: PestanaProps)
 }
 
 export default function BarraInferior() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const matches = useMatches()
   const { conMes } = useMes()
 
@@ -46,6 +47,10 @@ export default function BarraInferior() {
 
   const primero = pathname.split('/')[1] ?? ''
   const base = PESTANAS.includes(primero) ? `/${primero}` : ''
+  // Desde Gastos, el + conserva ?cat y ?filtro (el formulario vuelve a la misma vista).
+  const nuevo = `${base}/nuevo?tipo=gasto`
+  const destinoNuevo =
+    base === '/gastos' ? conFiltros(nuevo, parsearFiltros(new URLSearchParams(search))) : nuevo
   const masActiva = BAJO_MAS.some((r) => pathname === r || pathname.startsWith(`${r}/`))
 
   return (
@@ -57,7 +62,7 @@ export default function BarraInferior() {
       <Pestana to={conMes('/gastos')} etiqueta="Gastos" icono={ICONO_PESTANA.gastos} />
       <div className="flex h-full flex-1 items-center justify-center">
         <Link
-          to={conMes(`${base}/nuevo?tipo=gasto`)}
+          to={conMes(destinoNuevo)}
           aria-label="Agregar movimiento"
           className="flex h-14 w-14 -translate-y-3 items-center justify-center rounded-pill bg-neon text-neon-ink shadow-glow transition duration-150 active:scale-[0.97]"
         >

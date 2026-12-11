@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { formatCOPInput, parseCOP } from '../../lib/dinero'
 
 interface CampoMontoProps {
@@ -9,6 +10,7 @@ interface CampoMontoProps {
   etiquetaOculta?: boolean // la etiqueta queda solo para lectores de pantalla
   disabled?: boolean
   onBlur?: () => void
+  inputRef?: Ref<HTMLInputElement>
 }
 
 export default function CampoMonto({
@@ -20,6 +22,7 @@ export default function CampoMonto({
   etiquetaOculta = false,
   disabled,
   onBlur,
+  inputRef,
 }: CampoMontoProps) {
   const texto = valor > 0 ? formatCOPInput(String(valor)) : ''
   return (
@@ -32,6 +35,7 @@ export default function CampoMonto({
           $
         </span>
         <input
+          ref={inputRef}
           type="text"
           inputMode="numeric"
           pattern="[0-9.]*"

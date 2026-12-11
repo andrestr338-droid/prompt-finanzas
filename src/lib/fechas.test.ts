@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   compararMes,
+  fechaDe,
+  formatDiaMes,
+  ultimoDiaDelMes,
   esFechaValida,
   esMesValido,
   formatFechaChip,
   formatFechaCorta,
   formatFechaLarga,
   hoy,
+  sumarDias,
+  ultimoDiaSemanaPasado,
   listarMeses,
   mesActual,
   mesDe,
@@ -102,5 +107,28 @@ describe('fechas', () => {
   it('formatFechaChip', () => {
     expect(formatFechaChip('2026-11-30')).toBe('30/11/26')
     expect(formatFechaChip('2027-01-05')).toBe('05/01/27')
+  })
+
+  it('ultimoDiaDelMes, fechaDe y formatDiaMes', () => {
+    expect(ultimoDiaDelMes('2026-02')).toBe(28)
+    expect(ultimoDiaDelMes('2028-02')).toBe(29)
+    expect(ultimoDiaDelMes('2026-04')).toBe(30)
+    expect(fechaDe('2026-02', 31)).toBe('2026-02-28')
+    expect(fechaDe('2026-12', 5)).toBe('2026-12-05')
+    expect(formatDiaMes('2026-12-05')).toBe('5 dic')
+  })
+})
+
+describe('sumarDias y ultimoDiaSemanaPasado', () => {
+  it('suma y resta días cruzando mes y año', () => {
+    expect(sumarDias('2026-12-11', -1)).toBe('2026-12-10')
+    expect(sumarDias('2026-12-30', 3)).toBe('2027-01-02')
+    expect(sumarDias('2026-03-01', -1)).toBe('2026-02-28')
+  })
+  it('el último día de la semana es estrictamente anterior (2026-12-11 cae en viernes)', () => {
+    expect(ultimoDiaSemanaPasado('2026-12-11', 1)).toBe('2026-12-07') // lunes
+    expect(ultimoDiaSemanaPasado('2026-12-11', 0)).toBe('2026-12-06') // domingo
+    expect(ultimoDiaSemanaPasado('2026-12-11', 4)).toBe('2026-12-10') // jueves
+    expect(ultimoDiaSemanaPasado('2026-12-11', 5)).toBe('2026-12-04') // viernes: hace 7 días, nunca hoy
   })
 })

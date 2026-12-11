@@ -7,15 +7,24 @@ export interface Toast {
   id: number
   mensaje: string
   tipo: TipoToast
+  accion?: AccionToast
+}
+
+// Enlace dentro del toast (p. ej. "Ver" → '/fijos').
+export interface AccionToast {
+  texto: string
+  to: string
 }
 
 export interface EstadoToasts {
   actual: Toast | null
-  mostrar(mensaje: string, tipo?: TipoToast): void
+  mostrar(mensaje: string, tipo?: TipoToast, accion?: AccionToast): void
   cerrar(): void
 }
 
 export const DURACION_TOAST_MS = 2500
+// Un toast con acción ("Ver") da más tiempo para tocarla.
+export const DURACION_TOAST_ACCION_MS = 5000
 
 type IdTemporizador = ReturnType<typeof globalThis.setTimeout>
 type ProgramarTimer = (fn: () => void, ms: number) => IdTemporizador
@@ -39,13 +48,16 @@ function cancelar(): void {
 
 export const useToasts = create<EstadoToasts>()((set) => ({
   actual: null,
-  mostrar(mensaje, tipo = 'normal') {
+  mostrar(mensaje, tipo = 'normal', accion) {
     cancelar()
-    set({ actual: { id: siguienteId++, mensaje, tipo } })
-    timer = programarTimer(() => {
-      timer = null
-      set({ actual: null })
-    }, DURACION_TOAST_MS)
+    set({ actual: { id: siguienteId++, mensaje, tipo, ...(accion ? { accion } : {}) } })
+    timer = programarTimer(
+      () => {
+        timer = null
+        set({ actual: null })
+      },
+      accion ? DURACION_TOAST_ACCION_MS : DURACION_TOAST_MS,
+    )
   },
   cerrar() {
     cancelar()

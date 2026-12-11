@@ -10,6 +10,8 @@ import HojaDeuda from '../features/deudas/HojaDeuda'
 import HojaMeta from '../features/metas/HojaMeta'
 import HojaAportar from '../features/metas/HojaAportar'
 import HojaTarjetas from '../features/ajustes/HojaTarjetas'
+import HojaLista from '../features/listas/HojaLista'
+import HojaListas from '../features/listas/HojaListas'
 import HojaCategoria from '../features/categorias/HojaCategoria'
 import RedirigirCategorias from './RedirigirCategorias'
 
@@ -21,6 +23,7 @@ const Metas = lazy(() => import('../features/metas/Metas'))
 const Reportes = lazy(() => import('../features/reportes/Reportes'))
 const Ajustes = lazy(() => import('../features/ajustes/Ajustes'))
 const Mas = lazy(() => import('../features/mas/Mas'))
+const Atajos = lazy(() => import('../features/ajustes/Atajos'))
 const Categorias = lazy(() => import('../features/categorias/Categorias'))
 
 const HOJA = { hoja: true }
@@ -39,6 +42,9 @@ export function hojasComunes(): RouteObject[] {
     { path: 'nuevo', handle: HOJA, element: <HojaMovimiento modo="nuevo" /> },
     { path: 'movimientos/:id', handle: HOJA, element: <HojaMovimiento modo="editar" /> },
     { path: 'mes', handle: HOJA, element: <HojaMes /> },
+    { path: 'listas', handle: HOJA, element: <HojaListas /> },
+    { path: 'listas/nueva', handle: HOJA, element: <HojaLista modo="nueva" /> },
+    { path: 'listas/:id', handle: HOJA, element: <HojaLista modo="editar" /> },
   ]
 }
 
@@ -77,6 +83,7 @@ export const router = createBrowserRouter([
         ],
       },
       { path: 'reportes', element: pagina(Reportes), children: hojasComunes() },
+      { path: 'ajustes/atajos', element: pagina(Atajos) },
       {
         path: 'ajustes',
         element: pagina(Ajustes),

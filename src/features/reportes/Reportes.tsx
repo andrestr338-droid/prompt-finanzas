@@ -3,7 +3,10 @@ import { Outlet } from 'react-router'
 import { BarraProgreso, Pantalla, CabeceraMes, Tarjeta } from '../../components/ui'
 import { nombreCategoria } from '../../lib/categorias'
 import { formatCOP } from '../../lib/dinero'
+import { sumarMeses } from '../../lib/fechas'
+import { frenteAlMesAnterior, muestraPresupuestos } from '../../lib/modo'
 import { generarReporte } from '../../lib/reporte'
+import { totalesMes } from '../../lib/selectores'
 import { useMes } from '../../routes/useMes'
 import { almacenActual, useAlmacen } from '../../store/almacen'
 import EsqueletoGraficas from './EsqueletoGraficas'
@@ -26,11 +29,15 @@ export default function Reportes() {
   const corteTarjeta = useAlmacen((s) => s.corteTarjeta)
   const config = useAlmacen((s) => s.config)
   const version = useAlmacen((s) => s.version)
+  const listas = useAlmacen((s) => s.listas)
+  const listaActiva = useAlmacen((s) => s.listaActiva)
 
   const almacen = useMemo(
     () =>
       almacenActual({
         version,
+        listas,
+        listaActiva,
         movimientos,
         fijos,
         deudas,
@@ -44,6 +51,8 @@ export default function Reportes() {
       }),
     [
       version,
+      listas,
+      listaActiva,
       movimientos,
       fijos,
       deudas,
@@ -57,14 +66,29 @@ export default function Reportes() {
     ],
   )
   const reporte = useMemo(() => generarReporte(almacen, mes), [almacen, mes])
+  const completo = muestraPresupuestos(config.modo)
+  const frente = useMemo(
+    () =>
+      frenteAlMesAnterior(
+        totalesMes(movimientos, mes, corteTarjeta).gastos,
+        totalesMes(movimientos, sumarMeses(mes, -1), corteTarjeta).gastos,
+        formatCOP,
+      ),
+    [movimientos, mes, corteTarjeta],
+  )
 
   return (
     <>
       <Pantalla cabecera={<CabeceraMes />}>
         <div className="flex flex-col gap-5">
-          <EstadoFinanciero reporte={reporte} />
+          {listas.length > 1 ? (
+            <h1 className="truncate text-[22px] font-semibold text-text">
+              Reportes · {listas.find((l) => l.id === listaActiva)?.nombre}
+            </h1>
+          ) : null}
+          {completo ? <EstadoFinanciero reporte={reporte} /> : null}
 
-          {reporte.presupuestoVsReal.length > 0 ? (
+          {completo && reporte.presupuestoVsReal.length > 0 ? (
             <section className="flex flex-col gap-3">
               <p className={micro}>Presupuesto vs real</p>
               <Tarjeta>
@@ -72,7 +96,9 @@ export default function Reportes() {
                   {reporte.presupuestoVsReal.map((p) => (
                     <div key={p.categoriaId} className="flex flex-col gap-2">
                       <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-sm text-text">{nombreCategoria(reporte.categorias, p.categoriaId)}</span>
+                        <span className="text-sm text-text">
+                          {nombreCategoria(reporte.categorias, p.categoriaId)}
+                        </span>
                         <span className="tabular text-sm text-text-2">
                           {formatCOP(p.gastado)} / {formatCOP(p.presupuesto)}
                         </span>
@@ -86,8 +112,15 @@ export default function Reportes() {
           ) : null}
 
           <Suspense fallback={<EsqueletoGraficas />}>
-            <Graficas mes={mes} almacen={almacen} />
+            <Graficas mes={mes} almacen={almacen} soloCategorias={!completo} />
           </Suspense>
+
+          {completo ? null : (
+            <Tarjeta>
+              <p className="mb-1 text-base font-semibold text-text">Frente al mes anterior</p>
+              <p className="text-sm text-text-2">{frente.texto}</p>
+            </Tarjeta>
+          )}
         </div>
       </Pantalla>
       <Outlet />

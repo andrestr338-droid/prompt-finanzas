@@ -1,4 +1,4 @@
-// Store zustand del almacén v3: solo cableado. Las reglas viven en lib/acciones.ts.
+// Store zustand del almacén v5 (vista de la lista activa + datos de las otras listas): solo cableado. Las reglas viven en lib/acciones.ts.
 import { create } from 'zustand'
 import * as acc from '../lib/acciones'
 import { ErrorAccion } from '../lib/acciones'
@@ -10,13 +10,33 @@ import {
   normalizarAvisos,
 } from '../lib/categorias'
 import type { DatosCategoria } from '../lib/categorias'
-import { mesActual } from '../lib/fechas'
-import type { Mes } from '../lib/fechas'
+import { MENSAJE_LISTA_ACTIVA, MENSAJE_LISTA_ULTIMA } from '../lib/exportar'
+import { hoy as hoyLocal, mesActual } from '../lib/fechas'
+import type { Fecha, Mes } from '../lib/fechas'
+import { muestraAvisos } from '../lib/modo'
 import { mensajeAviso, podarAvisosDisparados, porcentajesCruzados } from '../lib/presupuestos'
 import { notificarPresupuesto } from '../lib/notificaciones'
+import {
+  registrarAutomaticos as registrarAutomaticosPuro,
+  textoRegistrados,
+} from '../lib/recurrentes'
 import { gastadoPorCategoria } from '../lib/selectores'
-import { almacenVacio } from '../lib/tipos'
-import type { Almacen, Categoria, Movimiento, PorcentajeAviso } from '../lib/tipos'
+import {
+  almacenVacio,
+  archivoDesdeVista,
+  datosDeVista,
+  datosListaVacios,
+  vistaDesdeArchivo,
+} from '../lib/tipos'
+import type {
+  Almacen,
+  AlmacenArchivo,
+  Categoria,
+  DatosLista,
+  Lista,
+  Movimiento,
+  PorcentajeAviso,
+} from '../lib/tipos'
 import {
   CLAVE_RESPALDO_IMPORT,
   borrarTodo as borrarTodoStorage,
@@ -36,6 +56,8 @@ export const MENSAJE_SIN_RESPALDO = 'No se pudo guardar la copia de seguridad. N
 
 const CAMPOS_DATOS = [
   'version',
+  'listas',
+  'listaActiva',
   'movimientos',
   'fijos',
   'deudas',
@@ -46,7 +68,8 @@ const CAMPOS_DATOS = [
   'pagosTarjeta',
   'corteTarjeta',
   'config',
-] as const satisfies readonly (keyof Almacen)[]
+  'otrasListas',
+] as const satisfies readonly (keyof EstadoAlmacen)[]
 
 // La acción pura sin su primer parámetro. Las que devuelven { almacen, movimiento }
 // devuelven el Movimiento (o undefined si falló la validación).
@@ -100,13 +123,22 @@ export type AccionesAlmacen = {
   fijarAvisosPorDefecto(avisos: PorcentajeAviso[]): boolean
   // "Probar un aviso" (Ajustes): mismo camino que un aviso real, sin marcar avisosDisparados.
   probarAviso(): void
+  // Registra los fijos automáticos que ya tocan (hoy por defecto). Devuelve cuántos registró y,
+  // si fueron alguno, avisa con un toast con 'Ver' → /fijos.
+  registrarAutomaticos(hoy?: Fecha): number
 }
 
 export interface EstadoAlmacen extends Almacen, AccionesAlmacen {
   cargado: boolean
   origenCarga: ResultadoCarga['origen'] | null
+  otrasListas: Record<string, DatosLista> // datos de las listas NO activas
+  cambiarLista(id: string): boolean
+  // id creado (y activado) o undefined si falló (el toast ya avisó).
+  crearLista(datos: { nombre: string; icono: string }): string | undefined
+  editarLista(id: string, datos: { nombre: string; icono: string }): boolean
+  eliminarLista(id: string): boolean // falla si es la última o la activa
   // Usado por importar: guarda el respaldo previo; si no puede, aborta y devuelve false.
-  reemplazarAlmacen(a: Almacen): boolean
+  reemplazarAlmacen(a: AlmacenArchivo): boolean
   rehacerMigracion(): boolean
   borrarTodo(): boolean
 }
@@ -114,6 +146,8 @@ export interface EstadoAlmacen extends Almacen, AccionesAlmacen {
 export function almacenActual(estado: Almacen): Almacen {
   return {
     version: estado.version,
+    listas: estado.listas,
+    listaActiva: estado.listaActiva,
     movimientos: estado.movimientos,
     fijos: estado.fijos,
     deudas: estado.deudas,
@@ -127,12 +161,30 @@ export function almacenActual(estado: Almacen): Almacen {
   }
 }
 
+export const MENSAJE_LISTA_DUPLICADA = 'Ya existe una lista con ese nombre'
+export const MENSAJE_LISTA_NOMBRE = 'El nombre debe tener entre 1 y 24 caracteres'
+const LARGO_MAX_LISTA = 24
+
+// Nombre normalizado o un mensaje; único sin distinguir mayúsculas (ignorando la lista `excepto`).
+function validarNombreLista(listas: Lista[], nombre: string, excepto?: string): string {
+  const limpio = nombre.trim()
+  if (limpio.length < 1 || limpio.length > LARGO_MAX_LISTA)
+    throw new ErrorAccion(MENSAJE_LISTA_NOMBRE)
+  const minusculas = limpio.toLowerCase()
+  if (listas.some((l) => l.id !== excepto && l.nombre.toLowerCase() === minusculas)) {
+    throw new ErrorAccion(MENSAJE_LISTA_DUPLICADA)
+  }
+  return limpio
+}
+
 // ---------- estado del módulo (storage, persistor, hook de avisos) ----------
 
 let storageActual: Storage | null = null
 let persistor: Persistor | null = null
 let desuscribir: (() => void) | null = null
 let onAviso: ((titulo: string, cuerpo: string, opciones: OpcionesAviso) => void) | undefined
+
+let oyenteVisibilidad = false
 
 // iniciarAlmacen registra aquí notificarPresupuesto (lib/notificaciones).
 export function registrarOnAviso(
@@ -179,8 +231,13 @@ function dispararAviso(
 
 // Tras una acción que añade o sube un gasto: porcentajes cruzados de esa categoría y mes.
 // Marca todos (y poda los meses viejos); muestra solo el mayor.
-function evaluarAvisos(antes: Almacen, despues: Almacen, mes: Mes, categoriaId: string | null): void {
-  if (categoriaId === null) return
+function evaluarAvisos(
+  antes: Almacen,
+  despues: Almacen,
+  mes: Mes,
+  categoriaId: string | null,
+): void {
+  if (categoriaId === null || !muestraAvisos(despues.config.modo)) return
   const cat = categoriaPorId(despues.categorias, categoriaId)
   if (!cat || cat.presupuesto === null || cat.presupuesto <= 0) return
   const gastadoAntes =
@@ -241,6 +298,7 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
 
   return {
     ...almacenVacio(),
+    otrasListas: {},
     cargado: false,
     origenCarga: null,
 
@@ -257,11 +315,42 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       const despues = intentar(() => acc.editarMovimiento(antes, id, cambios))
       if (!despues) return
       set(despues)
-      evaluarMovimiento(antes, despues, despues.movimientos.find((x) => x.id === id))
+      evaluarMovimiento(
+        antes,
+        despues,
+        despues.movimientos.find((x) => x.id === id),
+      )
     },
     eliminarMovimiento: (...args) => ejecutar(acc.eliminarMovimiento, args),
-    agregarFijo: (...args) => ejecutar(acc.agregarFijo, args),
-    editarFijo: (...args) => ejecutar(acc.editarFijo, args),
+    agregarFijo: (...args) => {
+      ejecutar(acc.agregarFijo, args)
+      if (actual().fijos.some((f) => f.automatico)) get().registrarAutomaticos()
+    },
+    editarFijo: (...args) => {
+      ejecutar(acc.editarFijo, args)
+      if (actual().fijos.some((f) => f.id === args[0] && f.automatico)) get().registrarAutomaticos()
+    },
+    registrarAutomaticos: (fecha) => {
+      const antes = actual()
+      const r = intentar(() => registrarAutomaticosPuro(antes, fecha ?? hoyLocal()))
+      if (!r || r.registrados.length === 0) return 0
+      set(r.almacen)
+      // Avisos de presupuesto: un movimiento a la vez, contra un "antes" acumulativo, para que un
+      // cruce de 80/100 % ni se pierda ni se duplique (avisosDisparados se relee de la tienda).
+      let previo = antes
+      const acumulados = [...antes.movimientos]
+      for (const { fijo, mes } of r.registrados) {
+        const creado = r.almacen.movimientos.find((m) => m.fijoId === fijo.id && m.mes === mes)
+        if (creado) acumulados.push(creado)
+        const despues: Almacen = { ...actual(), movimientos: [...acumulados] }
+        evaluarMovimiento(previo, despues, creado)
+        previo = despues
+      }
+      useToasts
+        .getState()
+        .mostrar(textoRegistrados(r.registrados), 'normal', { texto: 'Ver', to: '/fijos' })
+      return r.registrados.length
+    },
     terminarFijo: (...args) => ejecutar(acc.terminarFijo, args),
     eliminarFijo: (...args) => ejecutar(acc.eliminarFijo, args),
     tildarFijo: (id, mes, ctx) => {
@@ -325,14 +414,76 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       dispararAviso({ ...varios, presupuesto: 700000 }, 80, 560000, mes, a.config)
     },
 
+    cambiarLista: (id) => {
+      const estado = get()
+      if (id === estado.listaActiva) return true
+      const destino = estado.otrasListas[id]
+      if (destino === undefined || !estado.listas.some((l) => l.id === id)) return false
+      const otras = { ...estado.otrasListas, [estado.listaActiva]: datosDeVista(estado) }
+      delete otras[id]
+      set({ ...destino, listaActiva: id, otrasListas: otras })
+      get().registrarAutomaticos()
+      return true
+    },
+    crearLista: ({ nombre, icono }) => {
+      const estado = get()
+      const nueva = intentar(() => {
+        const limpio = validarNombreLista(estado.listas, nombre)
+        return {
+          id: crypto.randomUUID(),
+          nombre: limpio,
+          icono,
+          creadaEn: new Date().toISOString(),
+        }
+      })
+      if (!nueva) return undefined
+      set({
+        ...datosListaVacios(),
+        listas: [...estado.listas, nueva],
+        listaActiva: nueva.id,
+        otrasListas: { ...estado.otrasListas, [estado.listaActiva]: datosDeVista(estado) },
+      })
+      return nueva.id
+    },
+    editarLista: (id, { nombre, icono }) => {
+      const estado = get()
+      if (!estado.listas.some((l) => l.id === id)) return false
+      const limpio = intentar(() => validarNombreLista(estado.listas, nombre, id))
+      if (limpio === undefined) return false
+      set({ listas: estado.listas.map((l) => (l.id === id ? { ...l, nombre: limpio, icono } : l)) })
+      return true
+    },
+    eliminarLista: (id) => {
+      const estado = get()
+      if (!estado.listas.some((l) => l.id === id)) return false
+      const mensaje =
+        estado.listas.length <= 1
+          ? MENSAJE_LISTA_ULTIMA
+          : id === estado.listaActiva
+            ? MENSAJE_LISTA_ACTIVA
+            : null
+      if (mensaje !== null) {
+        useToasts.getState().mostrar(mensaje, 'alerta')
+        return false
+      }
+      const otras = { ...estado.otrasListas }
+      delete otras[id]
+      set({ listas: estado.listas.filter((l) => l.id !== id), otrasListas: otras })
+      return true
+    },
+
     reemplazarAlmacen: (a) => {
       // Sin datos no hay nada que respaldar: no se pisa la copia de una importación anterior.
-      const previo = actual()
-      if (tieneDatos(previo) && !escribirSeguro(exigirStorage(), CLAVE_RESPALDO_IMPORT, previo)) {
+      const previo = archivoDesdeVista(actual(), get().otrasListas)
+      const hayDatos = Object.values(previo.datos).some(tieneDatos)
+      if (hayDatos && !escribirSeguro(exigirStorage(), CLAVE_RESPALDO_IMPORT, previo)) {
         useToasts.getState().mostrar(MENSAJE_SIN_RESPALDO, 'alerta')
         return false
       }
-      set(almacenActual(a))
+      const otras = { ...a.datos }
+      delete otras[a.listaActiva]
+      set({ ...vistaDesdeArchivo(a), otrasListas: otras })
+      get().registrarAutomaticos()
       return true
     },
     rehacerMigracion: () => {
@@ -341,7 +492,7 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
         useToasts.getState().mostrar(MENSAJE_SIN_COPIA, 'alerta')
         return false
       }
-      set({ ...r.almacen, origenCarga: r.origen })
+      set({ ...r.almacen, otrasListas: r.otras, origenCarga: r.origen })
       return true
     },
     borrarTodo: () => {
@@ -350,7 +501,7 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
         useToasts.getState().mostrar(MENSAJE_SIN_COPIA, 'alerta')
         return false
       }
-      set(vacio)
+      set({ ...vacio, otrasListas: {} })
       return true
     },
   }
@@ -371,7 +522,7 @@ export function iniciarAlmacen(
     void notificarPresupuesto(titulo, cuerpo, opciones)
   })
   const r = cargarInicial(storage, ahora)
-  useAlmacen.setState({ ...r.almacen, cargado: true, origenCarga: r.origen })
+  useAlmacen.setState({ ...r.almacen, otrasListas: r.otras, cargado: true, origenCarga: r.origen })
 
   const p = crearPersistor(storage, {
     ...opcionesPersistor,
@@ -382,7 +533,18 @@ export function iniciarAlmacen(
   })
   persistor = p
   desuscribir = useAlmacen.subscribe((estado, previo) => {
-    if (CAMPOS_DATOS.some((k) => estado[k] !== previo[k])) p.programar(almacenActual(estado))
+    if (CAMPOS_DATOS.some((k) => estado[k] !== previo[k]))
+      p.programar(almacenActual(estado), estado.otrasListas)
   })
+  // Fijos automáticos: al arrancar y cada vez que la app vuelve a estar visible (un solo oyente).
+  useAlmacen.getState().registrarAutomaticos(hoyLocal(ahora))
+  if (!oyenteVisibilidad && typeof document !== 'undefined') {
+    oyenteVisibilidad = true
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && useAlmacen.getState().cargado) {
+        useAlmacen.getState().registrarAutomaticos()
+      }
+    })
+  }
   return r
 }

@@ -1,4 +1,4 @@
-// Tipos del almacén v4 (spec v2.2; v3 en spec v2.1 §5.1). Dinero en pesos enteros; ids con crypto.randomUUID().
+// Tipos del almacén v5 (spec v2.3 §5; v4 en spec v2.2; v3 en spec v2.1 §5.1). Dinero en pesos enteros; ids con crypto.randomUUID().
 // Ciclo con categorias.ts: seguro, categoriasIniciales solo se llama dentro de almacenVacio().
 import { categoriasIniciales } from './categorias'
 import { type Fecha, type Mes, mesActual } from './fechas'
@@ -49,6 +49,7 @@ export interface Pago {
   mes: Mes
   movimientoId: string | null
   fecha: Fecha
+  automatico: boolean // registrado por la app (fijo automático), no tildado a mano
 }
 
 export interface Fijo {
@@ -61,6 +62,10 @@ export interface Fijo {
   desde: Mes // primer mes en que aplica
   hasta: Mes | null // último mes (null = sigue vigente)
   pagos: Pago[]
+  automatico: boolean // se registra solo el día `dia` de cada mes
+  dia: number | null // 1..31, obligatorio si automatico
+  automaticoDesde: Mes | null // mes en que se activó
+  omitidos: Mes[] // meses en que el usuario deshizo el registro automático
 }
 
 // saldoActual es DERIVADO (selector, no campo).
@@ -106,6 +111,7 @@ export interface Config {
   avisosPorDefecto: PorcentajeAviso[] // avisos que reciben las categorías nuevas
   sonidoAvisos: boolean
   tema: 'oscuro' | 'claro' | 'auto'
+  modo: 'simple' | 'avanzada'
 }
 
 // Marca de "tarjeta pagada" de un mes (v4): vale para los meses desde corteTarjeta.
@@ -116,10 +122,18 @@ export interface PagoTarjeta {
   fecha: Fecha
 }
 
-export const VERSION_ALMACEN = 4 as const
+export const VERSION_ALMACEN = 5 as const
+export const LISTA_PERSONAL = 'personal'
 
-export interface Almacen {
-  version: typeof VERSION_ALMACEN
+export interface Lista {
+  id: string
+  nombre: string // 1-24 caracteres, único sin distinguir mayúsculas
+  icono: string // clave de ICONOS_CATEGORIA
+  creadaEn: string // ISO completo
+}
+
+// Los datos de una lista (= el almacén v4 sin version ni config).
+export interface DatosLista {
   movimientos: Movimiento[]
   fijos: Fijo[]
   deudas: Deuda[]
@@ -129,12 +143,27 @@ export interface Almacen {
   avisosDisparados: Record<Mes, Record<string, PorcentajeAviso[]>> // porcentajes ya avisados, por mes y categoría
   pagosTarjeta: PagoTarjeta[]
   corteTarjeta: Mes // desde este mes la tarjeta cuenta el día de la compra; antes, al pagarla
+}
+
+// VISTA de la lista activa (lo que usa el store).
+export interface Almacen extends DatosLista {
+  version: typeof VERSION_ALMACEN
+  listas: Lista[]
+  listaActiva: string
   config: Config
 }
 
-export function almacenVacio(ahora: Date = new Date()): Almacen {
+// Lo que se guarda en fc_v2 y se exporta.
+export interface AlmacenArchivo {
+  version: typeof VERSION_ALMACEN
+  listas: Lista[]
+  listaActiva: string
+  datos: Record<string, DatosLista>
+  config: Config
+}
+
+export function datosListaVacios(ahora: Date = new Date()): DatosLista {
   return {
-    version: VERSION_ALMACEN,
     movimientos: [],
     fijos: [],
     deudas: [],
@@ -144,6 +173,17 @@ export function almacenVacio(ahora: Date = new Date()): Almacen {
     avisosDisparados: {},
     pagosTarjeta: [],
     corteTarjeta: mesActual(ahora),
+  }
+}
+
+export function almacenVacio(ahora: Date = new Date()): Almacen {
+  return {
+    version: VERSION_ALMACEN,
+    ...datosListaVacios(ahora),
+    listas: [
+      { id: LISTA_PERSONAL, nombre: 'Personal', icono: 'user', creadaEn: ahora.toISOString() },
+    ],
+    listaActiva: LISTA_PERSONAL,
     config: {
       nombreUsuario: '',
       ingresoMensualRef: 0,
@@ -154,6 +194,46 @@ export function almacenVacio(ahora: Date = new Date()): Almacen {
       avisosPorDefecto: [80, 100],
       sonidoAvisos: true,
       tema: 'oscuro',
+      modo: 'simple',
     },
+  }
+}
+
+export function datosDeVista(a: Almacen): DatosLista {
+  return {
+    movimientos: a.movimientos,
+    fijos: a.fijos,
+    deudas: a.deudas,
+    metas: a.metas,
+    tarjetas: a.tarjetas,
+    categorias: a.categorias,
+    avisosDisparados: a.avisosDisparados,
+    pagosTarjeta: a.pagosTarjeta,
+    corteTarjeta: a.corteTarjeta,
+  }
+}
+
+export function vistaDesdeArchivo(
+  archivo: AlmacenArchivo,
+  listaId: string = archivo.listaActiva,
+): Almacen {
+  const datos = archivo.datos[listaId]
+  if (datos === undefined) throw new Error(`La lista ${listaId} no existe`)
+  return {
+    version: VERSION_ALMACEN,
+    ...datos,
+    listas: archivo.listas,
+    listaActiva: listaId,
+    config: archivo.config,
+  }
+}
+
+export function archivoDesdeVista(a: Almacen, otras: Record<string, DatosLista>): AlmacenArchivo {
+  return {
+    version: VERSION_ALMACEN,
+    listas: a.listas,
+    listaActiva: a.listaActiva,
+    datos: { ...otras, [a.listaActiva]: datosDeVista(a) },
+    config: a.config,
   }
 }

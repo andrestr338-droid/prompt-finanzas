@@ -5,7 +5,6 @@ import { nombreMes, type Mes } from '../../lib/fechas'
 import { CreditCard, Receipt } from '../../lib/iconos'
 import {
   agruparPorFecha,
-  datosGrafica,
   gastadoPorCategoria,
   gastadoPorCategoriaYMetodo,
   movimientosDelMes,
@@ -15,6 +14,7 @@ import {
   totalesMes,
 } from '../../lib/selectores'
 import { formatCOP } from '../../lib/dinero'
+import { columnasPorModo } from '../../lib/modo'
 import { categoriaPorId } from '../../lib/categorias'
 import { useMes } from '../../routes/useMes'
 import { useAlmacen } from '../../store/almacen'
@@ -41,6 +41,7 @@ export default function Gastos() {
   const tarjetas = useAlmacen((s) => s.tarjetas)
   const categorias = useAlmacen((s) => s.categorias)
   const corteTarjeta = useAlmacen((s) => s.corteTarjeta)
+  const modo = useAlmacen((s) => s.config.modo)
 
   const crudo = parsearFiltros(params)
   // Una categoría desconocida en la URL se trata como ausente.
@@ -69,8 +70,8 @@ export default function Gastos() {
     [movimientos, mes, categorias],
   )
   const columnas = useMemo(
-    () => datosGrafica(categorias, gastado, { incluirSinPresupuesto: true }),
-    [categorias, gastado],
+    () => columnasPorModo(modo, categorias, gastado, true),
+    [modo, categorias, gastado],
   )
   const porMetodo = useMemo(
     () => gastadoPorCategoriaYMetodo(movimientos, mes, categorias),

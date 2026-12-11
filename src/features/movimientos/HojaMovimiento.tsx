@@ -1,11 +1,11 @@
 // Hoja de agregar / editar movimiento: cableado de ruta y datos.
 // El formulario (presentacional) vive en FormularioMovimiento.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useMatches, useParams, useSearchParams } from 'react-router'
+import { useLocation, useMatches, useParams, useSearchParams } from 'react-router'
 import { Confirmar, Hoja } from '../../components/ui'
 import type { DatosMovimiento } from '../../lib/acciones'
-import { hoy, mesDe, nombreMes } from '../../lib/fechas'
-import type { Fecha } from '../../lib/fechas'
+import { CLAVES_ATAJO } from '../../lib/atajoClaves'
+import { formatDiaMes, hoy, nombreMes } from '../../lib/fechas'
 import { esItemTarjeta } from '../../lib/selectores'
 import type { Movimiento, Tarjeta } from '../../lib/tipos'
 import { useCerrarHoja } from '../../routes/useCerrarHoja'
@@ -13,15 +13,11 @@ import { useMes } from '../../routes/useMes'
 import { useAlmacen, type EstadoAlmacen } from '../../store/almacen'
 import { useToasts } from '../../store/toasts'
 import FormularioMovimiento from './FormularioMovimiento'
-import { formDesdeMovimiento, formInicial } from './useFormularioMovimiento'
+import { textoOrigen } from './textoOrigen'
+import { formDesdeInterpretacion, formDesdeMovimiento, formInicial, type Form } from './useFormularioMovimiento'
 
 // Campos que no se pueden cambiar en un item ya pagado o en un pago de tarjeta.
 const CAMPOS_BLOQUEADOS = ['monto', 'mes', 'metodoPago', 'tarjetaId'] as const
-
-// '2026-11-05' → '5 nov'
-function diaYMes(fecha: Fecha): string {
-  return `${Number(fecha.slice(8, 10))} ${nombreMes(mesDe(fecha), { corto: true }).toLowerCase()}`
-}
 
 function estaBloqueado(m: Movimiento): boolean {
   return (esItemTarjeta(m) && m.pagadoCon !== null) || m.liquidaTarjeta !== null
@@ -43,9 +39,9 @@ function notasDe(m: Movimiento, e: EstadoAlmacen): string[] {
     const pago = marca ? undefined : e.movimientos.find((x) => x.id === m.pagadoCon)
     notas.push(
       marca
-        ? `Pagado el ${diaYMes(marca.fecha)}. Para cambiarlo o borrarlo, deshaz ese pago en Tarjetas.`
+        ? `Pagado el ${formatDiaMes(marca.fecha)}. Para cambiarlo o borrarlo, deshaz ese pago en Tarjetas.`
         : pago
-          ? `Pagado en el pago de tarjeta del ${diaYMes(pago.fecha)}. Para cambiarlo o borrarlo, borra primero ese pago.`
+          ? `Pagado en el pago de tarjeta del ${formatDiaMes(pago.fecha)}. Para cambiarlo o borrarlo, borra primero ese pago.`
           : 'Pagado en la versión anterior de la app',
     )
   }
@@ -88,7 +84,49 @@ function avisarExito(mensaje: string, previo: ReturnType<typeof useToasts.getSta
   useToasts.getState().mostrar(mensaje)
 }
 
+// Lo que trae el enlace de un atajo (spec §9/§10), calculado una sola vez al abrir la hoja.
+type Atajo = { inicial: Form; origen: string | null; aceptar: boolean; avisos: string[] }
+
+const AVISO_TARJETA = /^No encontré la tarjeta/
+
+// lib/atajo y lib/voz se importan bajo demanda: solo pesan cuando llega un enlace de atajo.
+async function atajoDe(params: URLSearchParams, mes: string): Promise<Atajo> {
+  const [{ aplicarParametros, leerParametros }, { interpretarFrase }] = await Promise.all([
+    import('../../lib/atajo'),
+    import('../../lib/voz'),
+  ])
+  const p = leerParametros(params)
+  const e = useAlmacen.getState()
+  const { interpretacion, avisos } = aplicarParametros(
+    p,
+    { categorias: e.categorias, tarjetas: e.tarjetas, movimientos: e.movimientos, hoy: hoy() },
+    interpretarFrase,
+  )
+  const origen = p.voz !== null ? textoOrigen(interpretacion, p.voz) : 'Llegó del atajo'
+  return { inicial: formDesdeInterpretacion(interpretacion, mes), origen, aceptar: p.auto || p.voz !== null, avisos }
+}
+
+function quitarClaves(previos: URLSearchParams): URLSearchParams {
+  const nuevos = new URLSearchParams(previos)
+  for (const k of CLAVES_ATAJO) nuevos.delete(k)
+  return nuevos
+}
+
+// Pegar del atajo estando ya en /nuevo no cambia de ruta: la hoja se vuelve a montar para consumir el
+// enlace nuevo por el mismo camino (consumo único + Aceptar) que cualquier otro.
 export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
+  const pegado = (useLocation().state as { pegado?: number } | null)?.pegado
+  const visto = useRef(pegado)
+  const [clave, setClave] = useState(0)
+  useEffect(() => {
+    if (pegado === undefined || pegado === visto.current) return
+    visto.current = pegado
+    setClave((c) => c + 1)
+  }, [pegado])
+  return <HojaMovimientoInterna key={clave} modo={modo} />
+}
+
+function HojaMovimientoInterna({ modo }: { modo: 'nuevo' | 'editar' }) {
   const matches = useMatches()
   const rutaPadre = matches[matches.length - 2]?.pathname ?? '/'
   const cerrarHoja = useCerrarHoja(rutaPadre)
@@ -100,10 +138,43 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
     cerrarHoja()
   }, [cerrarHoja])
   const { mes, mesActual, conMes } = useMes()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const { id } = useParams()
+  // Consumo único del enlace: se calcula al abrir (antes de pintar el formulario) y se conserva
+  // aunque después se quiten los parámetros de la URL. 'cargando' mientras llegan los módulos.
+  const [consulta] = useState(() => params.toString())
+  const [atajo, setAtajo] = useState<Atajo | null | 'cargando'>(() =>
+    modo === 'nuevo' && CLAVES_ATAJO.some((k) => params.has(k)) ? 'cargando' : null,
+  )
+  useEffect(() => {
+    if (atajo !== 'cargando') return
+    let vivo = true
+    void atajoDe(new URLSearchParams(consulta), mes)
+      .then((a) => {
+        if (vivo) setAtajo(a)
+      })
+      .catch(() => {
+        if (!vivo) return
+        // No cargó el módulo: se abre el formulario vacío y se limpia la URL.
+        setParams(quitarClaves, { replace: true })
+        useToasts.getState().mostrar('No se pudo cargar el atajo', 'alerta')
+        setAtajo(null)
+      })
+    return () => {
+      vivo = false
+    }
+  }, [atajo, consulta, mes, setParams])
+  const consumido = useRef(false)
+  useEffect(() => {
+    const a = atajo
+    if (consumido.current || !a || a === 'cargando') return
+    consumido.current = true
+    setParams(quitarClaves, { replace: true })
+    for (const aviso of a.avisos) useToasts.getState().mostrar(aviso)
+  }, [atajo, setParams])
 
   const estado = useAlmacen()
+  const vista = estado.config.modo
   const movimiento = modo === 'editar' ? estado.movimientos.find((m) => m.id === id) : undefined
   const falta = modo === 'editar' && movimiento === undefined
   const [confirmando, setConfirmando] = useState(false)
@@ -112,10 +183,13 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
     if (falta) cerrar()
   }, [falta, cerrar])
 
-  if (falta) return null
+  if (falta || atajo === 'cargando') return null
 
-  const tipo = params.get('tipo') === 'ingreso' ? 'ingreso' : 'gasto'
-  const inicial = movimiento ? formDesdeMovimiento(movimiento) : formInicial(tipo, hoy(), mes)
+  const delAtajo = atajo
+  const tipo = delAtajo?.inicial.tipo ?? (params.get('tipo') === 'ingreso' ? 'ingreso' : 'gasto')
+  const inicial = movimiento
+    ? formDesdeMovimiento(movimiento)
+    : (delAtajo?.inicial ?? formInicial(tipo, hoy(), mes))
   const bloqueado = movimiento ? estaBloqueado(movimiento) : false
   // Un item cuya tarjeta se borró sigue editable (acciones.ts solo revisa si cambia la tarjeta).
   const tarjetasValidas: Tarjeta[] =
@@ -160,11 +234,15 @@ export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
       <FormularioMovimiento
         key={movimiento?.id ?? `nuevo-${tipo}`}
         modo={modo}
+        vista={vista}
         inicial={inicial}
         tarjetas={estado.tarjetas}
         tarjetasValidas={tarjetasValidas}
         mesActual={mesActual}
         bloqueado={bloqueado}
+        origen={delAtajo?.origen ?? null}
+        aceptar={delAtajo?.aceptar ?? false}
+        avisoTarjeta={delAtajo?.avisos.find((a) => AVISO_TARJETA.test(a)) ?? null}
         notas={movimiento ? notasDe(movimiento, estado) : []}
         enlaceAgregarTarjeta={conMes('/ajustes/tarjetas')}
         onGuardar={guardar}
