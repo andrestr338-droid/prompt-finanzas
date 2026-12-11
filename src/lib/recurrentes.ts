@@ -24,7 +24,8 @@ export function registrarAutomaticos(
   for (const original of a.fijos) {
     const { automatico, dia, automaticoDesde } = original
     if (!automatico || dia === null || automaticoDesde === null) continue
-    const inicio = compararMes(original.desde, automaticoDesde) > 0 ? original.desde : automaticoDesde
+    const inicio =
+      compararMes(original.desde, automaticoDesde) > 0 ? original.desde : automaticoDesde
     for (const mes of listarMeses(inicio, mesHoy)) {
       const f = almacen.fijos.find((x) => x.id === original.id)
       if (!f || !fijoAplicaEn(f, mes) || f.omitidos.includes(mes) || pagoDe(f, mes)) continue
@@ -45,9 +46,8 @@ export function registrarAutomaticos(
 export function textoRegistrados(registrados: { fijo: Fijo }[]): string {
   const unicos = [...new Map(registrados.map((r) => [r.fijo.id, r.fijo.nombre])).values()]
   const n = unicos.length
-  const nombres = unicos
-  const mostrados = nombres.slice(0, 3).join(', ')
-  const resto = nombres.length - 3
+  const mostrados = unicos.slice(0, 3).join(', ')
+  const resto = unicos.length - 3
   const lista = resto > 0 ? `${mostrados} y ${resto} más` : mostrados
   return n === 1 ? `Se registró 1 fijo: ${lista}` : `Se registraron ${n} fijos: ${lista}`
 }

@@ -23,6 +23,8 @@ export interface EstadoToasts {
 }
 
 export const DURACION_TOAST_MS = 2500
+// Un toast con acción ("Ver") da más tiempo para tocarla.
+export const DURACION_TOAST_ACCION_MS = 5000
 
 type IdTemporizador = ReturnType<typeof globalThis.setTimeout>
 type ProgramarTimer = (fn: () => void, ms: number) => IdTemporizador
@@ -49,10 +51,13 @@ export const useToasts = create<EstadoToasts>()((set) => ({
   mostrar(mensaje, tipo = 'normal', accion) {
     cancelar()
     set({ actual: { id: siguienteId++, mensaje, tipo, ...(accion ? { accion } : {}) } })
-    timer = programarTimer(() => {
-      timer = null
-      set({ actual: null })
-    }, DURACION_TOAST_MS)
+    timer = programarTimer(
+      () => {
+        timer = null
+        set({ actual: null })
+      },
+      accion ? DURACION_TOAST_ACCION_MS : DURACION_TOAST_MS,
+    )
   },
   cerrar() {
     cancelar()

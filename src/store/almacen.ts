@@ -16,7 +16,10 @@ import type { Fecha, Mes } from '../lib/fechas'
 import { muestraAvisos } from '../lib/modo'
 import { mensajeAviso, podarAvisosDisparados, porcentajesCruzados } from '../lib/presupuestos'
 import { notificarPresupuesto } from '../lib/notificaciones'
-import { registrarAutomaticos as registrarAutomaticosPuro, textoRegistrados } from '../lib/recurrentes'
+import {
+  registrarAutomaticos as registrarAutomaticosPuro,
+  textoRegistrados,
+} from '../lib/recurrentes'
 import { gastadoPorCategoria } from '../lib/selectores'
 import {
   almacenVacio,
@@ -332,6 +335,17 @@ export const useAlmacen = create<EstadoAlmacen>()((set, get) => {
       const r = intentar(() => registrarAutomaticosPuro(antes, fecha ?? hoyLocal()))
       if (!r || r.registrados.length === 0) return 0
       set(r.almacen)
+      // Avisos de presupuesto: un movimiento a la vez, contra un "antes" acumulativo, para que un
+      // cruce de 80/100 % ni se pierda ni se duplique (avisosDisparados se relee de la tienda).
+      let previo = antes
+      const acumulados = [...antes.movimientos]
+      for (const { fijo, mes } of r.registrados) {
+        const creado = r.almacen.movimientos.find((m) => m.fijoId === fijo.id && m.mes === mes)
+        if (creado) acumulados.push(creado)
+        const despues: Almacen = { ...actual(), movimientos: [...acumulados] }
+        evaluarMovimiento(previo, despues, creado)
+        previo = despues
+      }
       useToasts
         .getState()
         .mostrar(textoRegistrados(r.registrados), 'normal', { texto: 'Ver', to: '/fijos' })

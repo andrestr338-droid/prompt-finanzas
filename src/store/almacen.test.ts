@@ -634,6 +634,11 @@ describe('fijos automáticos en el store', () => {
       mensaje: 'Se registró 1 fijo: Arriendo',
       accion: { texto: 'Ver', to: '/fijos' },
     })
+    // Un toast con acción dura 5 s; los demás 2,5 s.
+    vi.advanceTimersByTime(2600)
+    expect(useToasts.getState().actual).not.toBeNull()
+    vi.advanceTimersByTime(2500)
+    expect(useToasts.getState().actual).toBeNull()
   })
 
   it('registrarAutomaticos(hoy) devuelve cuántos registró y no duplica', () => {
@@ -643,6 +648,47 @@ describe('fijos automáticos en el store', () => {
     expect(useAlmacen.getState().registrarAutomaticos('2026-11-28')).toBe(1)
     expect(useAlmacen.getState().registrarAutomaticos('2026-11-28')).toBe(0)
     expect(useAlmacen.getState().movimientos).toHaveLength(1)
+  })
+
+  it('avisos de presupuesto: un fijo automático que cruza el 100 % avisa una vez (avanzada)', () => {
+    iniciarConComida()
+    const onAviso = vi.fn()
+    registrarOnAviso(onAviso)
+    useAlmacen
+      .getState()
+      .agregarFijo({
+        ...datos,
+        monto: 720000,
+        categoriaId: 'comida',
+        desde: MES,
+        automatico: true,
+        dia: 5,
+      })
+    expect(onAviso).toHaveBeenCalledTimes(1)
+    expect(useAvisos.getState().actual?.titulo).toBe('Comida al 100 %')
+    expect(useAlmacen.getState().avisosDisparados[MES]?.['comida']).toEqual([80, 100])
+    expect(useAlmacen.getState().registrarAutomaticos()).toBe(0)
+    expect(onAviso).toHaveBeenCalledTimes(1)
+  })
+
+  it('avisos de presupuesto: en Simple no dispara nada', () => {
+    iniciarConComida()
+    useAlmacen.getState().actualizarConfig({ modo: 'simple' })
+    const onAviso = vi.fn()
+    registrarOnAviso(onAviso)
+    useAlmacen
+      .getState()
+      .agregarFijo({
+        ...datos,
+        monto: 720000,
+        categoriaId: 'comida',
+        desde: MES,
+        automatico: true,
+        dia: 5,
+      })
+    expect(useAlmacen.getState().movimientos).toHaveLength(1)
+    expect(onAviso).not.toHaveBeenCalled()
+    expect(useAlmacen.getState().avisosDisparados).toEqual({})
   })
 
   it('al arrancar registra los pendientes', () => {
