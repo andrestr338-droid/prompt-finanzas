@@ -12,7 +12,8 @@ interface Bloque {
   enlace: string
 }
 
-const NOTA_INSTALADA = 'Si usas la app instalada, abre la app y toca Pegar: el gasto llega listo para aceptar.'
+const NOTA_INSTALADA =
+  "Si usas la app instalada, deja solo 'Copiar al portapapeles' (quita o desactiva 'Abrir URL'); luego abre la app y toca Pegar: el gasto llega listo para aceptar."
 
 function bloques(origen: string): Bloque[] {
   return [
@@ -90,8 +91,10 @@ export default function Atajos() {
             en la instalada.
           </p>
           <p className="text-sm text-text-2">
-            Si usas atajos, usa la app desde Safari sin instalarla, o registra los gastos del
-            atajo y luego exporta e importa tus datos. Hay que comprobarlo en un iPhone real.
+            Con la app instalada, la solución es el botón Pegar (en Inicio y en la hoja de nuevo
+            gasto): el atajo copia el enlace y tú lo pegas en la app. Si se abre Safari, no aceptes
+            el gasto ahí: quedaría en la copia de Safari y Pegar lo registraría otra vez. Hay que
+            comprobarlo en un iPhone real.
           </p>
         </Tarjeta>
         {bloques(window.location.origin).map((b) => (

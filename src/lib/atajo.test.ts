@@ -176,7 +176,7 @@ describe('destinoPegar', () => {
     expect(destinoPegar('/', 'voz=x')).toEqual({ to: '/nuevo?voz=x', replace: false })
   })
   it('desde la hoja abierta reemplaza', () => {
-    expect(destinoPegar('/nuevo', 'voz=x').replace).toBe(true)
-    expect(destinoPegar('/gastos/nuevo', 'voz=x').replace).toBe(true)
+    expect(destinoPegar('/nuevo', 'voz=x')).toEqual({ to: '/nuevo?voz=x', replace: true })
+    expect(destinoPegar('/gastos/nuevo', 'voz=x')).toEqual({ to: '/gastos/nuevo?voz=x', replace: true })
   })
 })

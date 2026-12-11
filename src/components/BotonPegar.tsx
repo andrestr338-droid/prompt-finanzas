@@ -16,7 +16,9 @@ export default function BotonPegar() {
     const toasts = useToasts.getState()
     try {
       const texto = await navigator.clipboard.readText()
-      const { destinoPegar, leerDesdeTexto, queryDeParametros } = await import('../lib/atajo')
+      const modulo = await import('../lib/atajo').catch(() => null)
+      if (modulo === null) return toasts.mostrar('No se pudo cargar el atajo', 'alerta')
+      const { destinoPegar, leerDesdeTexto, queryDeParametros } = modulo
       const p = leerDesdeTexto(texto)
       if (p === null) return toasts.mostrar('El portapapeles no trae un gasto')
       // `pegado` avisa a la hoja ya abierta que llegó un enlace nuevo.

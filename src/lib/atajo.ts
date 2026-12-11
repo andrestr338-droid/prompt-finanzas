@@ -104,7 +104,10 @@ export function queryDeParametros(p: ParametrosAtajo): string {
 // Desde la hoja ya abierta (/nuevo o /gastos/nuevo) se reemplaza la entrada para que la pila no
 // quede con una hoja vacía a la que volver; desde otra pantalla (Inicio) se apila.
 export function destinoPegar(pathnameActual: string, query: string): { to: string; replace: boolean } {
-  return { to: `/nuevo?${query}`, replace: /\/nuevo\/?$/.test(pathnameActual) }
+  const enHoja = /\/nuevo\/?$/.test(pathnameActual)
+  // En la hoja se conserva el prefijo (/gastos/nuevo) para no cambiar la pestaña de fondo.
+  const ruta = enHoja ? pathnameActual.replace(/\/+$/, '') : '/nuevo'
+  return { to: `${ruta}?${query}`, replace: enHoja }
 }
 
 export function aplicarParametros(
