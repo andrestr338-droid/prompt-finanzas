@@ -312,15 +312,16 @@ describe('avisos de presupuesto', () => {
     useAlmacen.getState().actualizarConfig({ modo: 'simple' })
     const onAviso = vi.fn()
     registrarOnAviso(onAviso)
-    useAlmacen.getState().agregarMovimiento(gasto(720000, { categoriaId: 'comida' }))
+    const mov = useAlmacen.getState().agregarMovimiento(gasto(720000, { categoriaId: 'comida' }))
     expect(useAvisos.getState().actual).toBeNull()
     expect(onAviso).not.toHaveBeenCalled()
     expect(useAlmacen.getState().avisosDisparados).toEqual({})
-    // Mismo gasto con el modo Avanzada: sí dispara.
-    iniciarConComida()
-    registrarOnAviso(onAviso)
+    // Mismo store: se pasa a Avanzada y un gasto equivalente (desde cero) sí dispara y marca.
+    useAlmacen.getState().actualizarConfig({ modo: 'avanzada' })
+    useAlmacen.getState().eliminarMovimiento(mov?.id ?? '')
     useAlmacen.getState().agregarMovimiento(gasto(720000, { categoriaId: 'comida' }))
     expect(useAvisos.getState().actual?.titulo).toBe('Comida al 100 %')
+    expect(useAlmacen.getState().avisosDisparados['2026-11']?.['comida']).toEqual([80, 100])
     expect(onAviso).toHaveBeenCalledTimes(1)
   })
 
