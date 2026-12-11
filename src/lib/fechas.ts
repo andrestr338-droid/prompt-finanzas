@@ -142,3 +142,17 @@ export function fechaDe(mes: Mes, dia: number): Fecha {
 export function formatDiaMes(fecha: Fecha): string {
   return `${Number(fecha.slice(8, 10))} ${nombreMes(mesDe(fecha), { corto: true }).toLowerCase()}`
 }
+
+// Suma (o resta, con n negativo) días de calendario, siempre en hora local.
+export function sumarDias(fecha: Fecha, n: number): Fecha {
+  const { y, m, d } = partesFecha(fecha)
+  return aFecha(new Date(y, m - 1, d + n))
+}
+
+// Último día de la semana `dia` (0 = domingo … 6 = sábado) estrictamente anterior a `desde`.
+export function ultimoDiaSemanaPasado(desde: Fecha, dia: number): Fecha {
+  const { y, m, d } = partesFecha(desde)
+  const actual = new Date(y, m - 1, d).getDay()
+  const atras = ((actual - dia + 6) % 7) + 1 // 1..7, nunca 0
+  return sumarDias(desde, -atras)
+}

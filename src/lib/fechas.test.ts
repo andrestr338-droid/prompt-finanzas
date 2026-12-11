@@ -10,6 +10,8 @@ import {
   formatFechaCorta,
   formatFechaLarga,
   hoy,
+  sumarDias,
+  ultimoDiaSemanaPasado,
   listarMeses,
   mesActual,
   mesDe,
@@ -114,5 +116,19 @@ describe('fechas', () => {
     expect(fechaDe('2026-02', 31)).toBe('2026-02-28')
     expect(fechaDe('2026-12', 5)).toBe('2026-12-05')
     expect(formatDiaMes('2026-12-05')).toBe('5 dic')
+  })
+})
+
+describe('sumarDias y ultimoDiaSemanaPasado', () => {
+  it('suma y resta días cruzando mes y año', () => {
+    expect(sumarDias('2026-12-11', -1)).toBe('2026-12-10')
+    expect(sumarDias('2026-12-30', 3)).toBe('2027-01-02')
+    expect(sumarDias('2026-03-01', -1)).toBe('2026-02-28')
+  })
+  it('el último día de la semana es estrictamente anterior (2026-12-11 cae en viernes)', () => {
+    expect(ultimoDiaSemanaPasado('2026-12-11', 1)).toBe('2026-12-07') // lunes
+    expect(ultimoDiaSemanaPasado('2026-12-11', 0)).toBe('2026-12-06') // domingo
+    expect(ultimoDiaSemanaPasado('2026-12-11', 4)).toBe('2026-12-10') // jueves
+    expect(ultimoDiaSemanaPasado('2026-12-11', 5)).toBe('2026-12-04') // viernes: hace 7 días, nunca hoy
   })
 })
