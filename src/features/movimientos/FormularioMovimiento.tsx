@@ -26,6 +26,7 @@ import {
 } from '../../lib/iconos'
 import type { Tarjeta } from '../../lib/tipos'
 import { useAlmacen } from '../../store/almacen'
+import BotonPegar from '../../components/BotonPegar'
 import BotonDictar from './BotonDictar'
 import FranjaOrigen from './FranjaOrigen'
 import { NO_ENTENDI_MONTO, textoOrigen } from './textoOrigen'
@@ -229,6 +230,7 @@ export default function FormularioMovimiento({
           ) : null}
         </div>
         <div className="flex items-center gap-2">
+          {modo === 'nuevo' ? <BotonPegar /> : null}
           {modo === 'nuevo' ? (
             <BotonDictar
               onTexto={setDictado}

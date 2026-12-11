@@ -2,13 +2,15 @@
 // en una Interpretacion (la misma forma que produce la voz). Puro, sin React.
 import { CATEGORIA_VARIOS } from './categorias'
 import { esFechaValida, type Fecha } from './fechas'
-import { normalizar } from './numerales'
+import { extraerMonto, normalizar } from './numerales'
 import { sugerirCategoria } from './sugerencias'
 import type { Categoria, MetodoPago, Movimiento, Tarjeta } from './tipos'
 // `voz` se importa solo por tipo: el intérprete (grande) se carga bajo demanda y se pasa a aplicarParametros.
 import type { Interpretacion, interpretarFrase } from './voz'
 
-export { CLAVES_ATAJO } from './atajoClaves'
+import { CLAVES_ATAJO } from './atajoClaves'
+
+export { CLAVES_ATAJO }
 
 export type ParametrosAtajo = {
   add: 'gasto' | 'ingreso' | null
@@ -61,6 +63,41 @@ export function leerParametros(params: URLSearchParams): ParametrosAtajo {
     lista: texto(params.get('lista')),
     auto: auto === '1' || auto === 'true',
   }
+}
+
+// "Pegar del atajo" (app instalada): el atajo copia el enlace al portapapeles y la app lo lee aquí.
+// (a) enlace o consulta con alguna clave del atajo → sus parámetros; (b) frase cruda con monto → voz;
+// (c) lo demás → null. Toma la primera línea no vacía.
+export function leerDesdeTexto(entrada: string): ParametrosAtajo | null {
+  const linea = entrada
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l !== '')
+  if (linea === undefined) return null
+  const corte = linea.indexOf('?')
+  if (corte !== -1 || /^https?:\/\//i.test(linea)) {
+    const consulta = corte === -1 ? '' : (linea.slice(corte + 1).split('#')[0] ?? '')
+    const params = new URLSearchParams(consulta)
+    return CLAVES_ATAJO.some((k) => params.has(k)) ? leerParametros(params) : null
+  }
+  if (extraerMonto(linea) === null) return null
+  return { ...leerParametros(new URLSearchParams()), voz: linea, auto: true }
+}
+
+// Consulta para abrir /nuevo con estos parámetros (solo claves con valor). `lista` no viaja: la
+// resuelve RedireccionAtajo al entrar por la raíz, no la hoja.
+export function queryDeParametros(p: ParametrosAtajo): string {
+  const q = new URLSearchParams()
+  if (p.add !== null) q.set('add', p.add)
+  if (p.voz !== null) q.set('voz', p.voz)
+  if (p.monto !== null) q.set('monto', String(p.monto))
+  if (p.desc !== '') q.set('desc', p.desc)
+  if (p.metodo !== null) q.set('metodo', p.metodo)
+  if (p.tarjeta !== null) q.set('tarjeta', p.tarjeta)
+  if (p.fecha !== null) q.set('fecha', p.fecha)
+  if (p.cat !== null) q.set('cat', p.cat)
+  if (p.auto) q.set('auto', '1')
+  return q.toString()
 }
 
 export function aplicarParametros(

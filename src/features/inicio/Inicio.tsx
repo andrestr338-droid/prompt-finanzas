@@ -9,6 +9,7 @@ import {
   Pantalla,
   Tarjeta,
 } from '../../components/ui'
+import BotonPegar from '../../components/BotonPegar'
 import PildoraLista from '../listas/PildoraLista'
 import { formatCOP } from '../../lib/dinero'
 import { nombreMes } from '../../lib/fechas'
@@ -86,6 +87,7 @@ export default function Inicio() {
             izquierda={<PildoraLista />}
             acciones={
               <>
+                <BotonPegar />
                 <BotonRedondo
                   icono={ChartNoAxesColumn}
                   etiqueta="Reportes"

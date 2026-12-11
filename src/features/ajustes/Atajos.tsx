@@ -7,9 +7,12 @@ import { useToasts } from '../../store/toasts'
 interface Bloque {
   titulo: string
   nota?: string
+  notaInstalada?: boolean
   pasos: string[]
   enlace: string
 }
+
+const NOTA_INSTALADA = 'Si usas la app instalada, abre la app y toca Pegar: el gasto llega listo para aceptar.'
 
 function bloques(origen: string): Bloque[] {
   return [
@@ -20,9 +23,11 @@ function bloques(origen: string): Bloque[] {
         'Abre Atajos y ve a Automatización.',
         'Toca Nueva automatización y elige Transacción.',
         'Elige la tarjeta y activa Ejecutar inmediatamente.',
+        'Agrega la acción Copiar al portapapeles con el mismo texto del enlace de abajo.',
         'Agrega la acción Abrir URL y pega el enlace de abajo.',
         'En el enlace, cambia TuTarjeta por el nombre de la tarjeta en la app y deja Cantidad y Comerciante como variables del atajo.',
       ],
+      notaInstalada: true,
       enlace: `${origen}/?add=gasto&monto=[Cantidad]&desc=[Comerciante]&metodo=tc&tarjeta=TuTarjeta&auto=1`,
     },
     {
@@ -30,9 +35,11 @@ function bloques(origen: string): Bloque[] {
       pasos: [
         'Abre Atajos y crea un atajo nuevo.',
         'Agrega la acción Dictar texto y elige español.',
+        'Agrega la acción Copiar al portapapeles con el mismo texto del enlace de abajo.',
         'Agrega la acción Abrir URL y pega el enlace de abajo; en voz usa el Texto dictado.',
         'Ponlo en la pantalla de inicio o en el botón de acción.',
       ],
+      notaInstalada: true,
       enlace: `${origen}/?voz=[Texto dictado]`,
     },
     {
@@ -96,6 +103,7 @@ export default function Atajos() {
               ))}
             </ol>
             {b.nota ? <p className="text-sm text-text-2">{b.nota}</p> : null}
+            {b.notaInstalada ? <p className="text-sm text-text-2">{NOTA_INSTALADA}</p> : null}
             <p className="break-all rounded-md2 bg-card-2 px-4 py-3 text-sm text-text">{b.enlace}</p>
             <BotonSecundario onClick={() => void copiar(b.enlace)}>
               <Copy size={20} strokeWidth={1.75} className="mr-2" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aplicarParametros, leerParametros } from './atajo'
+import { aplicarParametros, leerDesdeTexto, leerParametros, queryDeParametros } from './atajo'
 import { interpretarFrase } from './voz'
 import type { Categoria, Movimiento, Tarjeta } from './tipos'
 
@@ -120,5 +120,47 @@ describe('aplicarParametros', () => {
     expect(i.monto).toBe(40000)
     expect(i.descripcion).toBe('Almuerzo')
     expect(i.tipo).toBe('gasto')
+  })
+})
+
+describe('leerDesdeTexto (Pegar del atajo)', () => {
+  it('lee una URL completa con todos los parámetros', () => {
+    const p = leerDesdeTexto('https://dominio/?add=gasto&monto=8700&desc=Starbucks&metodo=tc&tarjeta=Visa&auto=1')
+    expect(p).toMatchObject({ add: 'gasto', monto: 8700, desc: 'Starbucks', metodo: 'tc', tarjeta: 'Visa', auto: true })
+  })
+  it('lee una consulta relativa y normaliza el monto', () => {
+    expect(leerDesdeTexto('?add=gasto&monto=8.700')).toMatchObject({ add: 'gasto', monto: 8700 })
+  })
+  it('lee voz de una ruta relativa', () => {
+    expect(leerDesdeTexto('/nuevo?voz=cuarenta%20mil%20en%20almuerzo')?.voz).toBe('cuarenta mil en almuerzo')
+  })
+  it('una frase cruda con monto se trata como voz con aceptación', () => {
+    const p = leerDesdeTexto('cuarenta mil en almuerzo con tarjeta')
+    expect(p).toMatchObject({ voz: 'cuarenta mil en almuerzo con tarjeta', auto: true, add: null })
+  })
+  it('sin monto ni parámetros devuelve null', () => {
+    expect(leerDesdeTexto('hola que tal')).toBeNull()
+    expect(leerDesdeTexto('')).toBeNull()
+    expect(leerDesdeTexto('   \n  ')).toBeNull()
+  })
+  it('recorta espacios y toma la primera línea no vacía', () => {
+    expect(leerDesdeTexto('  https://dominio/?add=ingreso&monto=500000 \n')).toMatchObject({ add: 'ingreso', monto: 500000 })
+    expect(leerDesdeTexto('\n\n  ?add=gasto&monto=100\notra línea')).toMatchObject({ monto: 100 })
+  })
+  it('un enlace sin claves del atajo devuelve null', () => {
+    expect(leerDesdeTexto('https://dominio/?x=1')).toBeNull()
+  })
+})
+
+describe('queryDeParametros', () => {
+  it('solo incluye las claves con valor y round-trip con leerParametros', () => {
+    const p = leerDesdeTexto('?add=gasto&monto=8700&desc=Café%20Juan&metodo=tc&tarjeta=Visa&auto=1')!
+    const q = queryDeParametros(p)
+    expect(q).toBe('add=gasto&monto=8700&desc=Caf%C3%A9+Juan&metodo=tc&tarjeta=Visa&auto=1')
+    expect(leerParametros(new URLSearchParams(q))).toEqual(p)
+  })
+  it('voz cruda se conserva', () => {
+    const p = leerDesdeTexto('cuarenta mil en almuerzo')!
+    expect(queryDeParametros(p)).toBe('voz=cuarenta+mil+en+almuerzo&auto=1')
   })
 })

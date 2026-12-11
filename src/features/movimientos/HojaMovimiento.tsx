@@ -1,7 +1,7 @@
 // Hoja de agregar / editar movimiento: cableado de ruta y datos.
 // El formulario (presentacional) vive en FormularioMovimiento.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useMatches, useParams, useSearchParams } from 'react-router'
+import { useLocation, useMatches, useParams, useSearchParams } from 'react-router'
 import { Confirmar, Hoja } from '../../components/ui'
 import type { DatosMovimiento } from '../../lib/acciones'
 import { CLAVES_ATAJO } from '../../lib/atajoClaves'
@@ -112,7 +112,21 @@ function quitarClaves(previos: URLSearchParams): URLSearchParams {
   return nuevos
 }
 
+// Pegar del atajo estando ya en /nuevo no cambia de ruta: la hoja se vuelve a montar para consumir el
+// enlace nuevo por el mismo camino (consumo único + Aceptar) que cualquier otro.
 export default function HojaMovimiento({ modo }: { modo: 'nuevo' | 'editar' }) {
+  const pegado = (useLocation().state as { pegado?: number } | null)?.pegado
+  const visto = useRef(pegado)
+  const [clave, setClave] = useState(0)
+  useEffect(() => {
+    if (pegado === undefined || pegado === visto.current) return
+    visto.current = pegado
+    setClave((c) => c + 1)
+  }, [pegado])
+  return <HojaMovimientoInterna key={clave} modo={modo} />
+}
+
+function HojaMovimientoInterna({ modo }: { modo: 'nuevo' | 'editar' }) {
   const matches = useMatches()
   const rutaPadre = matches[matches.length - 2]?.pathname ?? '/'
   const cerrarHoja = useCerrarHoja(rutaPadre)
